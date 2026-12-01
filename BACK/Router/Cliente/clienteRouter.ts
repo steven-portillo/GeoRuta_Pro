@@ -28,6 +28,9 @@ import {
   crearResenaCliente,
   desactivarResenaCliente,
   editarResenaCliente,
+  crearResenaEntregaCliente,
+  editarResenaEntregaCliente,
+  desactivarResenaEntregaCliente,
 } from "../../Controller/Cliente/resenaController.ts";
 
 const clienteRouter = new Router();
@@ -74,5 +77,17 @@ clienteRouter.post(
 );
 clienteRouter.patch("/api/cliente/resenas/:id", editarResenaCliente);
 clienteRouter.delete("/api/cliente/resenas/:id", desactivarResenaCliente);
+clienteRouter.post(
+  "/api/cliente/pedidos/:id/resena-entrega",
+  crearResenaEntregaCliente,
+);
+clienteRouter.patch(
+  "/api/cliente/resenas-entrega/:id",
+  editarResenaEntregaCliente,
+);
+clienteRouter.delete(
+  "/api/cliente/resenas-entrega/:id",
+  desactivarResenaEntregaCliente,
+);
 
 export { clienteRouter };

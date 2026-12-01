@@ -1,15 +1,15 @@
 ---
 // src/components/admin/PerfilAdmin.astro
-// perfil del admin — puerto de Views/Admin/Perfil.cshtml + la parte de perfil de
-// Script_Admin.js (datos personales, datos de empresa, foto de perfil, logo de empresa)
-
+import CambiarPasswordCard from '../comunes/CambiarPasswordCard.astro';
 export interface PerfilAdmin {
   nombre: string;
   apellido: string;
   email: string;
+  telefono?: string;
   imagenUrl: string;
   empresaNombre: string;
   empresaDesc: string;
+  empresaTelefono?: string;
   empresaLogo: string;
 }
 
@@ -19,138 +19,315 @@ interface Props {
 
 const { perfilInicial: p } = Astro.props;
 
+const nombreCompleto = `${p.nombre ?? ''} ${p.apellido ?? ''}`.trim() || 'Administrador';
 const inicialesIniciales = `${p.nombre?.[0] ?? 'A'}${p.apellido?.[0] ?? 'D'}`.toUpperCase();
 const inicialEmpresaInicial = (p.empresaNombre || 'E').charAt(0).toUpperCase();
 ---
 
-<div class="admin-perfil-wrap">
+<section class="prf-root">
+  <!-- Hero Profile Banner -->
+  <section class="prf-hero">
+    <div class="prf-hero-orb prf-hero-orb--1" aria-hidden="true"></div>
+    <div class="prf-hero-orb prf-hero-orb--2" aria-hidden="true"></div>
 
-  <!-- cabecera -->
-  <div class="admin-perfil-header">
-    <div class="admin-perfil-avatar-wrap">
-      <div class="admin-perfil-avatar" id="admin-avatar-grande">
-        {p.imagenUrl ? (
-          <img src={p.imagenUrl} alt="Foto de perfil" style="width:100%;height:100%;object-fit:cover;border-radius:50%" />
-        ) : (
-          inicialesIniciales
-        )}
-      </div>
-      <label class="admin-perfil-avatar-btn" for="admin-input-foto" title="Cambiar foto">
-        <svg viewBox="0 0 24 24">
-          <path d="M12 15.2A3.2 3.2 0 0 1 8.8 12 3.2 3.2 0 0 1 12 8.8 3.2 3.2 0 0 1 15.2 12 3.2 3.2 0 0 1 12 15.2M12 7a5 5 0 0 0-5 5 5 5 0 0 0 5 5 5 5 0 0 0 5-5 5 5 0 0 0-5-5m-7-1h2.5l1.83-2h5.34l1.83 2H19c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H5c-1.1 0-2-.9-2-2V8c0-1.1.9-2 2-2z" />
-        </svg>
-      </label>
-      <input type="file" id="admin-input-foto" accept="image/jpeg,image/png,image/webp" style="display:none" />
-    </div>
-    <div class="admin-perfil-header-info">
-      <div class="admin-perfil-nombre-display" id="admin-perfil-nombre-display">
-        {`${p.nombre} ${p.apellido}`.trim() || 'Administrador'}
-      </div>
-      <div class="admin-perfil-rol-badge">ADMINISTRADOR</div>
-      <div class="admin-perfil-email-display" id="admin-email-display">{p.email}</div>
-    </div>
-  </div>
-
-  <div class="admin-perfil-grid">
-
-    <!-- datos personales -->
-    <div class="admin-perfil-card">
-      <div class="admin-perfil-card-titulo">
-        <svg viewBox="0 0 24 24">
-          <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" />
-        </svg>
-        Datos personales
-      </div>
-
-      <div id="msg-datos-admin" style="display:none;"></div>
-
-      <div class="admin-perfil-fila">
-        <div class="admin-perfil-grupo">
-          <label class="admin-perfil-label">Nombre</label>
-          <input class="admin-perfil-input" id="admin-input-nombre" placeholder="Tu nombre" value={p.nombre} />
-        </div>
-        <div class="admin-perfil-grupo">
-          <label class="admin-perfil-label">Apellido</label>
-          <input class="admin-perfil-input" id="admin-input-apellido" placeholder="Tu apellido" value={p.apellido} />
-        </div>
-      </div>
-
-      <div class="admin-perfil-grupo">
-        <label class="admin-perfil-label">Correo electrónico</label>
-        <input class="admin-perfil-input" id="admin-input-email" type="email" placeholder="correo@ejemplo.com" value={p.email} />
-      </div>
-
-      <button class="admin-perfil-btn-guardar" id="btn-guardar-admin">
-        <svg viewBox="0 0 24 24">
-          <path d="M17 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V7l-4-4zm-5 16c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm3-10H5V5h10v4z" />
-        </svg>
-        Guardar datos personales
-      </button>
-    </div>
-
-    <!-- datos de la empresa -->
-    <div class="admin-perfil-card">
-      <div class="admin-perfil-card-titulo">
-        <svg viewBox="0 0 24 24">
-          <path d="M12 7V3H2v18h20V7H12zM6 19H4v-2h2v2zm0-4H4v-2h2v2zm0-4H4V9h2v2zm0-4H4V5h2v2zm4 12H8v-2h2v2zm0-4H8v-2h2v2zm0-4H8V9h2v2zm0-4H8V5h2v2zm10 12h-8v-2h2v-2h-2v-2h2v-2h-2V9h8v10zm-2-8h-2v2h2v-2zm0 4h-2v2h2v-2z" />
-        </svg>
-        Datos de la empresa
-      </div>
-
-      <div id="msg-empresa-admin" style="display:none;"></div>
-
-      <!-- logo de la empresa -->
-      <div class="admin-empresa-logo-wrap">
-        <div class="admin-empresa-logo" id="admin-empresa-logo-preview">
-          {p.empresaLogo ? (
-            <img src={p.empresaLogo} alt="Logo de la empresa" style="width:100%;height:100%;object-fit:contain;border-radius:10px" />
-          ) : (
-            <span id="admin-empresa-inicial">{inicialEmpresaInicial}</span>
-          )}
-        </div>
-        <div>
-          <label class="admin-perfil-btn-logo" for="admin-input-logo">
-            <svg viewBox="0 0 24 24">
-              <path d="M19.35 10.04A7.49 7.49 0 0012 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 000 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM14 13v4h-4v-4H7l5-5 5 5h-3z" />
-            </svg>
-            Cambiar logo
+    <div class="prf-hero-inner">
+      <div class="prf-hero-id">
+        <!-- Avatar cuadrado redondeado + botón flotante de cámara -->
+        <div class="prf-avatar-wrap">
+          <div class="prf-avatar-box" id="admin-avatar-grande">
+            {p.imagenUrl ? (
+              <img src={p.imagenUrl} alt="Foto de perfil" class="prf-avatar-img" />
+            ) : (
+              <span class="prf-avatar-initials">{inicialesIniciales}</span>
+            )}
+          </div>
+          <label class="prf-cam-btn" for="admin-input-foto" title="Actualizar foto de perfil">
+            <span class="material-symbols-outlined">photo_camera</span>
           </label>
-          <input type="file" id="admin-input-logo" accept="image/jpeg,image/png,image/webp" style="display:none" />
-          <p style="font-size:0.72rem;color:#94a3b8;margin-top:4px">JPG, PNG, WEBP — máx. 2MB</p>
+          <input type="file" id="admin-input-foto" accept="image/jpeg,image/png,image/webp" hidden />
+        </div>
+
+        <!-- Nombre, badges y correo -->
+        <div class="prf-hero-meta">
+          <div class="prf-hero-title-row">
+            <h1 class="prf-hero-name" id="admin-perfil-nombre-display">{nombreCompleto}</h1>
+            <span class="prf-hero-badge prf-hero-badge--role">ADMINISTRADOR</span>
+            <span class="prf-hero-badge prf-hero-badge--verified">Cuenta Verificada</span>
+          </div>
+
+          <p class="prf-hero-email">
+            <span class="material-symbols-outlined">mail</span>
+            <span id="admin-email-display">{p.email || 'Sin correo'}</span>
+          </p>
+
+          <div class="prf-hero-subrow">
+            <span class="prf-hero-subitem">
+              <span class="prf-dot prf-dot--mint"></span>
+              Sesión activa
+            </span>
+            <span class="prf-hero-subitem">
+              <span class="prf-dot prf-dot--indigo"></span>
+              <span>Empresa: <strong id="admin-hero-empresa">{p.empresaNombre || 'GeoRuta'}</strong></span>
+            </span>
+          </div>
         </div>
       </div>
 
-      <div class="admin-perfil-grupo">
-        <label class="admin-perfil-label">Nombre de la empresa</label>
-        <input class="admin-perfil-input" id="admin-empresa-nombre" placeholder="Nombre de tu empresa" value={p.empresaNombre} />
+      <div class="prf-hero-actions">
+        <button type="button" class="prf-hero-sec-btn" id="btn-ir-seguridad">
+          <span class="material-symbols-outlined">lock</span>
+          <span>Seguridad</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Grid 2 columnas: Datos personales + Datos de la empresa -->
+  <div class="prf-grid">
+    <!-- Columna Izquierda: Datos personales -->
+    <section class="prf-card">
+      <div class="prf-card-body">
+        <div class="prf-card-head">
+          <div class="prf-card-icon">
+            <span class="material-symbols-outlined">person</span>
+          </div>
+          <div>
+            <h2 class="prf-card-title">Datos personales</h2>
+            <p class="prf-card-sub">Actualiza tu información personal y credenciales de acceso</p>
+          </div>
+        </div>
+
+        <div id="msg-datos-admin" class="prf-msg" style="display:none;"></div>
+
+        <!-- Uploader de Foto de Perfil del Usuario -->
+        <div class="prf-logo-box prf-user-photo-box">
+          <div class="prf-logo-left">
+            <div class="prf-logo-preview prf-user-photo-preview" id="admin-foto-card-preview">
+              {p.imagenUrl ? (
+                <img src={p.imagenUrl} alt="Foto de usuario" class="prf-logo-img" />
+              ) : (
+                <span>{inicialesIniciales}</span>
+              )}
+            </div>
+            <div class="prf-logo-meta">
+              <h4>FOTO DE USUARIO</h4>
+              <p class="prf-logo-formats">JPG, PNG, WEBP — máx. 2MB</p>
+              <p class="prf-logo-rec">Visible en tu perfil y barra lateral</p>
+            </div>
+          </div>
+
+          <div class="prf-photo-btns">
+            <label class="prf-btn-logo" for="admin-input-foto">
+              <span class="material-symbols-outlined">photo_camera</span>
+              <span>Cambiar foto</span>
+            </label>
+            <button
+              type="button"
+              class="prf-btn-photo-del"
+              id="btn-eliminar-foto-admin"
+              style={p.imagenUrl ? '' : 'display:none;'}
+              title="Eliminar foto de usuario"
+            >
+              <span class="material-symbols-outlined">delete</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="prf-form">
+          <div class="prf-row-2">
+            <div class="prf-field">
+              <label class="prf-label" for="admin-input-nombre">NOMBRE</label>
+              <input
+                class="prf-input"
+                id="admin-input-nombre"
+                type="text"
+                placeholder="Tu nombre"
+                value={p.nombre}
+              />
+            </div>
+            <div class="prf-field">
+              <label class="prf-label" for="admin-input-apellido">APELLIDO</label>
+              <input
+                class="prf-input"
+                id="admin-input-apellido"
+                type="text"
+                placeholder="Tu apellido"
+                value={p.apellido}
+              />
+            </div>
+          </div>
+
+          <div class="prf-field">
+            <div class="prf-label-row">
+              <label class="prf-label" for="admin-input-email">CORREO ELECTRÓNICO</label>
+              <span class="prf-verified-tag">
+                <span class="material-symbols-outlined prf-fill">check_circle</span>
+                Verificado
+              </span>
+            </div>
+            <div class="prf-input-icon-wrap">
+              <input
+                class="prf-input prf-input--pr"
+                id="admin-input-email"
+                type="email"
+                placeholder="correo@ejemplo.com"
+                value={p.email}
+              />
+              <span class="material-symbols-outlined prf-input-right-icon">alternate_email</span>
+            </div>
+          </div>
+
+          <div class="prf-field">
+            <label class="prf-label" for="admin-input-telefono">TELÉFONO PERSONAL (OPCIONAL)</label>
+            <input
+              class="prf-input"
+              id="admin-input-telefono"
+              type="tel"
+              placeholder="+57 300 000 0000"
+              maxlength="25"
+              value={p.telefono ?? ''}
+            />
+          </div>
+
+          <div class="prf-field">
+            <label class="prf-label" for="admin-input-rol">ROL EN LA PLATAFORMA</label>
+            <input
+              class="prf-input prf-input--readonly"
+              id="admin-input-rol"
+              type="text"
+              value="Administrador General"
+              readonly
+            />
+          </div>
+        </div>
       </div>
 
-      <div class="admin-perfil-grupo">
-        <label class="admin-perfil-label">Descripción</label>
-        <textarea class="admin-perfil-input" id="admin-empresa-desc" rows="3" placeholder="Describe brevemente tu empresa..." style="resize:vertical;">{p.empresaDesc}</textarea>
+      <div class="prf-card-footer">
+        <span class="prf-footer-hint">Cambios sincronizados en tiempo real</span>
+        <button type="button" class="prf-btn-primary" id="btn-guardar-admin">
+          <span class="material-symbols-outlined">save</span>
+          <span>Guardar datos personales</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Columna Derecha: Datos de la empresa -->
+    <section class="prf-card">
+      <div class="prf-card-body">
+        <div class="prf-card-head">
+          <div class="prf-card-icon">
+            <span class="material-symbols-outlined">apartment</span>
+          </div>
+          <div>
+            <h2 class="prf-card-title">Datos de la empresa</h2>
+            <p class="prf-card-sub">Configuración corporativa visible en tu catálogo y pedidos</p>
+          </div>
+        </div>
+
+        <div id="msg-empresa-admin" class="prf-msg" style="display:none;"></div>
+
+        <!-- Uploader de Logotipo Corporativo -->
+        <div class="prf-logo-box">
+          <div class="prf-logo-left">
+            <div class="prf-logo-preview" id="admin-empresa-logo-preview">
+              {p.empresaLogo ? (
+                <img src={p.empresaLogo} alt="Logo de la empresa" class="prf-logo-img" />
+              ) : (
+                <span id="admin-empresa-inicial">{inicialEmpresaInicial}</span>
+              )}
+            </div>
+            <div class="prf-logo-meta">
+              <h4>LOGOTIPO CORPORATIVO</h4>
+              <p class="prf-logo-formats">JPG, PNG, WEBP — máx. 2MB</p>
+              <p class="prf-logo-rec">Recomendado: 512×512 px (cuadrado)</p>
+            </div>
+          </div>
+
+          <label class="prf-btn-logo" for="admin-input-logo">
+            <span class="material-symbols-outlined">upload</span>
+            <span>Cambiar logo</span>
+          </label>
+          <input type="file" id="admin-input-logo" accept="image/jpeg,image/png,image/webp" hidden />
+        </div>
+
+        <div class="prf-form">
+          <div class="prf-field">
+            <label class="prf-label" for="admin-empresa-nombre">NOMBRE DE LA EMPRESA</label>
+            <input
+              class="prf-input"
+              id="admin-empresa-nombre"
+              type="text"
+              placeholder="Nombre de tu empresa"
+              value={p.empresaNombre}
+            />
+          </div>
+
+          <div class="prf-field">
+            <label class="prf-label" for="admin-empresa-telefono">TELÉFONO DE LA EMPRESA (VISIBLE A CLIENTES)</label>
+            <input
+              class="prf-input"
+              id="admin-empresa-telefono"
+              type="tel"
+              placeholder="+57 300 000 0000"
+              maxlength="25"
+              value={p.empresaTelefono ?? ''}
+            />
+          </div>
+
+          <div class="prf-field">
+            <label class="prf-label" for="admin-empresa-desc">DESCRIPCIÓN</label>
+            <textarea
+              class="prf-input prf-textarea"
+              id="admin-empresa-desc"
+              rows="3"
+              placeholder="Describe brevemente tu empresa..."
+            >{p.empresaDesc}</textarea>
+          </div>
+        </div>
       </div>
 
-      <button class="admin-perfil-btn-guardar" id="btn-guardar-empresa">
-        <svg viewBox="0 0 24 24">
-          <path d="M17 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V7l-4-4zm-5 16c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm3-10H5V5h10v4z" />
-        </svg>
-        Guardar datos empresa
-      </button>
+      <div class="prf-card-footer">
+        <span class="prf-footer-hint">Perfil corporativo activo</span>
+        <button type="button" class="prf-btn-primary" id="btn-guardar-empresa">
+          <span class="material-symbols-outlined">domain_verification</span>
+          <span>Guardar datos empresa</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Columna 3: Cambiar contraseña -->
+    <CambiarPasswordCard tema="admin" compacto={true} />
+  </div>
+
+  <!-- Barra inferior de Seguridad y Sesión -->
+  <section class="prf-sec-card" id="seccion-seguridad">
+    <div class="prf-sec-left">
+      <div class="prf-sec-icon">
+        <span class="material-symbols-outlined">verified_user</span>
+      </div>
+      <div>
+        <h3 class="prf-sec-title">Seguridad y protección de sesión</h3>
+        <p class="prf-sec-sub">Tu cuenta de administrador opera con autenticación JWT y cifrado seguro.</p>
+      </div>
     </div>
 
-  </div>
-</div>
+    <div class="prf-sec-right">
+      <span class="prf-sec-status">Sesión actual verificada en GeoRuta</span>
+      <button type="button" class="prf-btn-outline" id="btn-cerrar-sesion-perfil">
+        <span class="material-symbols-outlined">logout</span>
+        <span>Cerrar sesión</span>
+      </button>
+    </div>
+  </section>
+</section>
 
 <script>
   import { resolverUrlBackend } from '../../lib/Backend';
 
-  // mismo flujo que cargarPerfilAdmin/guardarPerfilAdmin/guardarEmpresaAdmin/subirFotoAdmin/
-  // subirLogoEmpresa del original, pero contra los proxies bff propios en vez de /Admin/*.
-  // los datos iniciales ya vienen renderizados por ssr, asi que aqui no hay carga inicial,
-  // solo los handlers de guardar/subir
-
-  const inicialesActuales = document.getElementById('admin-perfil-nombre-display')
-    ?.textContent?.trim().split(' ').map((s) => s[0]).join('').toUpperCase().slice(0, 2) || 'AD';
+  function obtenerIniciales(): string {
+    const txt = document.getElementById('admin-perfil-nombre-display')?.textContent?.trim() || 'AD';
+    return txt.split(/\s+/).map((s) => s[0]).join('').toUpperCase().slice(0, 2) || 'AD';
+  }
 
   document.addEventListener('error', (evento) => {
     const imagen = evento.target;
@@ -158,26 +335,25 @@ const inicialEmpresaInicial = (p.empresaNombre || 'E').charAt(0).toUpperCase();
 
     const avatar = imagen.closest('#admin-avatar-grande, .sidebar-profile-avatar');
     if (avatar) {
-      avatar.textContent = inicialesActuales;
+      avatar.innerHTML = `<span class="prf-avatar-initials">${obtenerIniciales()}</span>`;
       return;
     }
 
     const logo = imagen.closest('#admin-empresa-logo-preview');
     if (logo) {
       const nombre = (document.getElementById('admin-empresa-nombre') as HTMLInputElement | null)?.value;
-      logo.textContent = (nombre || 'E').charAt(0).toUpperCase();
+      logo.innerHTML = `<span id="admin-empresa-inicial">${(nombre || 'E').charAt(0).toUpperCase()}</span>`;
     }
   }, true);
 
   function mostrarMsgAdmin(el: HTMLElement | null, texto: string, ok: boolean) {
     if (!el) return;
     el.textContent = texto;
-    el.className = ok ? 'admin-msg-ok' : 'admin-msg-err';
+    el.className = ok ? 'prf-msg prf-msg--ok' : 'prf-msg prf-msg--err';
     el.style.display = 'block';
     setTimeout(() => { el.style.display = 'none'; }, 4000);
   }
 
-  // el backend responde rutas relativas ("/img/...") que sirve deno, no astro
   function urlAbsolutaBackend(url: string): string {
     return resolverUrlBackend(url) ?? url;
   }
@@ -187,16 +363,27 @@ const inicialEmpresaInicial = (p.empresaNombre || 'E').charAt(0).toUpperCase();
     const urlFinal = urlFoto ? urlAbsolutaBackend(urlFoto) : null;
     if (avatar) {
       avatar.innerHTML = urlFinal
-        ? `<img src="${urlFinal}" alt="Foto de perfil" style="width:100%;height:100%;object-fit:cover;border-radius:50%">`
-        : inicialesActuales;
+        ? `<img src="${urlFinal}" alt="Foto de perfil" class="prf-avatar-img">`
+        : `<span class="prf-avatar-initials">${obtenerIniciales()}</span>`;
     }
 
-    // el avatar del footer del sidebar tambien cambia al instante
-    const avatarSidebar = document.querySelector('.sidebar-profile-avatar');
+    const cardPreview = document.getElementById('admin-foto-card-preview');
+    if (cardPreview) {
+      cardPreview.innerHTML = urlFinal
+        ? `<img src="${urlFinal}" alt="Foto de usuario" class="prf-logo-img">`
+        : `<span>${obtenerIniciales()}</span>`;
+    }
+
+    const btnEliminar = document.getElementById('btn-eliminar-foto-admin');
+    if (btnEliminar) {
+      btnEliminar.style.display = urlFinal ? 'inline-flex' : 'none';
+    }
+
+    const avatarSidebar = document.querySelector('.sidebar-profile-avatar, .sa-avatar');
     if (avatarSidebar) {
       avatarSidebar.innerHTML = urlFinal
-        ? `<img src="${urlFinal}" alt="Foto de perfil">`
-        : `<span>${inicialesActuales}</span>`;
+        ? `<img src="${urlFinal}" alt="Foto de perfil" style="width:100%;height:100%;object-fit:cover;border-radius:50%">`
+        : `<span>${obtenerIniciales()}</span>`;
     }
   }
 
@@ -206,21 +393,31 @@ const inicialEmpresaInicial = (p.empresaNombre || 'E').charAt(0).toUpperCase();
     const inicial = (nombreEmpresa || 'E').charAt(0).toUpperCase();
     const urlFinal = url ? urlAbsolutaBackend(url) : null;
     el.innerHTML = urlFinal
-      ? `<img src="${urlFinal}" alt="Logo de la empresa" style="width:100%;height:100%;object-fit:contain;border-radius:10px">`
+      ? `<img src="${urlFinal}" alt="Logo de la empresa" class="prf-logo-img">`
       : `<span id="admin-empresa-inicial">${inicial}</span>`;
 
-    // logo de la empresa en el sidebar
     const logoSidebar = document.querySelector('.sidebar-subbrand-icon');
     if (logoSidebar && urlFinal) {
       logoSidebar.innerHTML = `<img src="${urlFinal}" alt="Logo de la empresa">`;
     }
   }
 
-  // ── guardar datos personales ──
+  // Scroll suave a seguridad
+  document.getElementById('btn-ir-seguridad')?.addEventListener('click', () => {
+    document.getElementById('seccion-seguridad')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+
+  // Cerrar sesión usando el modal unificado
+  document.getElementById('btn-cerrar-sesion-perfil')?.addEventListener('click', () => {
+    window.dispatchEvent(new CustomEvent('georuta:abrir-logout'));
+  });
+
+  // ── Guardar datos personales ──
   document.getElementById('btn-guardar-admin')?.addEventListener('click', async () => {
     const nombre = (document.getElementById('admin-input-nombre') as HTMLInputElement | null)?.value.trim() ?? '';
     const apellido = (document.getElementById('admin-input-apellido') as HTMLInputElement | null)?.value.trim() ?? '';
     const email = (document.getElementById('admin-input-email') as HTMLInputElement | null)?.value.trim() ?? '';
+    const telefono = (document.getElementById('admin-input-telefono') as HTMLInputElement | null)?.value.trim() ?? '';
     const msg = document.getElementById('msg-datos-admin');
     const btn = document.getElementById('btn-guardar-admin');
     if (!(btn instanceof HTMLButtonElement)) return;
@@ -229,21 +426,23 @@ const inicialEmpresaInicial = (p.empresaNombre || 'E').charAt(0).toUpperCase();
     if (!email || !email.includes('@')) { mostrarMsgAdmin(msg, 'Ingresa un correo válido.', false); return; }
 
     const textoOrig = btn.innerHTML;
-    btn.innerHTML = 'Guardando...';
+    btn.innerHTML = '<span>Guardando...</span>';
     btn.disabled = true;
     try {
       const res = await fetch('/api/auth/admin/perfil/datos', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nombre, apellido, email, empresaNombre: '', empresaDesc: '' }),
+        body: JSON.stringify({ nombre, apellido, email, telefono }),
       });
       const data = await res.json();
       if (data.success) {
-        mostrarMsgAdmin(msg, '✓ ' + data.message, true);
+        mostrarMsgAdmin(msg, '✓ ' + (data.message ?? 'Datos actualizados correctamente'), true);
         const elDisplay = document.getElementById('admin-perfil-nombre-display');
         if (elDisplay) elDisplay.textContent = `${nombre} ${apellido}`.trim();
+        const elEmail = document.getElementById('admin-email-display');
+        if (elEmail) elEmail.textContent = email;
       } else {
-        mostrarMsgAdmin(msg, '✗ ' + data.message, false);
+        mostrarMsgAdmin(msg, '✗ ' + (data.message ?? 'Error al guardar'), false);
       }
     } catch {
       mostrarMsgAdmin(msg, '✗ Error de conexión.', false);
@@ -253,34 +452,34 @@ const inicialEmpresaInicial = (p.empresaNombre || 'E').charAt(0).toUpperCase();
     }
   });
 
-  // ── guardar datos de la empresa ──
+  // ── Guardar datos de la empresa ──
   document.getElementById('btn-guardar-empresa')?.addEventListener('click', async () => {
     const empresaNombre = (document.getElementById('admin-empresa-nombre') as HTMLInputElement | null)?.value.trim() ?? '';
     const empresaDesc = (document.getElementById('admin-empresa-desc') as HTMLTextAreaElement | null)?.value.trim() ?? '';
+    const empresaTelefono = (document.getElementById('admin-empresa-telefono') as HTMLInputElement | null)?.value.trim() ?? '';
     const msg = document.getElementById('msg-empresa-admin');
     const btn = document.getElementById('btn-guardar-empresa') as HTMLButtonElement | null;
 
     if (!empresaNombre) { mostrarMsgAdmin(msg, 'El nombre de la empresa es obligatorio.', false); return; }
     if (!btn) return;
 
-    // el mismo endpoint /admin/perfil exige tambien nombre/apellido/email, por eso se
-    // reenvian los valores actuales de esos inputs junto con los de empresa
-    const nombre = (document.getElementById('admin-input-nombre') as HTMLInputElement | null)?.value.trim() ?? '';
-    const apellido = (document.getElementById('admin-input-apellido') as HTMLInputElement | null)?.value.trim() ?? '';
-    const email = (document.getElementById('admin-input-email') as HTMLInputElement | null)?.value.trim() ?? '';
-
     const textoOrig = btn.innerHTML;
-    btn.innerHTML = 'Guardando...';
+    btn.innerHTML = '<span>Guardando...</span>';
     btn.disabled = true;
     try {
       const res = await fetch('/api/auth/admin/perfil/datos', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nombre, apellido, email, empresaNombre, empresaDesc }),
+        body: JSON.stringify({ empresaNombre, empresaDesc, empresaTelefono }),
       });
       const data = await res.json();
-      if (data.success) mostrarMsgAdmin(msg, '✓ Datos de la empresa actualizados.', true);
-      else mostrarMsgAdmin(msg, '✗ ' + data.message, false);
+      if (data.success) {
+        mostrarMsgAdmin(msg, '✓ Datos de la empresa actualizados.', true);
+        const heroEmp = document.getElementById('admin-hero-empresa');
+        if (heroEmp) heroEmp.textContent = empresaNombre;
+      } else {
+        mostrarMsgAdmin(msg, '✗ ' + (data.message ?? 'Error al actualizar'), false);
+      }
     } catch {
       mostrarMsgAdmin(msg, '✗ Error de conexión.', false);
     } finally {
@@ -289,18 +488,18 @@ const inicialEmpresaInicial = (p.empresaNombre || 'E').charAt(0).toUpperCase();
     }
   });
 
-  // ── foto de perfil ──
+  // ── Foto de perfil ──
   document.getElementById('admin-input-foto')?.addEventListener('change', async (e) => {
     const input = e.target as HTMLInputElement | null;
-    if (!input) return;
-    if (!input.files?.[0]) return;
+    if (!input?.files?.[0]) return;
     const archivo = input.files[0];
-    if (archivo.size > 2 * 1024 * 1024) { alert('La imagen no puede superar 2MB.'); return; }
+    if (archivo.size > 2 * 1024 * 1024) {
+      mostrarMsgAdmin(document.getElementById('msg-datos-admin'), '✗ La imagen no puede superar 2MB.', false);
+      return;
+    }
 
     const fotoAnterior = document.querySelector('#admin-avatar-grande img')?.getAttribute('src') ?? null;
-    const fotoSidebarAnterior = document.querySelector('.sidebar-profile-avatar img')?.getAttribute('src') ?? null;
 
-    // preview inmediata con el archivo local, antes de que responda el backend
     const lector = new FileReader();
     lector.onload = (ev) => {
       const resultado = ev.target?.result;
@@ -317,13 +516,10 @@ const inicialEmpresaInicial = (p.empresaNombre || 'E').charAt(0).toUpperCase();
         throw new Error(data.message ?? 'El servidor no confirmó la actualización de la foto.');
       }
       actualizarAvatarAdmin(data.imagenUrl + '?t=' + Date.now());
+      mostrarMsgAdmin(document.getElementById('msg-datos-admin'), '✓ Foto de perfil actualizada.', true);
     } catch (err) {
       console.error('Error subiendo foto:', err);
       actualizarAvatarAdmin(fotoAnterior);
-      const avatarSidebar = document.querySelector('.sidebar-profile-avatar');
-      if (avatarSidebar && fotoSidebarAnterior) {
-        avatarSidebar.innerHTML = `<img src="${fotoSidebarAnterior}" alt="Foto de perfil">`;
-      }
       mostrarMsgAdmin(
         document.getElementById('msg-datos-admin'),
         err instanceof Error ? `✗ ${err.message}` : '✗ No se pudo actualizar la foto.',
@@ -334,23 +530,777 @@ const inicialEmpresaInicial = (p.empresaNombre || 'E').charAt(0).toUpperCase();
     }
   });
 
-  // ── logo de la empresa ──
+  // ── Eliminar foto de perfil de usuario ──
+  document.getElementById('btn-eliminar-foto-admin')?.addEventListener('click', async () => {
+    const btn = document.getElementById('btn-eliminar-foto-admin') as HTMLButtonElement | null;
+    if (!btn) return;
+    btn.disabled = true;
+    try {
+      const res = await fetch('/api/auth/admin/perfil/foto', { method: 'DELETE' });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        mostrarMsgAdmin(document.getElementById('msg-datos-admin'), '✗ ' + (data.message ?? 'No se pudo eliminar la foto.'), false);
+        return;
+      }
+      actualizarAvatarAdmin(null);
+      mostrarMsgAdmin(document.getElementById('msg-datos-admin'), '✓ Foto de perfil eliminada.', true);
+    } catch {
+      mostrarMsgAdmin(document.getElementById('msg-datos-admin'), '✗ Error de conexión al eliminar la foto.', false);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  // ── Logo de la empresa ──
   document.getElementById('admin-input-logo')?.addEventListener('change', async (e) => {
     const input = e.target as HTMLInputElement | null;
-    if (!input) return;
-    if (!input.files?.[0]) return;
+    if (!input?.files?.[0]) return;
     const archivo = input.files[0];
-    if (archivo.size > 2 * 1024 * 1024) { alert('La imagen no puede superar 2MB.'); return; }
+    if (archivo.size > 2 * 1024 * 1024) {
+      mostrarMsgAdmin(document.getElementById('msg-empresa-admin'), '✗ El logo no puede superar 2MB.', false);
+      return;
+    }
 
     const formData = new FormData();
     formData.append('logo', archivo);
     try {
       const res = await fetch('/api/auth/admin/perfil/logo', { method: 'POST', body: formData });
       const data = await res.json();
-      if (data.success) actualizarLogoEmpresa(data.logoUrl + '?t=' + Date.now(), '');
+      if (data.success && data.logoUrl) {
+        actualizarLogoEmpresa(data.logoUrl + '?t=' + Date.now(), '');
+        mostrarMsgAdmin(document.getElementById('msg-empresa-admin'), '✓ Logo corporativo actualizado.', true);
+      } else {
+        mostrarMsgAdmin(document.getElementById('msg-empresa-admin'), '✗ ' + (data.message ?? 'Error al subir logo.'), false);
+      }
     } catch (err) {
       console.error('Error subiendo logo:', err);
+      mostrarMsgAdmin(document.getElementById('msg-empresa-admin'), '✗ Error de conexión al subir logo.', false);
+    } finally {
+      input.value = '';
     }
   });
-
 </script>
+
+<style is:global>
+  .prf-root {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+    padding-bottom: 2rem;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    color: #181c1f;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .prf-fill {
+    font-variation-settings: 'FILL' 1;
+  }
+
+  /* ─── Hero Banner ─── */
+  .prf-hero {
+    position: relative;
+    border-radius: 18px;
+    overflow: hidden;
+    background: linear-gradient(135deg, #3730a3 0%, #4f46e5 45%, #7c3aed 82%, #6366f1 100%);
+    color: #ffffff;
+    box-shadow: 0 14px 30px -8px rgba(79, 70, 229, 0.34);
+  }
+
+  .prf-hero-orb {
+    position: absolute;
+    border-radius: 50%;
+    pointer-events: none;
+  }
+
+  .prf-hero-orb--1 {
+    right: -70px;
+    bottom: -80px;
+    width: 280px;
+    height: 280px;
+    background: rgba(255, 255, 255, 0.12);
+    filter: blur(42px);
+  }
+
+  .prf-hero-orb--2 {
+    right: 22%;
+    top: -65px;
+    width: 210px;
+    height: 210px;
+    background: rgba(168, 85, 247, 0.28);
+    filter: blur(36px);
+  }
+
+  .prf-hero-inner {
+    position: relative;
+    z-index: 2;
+    padding: 1.75rem 2rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.4rem;
+  }
+
+  .prf-hero-id {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1.25rem;
+    min-width: 0;
+  }
+
+  .prf-avatar-wrap {
+    position: relative;
+    flex-shrink: 0;
+  }
+
+  .prf-avatar-box {
+    width: 92px;
+    height: 92px;
+    border-radius: 18px;
+    border: 4px solid rgba(255, 255, 255, 0.32);
+    background: #312e81;
+    box-shadow: 0 12px 24px rgba(15, 23, 42, 0.25);
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .prf-avatar-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .prf-avatar-initials {
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+    font-size: 28px;
+    font-weight: 800;
+    color: #ffffff;
+    letter-spacing: -0.02em;
+  }
+
+  .prf-cam-btn {
+    position: absolute;
+    bottom: -6px;
+    right: -6px;
+    width: 34px;
+    height: 34px;
+    border-radius: 11px;
+    background: #ffffff;
+    color: #4f46e5;
+    border: 1px solid #e0e7ff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 6px 14px rgba(15, 23, 42, 0.2);
+    transition: transform 0.16s ease, color 0.16s ease;
+  }
+
+  .prf-cam-btn:hover {
+    transform: scale(1.08);
+    color: #3525cd;
+  }
+
+  .prf-cam-btn .material-symbols-outlined {
+    font-size: 18px;
+  }
+
+  .prf-hero-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    min-width: 0;
+  }
+
+  .prf-hero-title-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.55rem;
+  }
+
+  .prf-hero-name {
+    margin: 0;
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+    font-size: clamp(1.45rem, 2.3vw, 1.85rem);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: #ffffff;
+  }
+
+  .prf-hero-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.22rem 0.62rem;
+    border-radius: 7px;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+  }
+
+  .prf-hero-badge--role {
+    background: rgba(255, 255, 255, 0.2);
+    border: 1px solid rgba(255, 255, 255, 0.32);
+    color: #ffffff;
+    backdrop-filter: blur(6px);
+  }
+
+  .prf-hero-badge--verified {
+    background: rgba(52, 211, 153, 0.2);
+    border: 1px solid rgba(52, 211, 153, 0.35);
+    color: #a7f3d0;
+  }
+
+  .prf-hero-email {
+    margin: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 13.5px;
+    color: #e0e7ff;
+    word-break: break-word;
+  }
+
+  .prf-hero-email .material-symbols-outlined {
+    font-size: 17px;
+    color: #c7d2fe;
+  }
+
+  .prf-hero-subrow {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    padding-top: 0.15rem;
+    font-size: 12px;
+    color: #c7d2fe;
+  }
+
+  .prf-hero-subitem {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+  }
+
+  .prf-hero-subitem strong {
+    color: #ffffff;
+    font-weight: 600;
+  }
+
+  .prf-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .prf-dot--mint { background: #34d399; }
+  .prf-dot--indigo { background: #a5b4fc; }
+
+  .prf-hero-sec-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.55rem 1rem;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    background: rgba(255, 255, 255, 0.14);
+    backdrop-filter: blur(8px);
+    color: #ffffff;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.18s;
+  }
+
+  .prf-hero-sec-btn:hover {
+    background: rgba(255, 255, 255, 0.24);
+  }
+
+  .prf-hero-sec-btn .material-symbols-outlined {
+    font-size: 17px;
+  }
+
+  /* ─── 3-Column Form Grid (lado a lado) ─── */
+  .prf-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.25rem;
+    align-items: stretch;
+    min-width: 0;
+  }
+
+  @media (max-width: 1200px) {
+    .prf-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 820px) {
+    .prf-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .prf-card {
+    background: #ffffff;
+    border: 1px solid rgba(199, 196, 216, 0.48);
+    border-radius: 16px;
+    box-shadow: 0 2px 8px rgba(24, 28, 31, 0.04);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-width: 0;
+  }
+
+  .prf-user-photo-preview {
+    border-radius: 50% !important;
+  }
+
+  .prf-photo-btns {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .prf-btn-photo-del {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    border: 1px solid #fecaca;
+    background: #fef2f2;
+    color: #dc2626;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background-color 0.16s ease, color 0.16s ease;
+  }
+
+  .prf-btn-photo-del .material-symbols-outlined {
+    font-size: 18px;
+  }
+
+  .prf-btn-photo-del:hover:not(:disabled) {
+    background: #dc2626;
+    color: #ffffff;
+  }
+
+  .prf-card-body {
+    padding: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.2rem;
+  }
+
+  .prf-card-head {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid #f1f5f9;
+  }
+
+  .prf-card-icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    background: #eef2ff;
+    border: 1px solid #e0e7ff;
+    color: #4f46e5;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .prf-card-title {
+    margin: 0;
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+    font-size: 16px;
+    font-weight: 700;
+    color: #181c1f;
+  }
+
+  .prf-card-sub {
+    margin: 2px 0 0;
+    font-size: 12px;
+    color: #64748b;
+  }
+
+  .prf-msg {
+    padding: 0.7rem 0.95rem;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .prf-msg--ok {
+    background: #6ffbbe;
+    color: #002113;
+  }
+
+  .prf-msg--err {
+    background: #ffdad6;
+    color: #93000a;
+  }
+
+  .prf-form {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .prf-row-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.9rem;
+  }
+
+  .prf-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.38rem;
+    min-width: 0;
+  }
+
+  .prf-label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .prf-label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: #334155;
+  }
+
+  .prf-verified-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-size: 11px;
+    font-weight: 600;
+    color: #059669;
+  }
+
+  .prf-verified-tag .material-symbols-outlined {
+    font-size: 14px;
+  }
+
+  .prf-input-icon-wrap {
+    position: relative;
+  }
+
+  .prf-input {
+    width: 100%;
+    box-sizing: border-box;
+    border-radius: 11px;
+    border: 1px solid #e2e8f0;
+    background: #f8fafc;
+    padding: 0.66rem 0.9rem;
+    font-size: 14px;
+    font-weight: 500;
+    font-family: inherit;
+    color: #181c1f;
+    outline: none;
+    transition: background 0.18s, border-color 0.18s, box-shadow 0.18s;
+  }
+
+  .prf-input:focus {
+    background: #ffffff;
+    border-color: #4f46e5;
+    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+  }
+
+  .prf-input--pr {
+    padding-right: 2.5rem;
+  }
+
+  .prf-input--readonly {
+    background: #f1f5f9;
+    color: #64748b;
+    cursor: not-allowed;
+  }
+
+  .prf-input-right-icon {
+    position: absolute;
+    right: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 18px;
+    color: #94a3b8;
+    pointer-events: none;
+  }
+
+  .prf-textarea {
+    resize: vertical;
+    min-height: 82px;
+    line-height: 1.5;
+  }
+
+  /* Logo Uploader */
+  .prf-logo-box {
+    padding: 1rem;
+    border-radius: 13px;
+    border: 2px dashed #cbd5e1;
+    background: #f8fafc;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.9rem;
+    transition: border-color 0.2s;
+  }
+
+  .prf-logo-box:hover {
+    border-color: #818cf8;
+  }
+
+  .prf-logo-left {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    min-width: 0;
+  }
+
+  .prf-logo-preview {
+    width: 62px;
+    height: 62px;
+    border-radius: 13px;
+    background: #4f46e5;
+    color: #ffffff;
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+    font-size: 20px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    flex-shrink: 0;
+    box-shadow: 0 6px 14px rgba(79, 70, 229, 0.25);
+  }
+
+  .prf-logo-img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    background: #ffffff;
+  }
+
+  .prf-logo-meta h4 {
+    margin: 0;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    color: #181c1f;
+  }
+
+  .prf-logo-formats {
+    margin: 2px 0 0;
+    font-size: 11px;
+    color: #64748b;
+  }
+
+  .prf-logo-rec {
+    margin: 3px 0 0;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: #4f46e5;
+  }
+
+  .prf-btn-logo {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.52rem 0.9rem;
+    border-radius: 10px;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    color: #334155;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.16s, border-color 0.16s;
+  }
+
+  .prf-btn-logo:hover {
+    background: #f1f5f9;
+    border-color: #94a3b8;
+  }
+
+  .prf-btn-logo .material-symbols-outlined {
+    font-size: 17px;
+    color: #4f46e5;
+  }
+
+  /* Card Footer */
+  .prf-card-footer {
+    padding: 1rem 1.5rem;
+    background: #f8fafc;
+    border-top: 1px solid #f1f5f9;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .prf-footer-hint {
+    font-size: 12px;
+    font-style: italic;
+    color: #64748b;
+  }
+
+  .prf-btn-primary {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.62rem 1.15rem;
+    border-radius: 11px;
+    border: none;
+    background: #4f46e5;
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 6px 16px rgba(79, 70, 229, 0.24);
+    transition: background 0.18s, transform 0.14s;
+  }
+
+  .prf-btn-primary:hover {
+    background: #3525cd;
+    transform: translateY(-1px);
+  }
+
+  .prf-btn-primary:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+  }
+
+  .prf-btn-primary .material-symbols-outlined {
+    font-size: 17px;
+  }
+
+  /* ─── Security Summary Bar ─── */
+  .prf-sec-card {
+    background: #ffffff;
+    border: 1px solid rgba(199, 196, 216, 0.48);
+    border-radius: 16px;
+    padding: 1.2rem 1.4rem;
+    box-shadow: 0 2px 8px rgba(24, 28, 31, 0.04);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  .prf-sec-left {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    min-width: 0;
+  }
+
+  .prf-sec-icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    background: #ecfdf5;
+    border: 1px solid #d1fae5;
+    color: #059669;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .prf-sec-title {
+    margin: 0;
+    font-size: 14.5px;
+    font-weight: 700;
+    color: #181c1f;
+  }
+
+  .prf-sec-sub {
+    margin: 2px 0 0;
+    font-size: 12.5px;
+    color: #64748b;
+  }
+
+  .prf-sec-right {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .prf-sec-status {
+    font-size: 12px;
+    font-weight: 600;
+    color: #64748b;
+  }
+
+  .prf-btn-outline {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.52rem 0.95rem;
+    border-radius: 10px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #334155;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.16s, color 0.16s, border-color 0.16s;
+  }
+
+  .prf-btn-outline:hover {
+    background: #fef2f2;
+    color: #b91c1c;
+    border-color: #fecaca;
+  }
+
+  .prf-btn-outline .material-symbols-outlined {
+    font-size: 17px;
+  }
+
+  /* ─── Responsive ─── */
+  @media (max-width: 1024px) {
+    .prf-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  @media (max-width: 600px) {
+    .prf-hero-inner {
+      padding: 1.35rem;
+    }
+
+    .prf-row-2 {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .prf-card-footer {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .prf-btn-primary,
+    .prf-btn-logo {
+      width: 100%;
+      justify-content: center;
+    }
+  }
+</style>

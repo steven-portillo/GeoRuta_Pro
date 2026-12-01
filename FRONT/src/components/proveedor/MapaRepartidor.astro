@@ -1,125 +1,211 @@
 ---
-import MapaLayout from "../../layouts/MapaLayout.astro";
-const token = Astro.cookies.get("token")?.value;
+// src/components/proveedor/MapaRepartidor.astro
+import "leaflet/dist/leaflet.css";
+const token = Astro.cookies.get("token")?.value ?? "";
 ---
 
 <div id="datostoken" data-token={token}></div>
 
-<MapaLayout
-  rol="repartidor"
-  placeholder="Buscar por nombre o dirección"
-  vacio="Nadie en ruta"
-  leyenda={["repartidor", "destino"]}
->
-  <div slot="bajo-mapa" id="accionesRuta" class="mapa-acciones ruta-idle">
-    <div class="mapa-burbujas" role="group" aria-label="Controles de ruta">
-      <button
-        type="button"
-        id="btnIniciarRuta"
-        class="mapa-burbuja"
-        aria-label="Iniciar ruta"
-        title="Iniciar ruta"
-      >
-        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"
-          ><path d="M8 5v14l11-7z"></path></svg
-        ></button
-      >
-      <button
-        type="button"
-        id="btnDescanso"
-        class="mapa-burbuja"
-        aria-label="Descanso"
-        title="Descanso"
-        disabled
-      >
-        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"
-          ><path d="M7 5h4v14H7zm6 0h4v14h-4z"></path></svg
-        ></button
-      >
-      <button
-        type="button"
-        id="btnReanudar"
-        class="mapa-burbuja"
-        aria-label="Reanudar"
-        title="Reanudar"
-        disabled
-      >
-        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"
-          ><path d="M8 5v14l11-7z"></path></svg
-        ></button
-      >
-      <button
-        type="button"
-        id="btnTerminarRuta"
-        class="mapa-burbuja"
-        aria-label="Terminar ruta"
-        title="Terminar ruta"
-        disabled
-      >
-        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"
-          ><path d="M6 6h12v12H6z"></path></svg
-        ></button
-      >
+<section class="mpr-root">
+  <!-- Cabecera Consola de Despacho -->
+  <header class="mpr-header">
+    <div class="mpr-header-left">
+      <div class="mpr-eyebrow-row">
+        <span class="mpr-eyebrow">GEORUTA FLOTA</span>
+        <span class="mpr-eyebrow-dot"></span>
+        <span class="mpr-eyebrow-sub">Seguimiento GPS en vivo</span>
+      </div>
+      <h1 class="mpr-title">Monitoreo y Navegación en Tiempo Real</h1>
     </div>
+
+    <div class="mpr-header-right">
+      <div class="mpr-stat-pill">
+        <span class="material-symbols-outlined mpr-c-emerald">local_shipping</span>
+        <span id="mapaHint">0 destinos en ruta</span>
+      </div>
+
+      <span id="wsEstado" class="mpr-ws-badge ws-badge--off">
+        <span class="mpr-ws-dot"></span>
+        <span id="wsEstadoTexto">Desconectado</span>
+      </span>
+    </div>
+  </header>
+
+  <!-- Grid Principal: Mapa (8 cols) + Consola de Paradas (4 cols) -->
+  <div class="mpr-grid">
+    <!-- Columna Izquierda: Mapa Leaflet + Barra de Control de Ruta -->
+    <div class="mpr-map-col">
+      <div class="mpr-map-card">
+        <div id="mapa" class="mpr-canvas"></div>
+
+        <!-- Controles flotantes de zoom + Centrar en mi ubicación (idénticos al panel Admin) -->
+        <div class="mpr-zoom-stack">
+          <button type="button" class="mpr-float-btn" id="zoom-in" aria-label="Acercar mapa" title="Acercar">
+            <span class="material-symbols-outlined">add</span>
+          </button>
+          <button type="button" class="mpr-float-btn" id="zoom-out" aria-label="Alejar mapa" title="Alejar">
+            <span class="material-symbols-outlined">remove</span>
+          </button>
+          <button
+            type="button"
+            class="mpr-float-btn mpr-float-btn--gap"
+            id="btnCentrar"
+            aria-label="Centrar el mapa en mi ubicación"
+            title="Centrar en mi ubicación"
+          >
+            <span class="material-symbols-outlined">my_location</span>
+          </button>
+        </div>
+
+        <!-- Selector de capas Estándar / Satélite (idéntico al panel Admin) -->
+        <div class="mpr-layer-bar" role="group" aria-label="Capa del mapa">
+          <button type="button" class="mpr-layer-btn is-active" data-layer="estandar">Estándar</button>
+          <button type="button" class="mpr-layer-btn" data-layer="satelite">Satélite</button>
+        </div>
+
+        <!-- Leyenda inferior izquierda + Zoom % (idéntico al panel Admin) -->
+        <div class="mpr-legend-pill">
+          <div class="mpr-legend-item">
+            <span class="mpr-legend-pin mpr-legend-pin--emerald">
+              <span class="material-symbols-outlined mpr-fill">two_wheeler</span>
+            </span>
+            <span>Repartidor</span>
+          </div>
+          <div class="mpr-legend-item">
+            <span class="mpr-legend-pin mpr-legend-pin--cobalt">
+              <span class="material-symbols-outlined mpr-fill">storefront</span>
+            </span>
+            <span>Destino</span>
+          </div>
+          <span class="mpr-legend-sep">|</span>
+          <span class="mpr-zoom-label" id="zoom-indicator">100%</span>
+        </div>
+      </div>
+
+      <!-- Barra de Controles Reales de Ruta (Iniciar / Descanso / Reanudar / Terminar) -->
+      <div id="accionesRuta" class="mpr-route-bar ruta-idle">
+        <div class="mpr-route-info">
+          <div class="mpr-route-icon">
+            <span class="material-symbols-outlined">assistant_navigation</span>
+          </div>
+          <div>
+            <strong id="mpr-fase-titulo">Ruta en espera</strong>
+            <span id="mpr-fase-sub">Inicia tu ruta para transmitir tu ubicación GPS en tiempo real</span>
+          </div>
+        </div>
+
+        <div class="mpr-route-btns" role="group" aria-label="Controles de ruta">
+          <button type="button" id="btnIniciarRuta" class="mpr-rbtn mpr-rbtn--start" title="Iniciar ruta">
+            <span class="material-symbols-outlined">play_arrow</span>
+            <span>Iniciar</span>
+          </button>
+          <button type="button" id="btnDescanso" class="mpr-rbtn mpr-rbtn--pause" title="Tomar descanso" disabled>
+            <span class="material-symbols-outlined">pause</span>
+            <span>Descanso</span>
+          </button>
+          <button type="button" id="btnReanudar" class="mpr-rbtn mpr-rbtn--resume" title="Reanudar ruta" disabled>
+            <span class="material-symbols-outlined">play_circle</span>
+            <span>Reanudar</span>
+          </button>
+          <button type="button" id="btnTerminarRuta" class="mpr-rbtn mpr-rbtn--stop" title="Terminar ruta" disabled>
+            <span class="material-symbols-outlined">stop</span>
+            <span>Terminar</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Columna Derecha: Buscador + Próxima Parada + Secuencia de Ruta -->
+    <aside class="mpr-side-col" id="panelLateral" aria-label="Destinos en ruta">
+      <!-- Buscador -->
+      <div class="mpr-search-wrap">
+        <span class="material-symbols-outlined mpr-search-icon">search</span>
+        <input
+          id="mapaBusqueda"
+          type="search"
+          class="mpr-search-input"
+          placeholder="Buscar por cliente, pedido o dirección..."
+          autocomplete="off"
+        />
+      </div>
+
+      <!-- Tarjeta Próxima Parada (Destacada) -->
+      <div class="mpr-next-card" id="tarjeta-proxima-parada">
+        <div class="mpr-next-strip"></div>
+        <div class="mpr-next-body" id="proxima-parada-body">
+          <div class="mpr-next-empty">
+            <span class="material-symbols-outlined">route</span>
+            <p>Selecciona un destino en el mapa o la lista para ver su detalle.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Secuencia de Ruta (Lista real de destinos) -->
+      <div class="mpr-seq-card">
+        <div class="mpr-seq-head">
+          <h2>Secuencia de Ruta</h2>
+          <span class="mpr-seq-count" id="mpr-seq-count">0 paradas</span>
+        </div>
+
+        <ul id="mapaLista" class="mpr-dest-list"></ul>
+
+        <div id="mapaVacio" class="mpr-empty-box">
+          <span class="material-symbols-outlined">location_off</span>
+          <p>No tienes destinos activos en ruta</p>
+        </div>
+
+        <div class="mpr-seq-foot">
+          <span class="mpr-sync-tag">
+            <span class="material-symbols-outlined">sync</span>
+            Sincronizado en tiempo real
+          </span>
+          <a href="/proveedor/pedidos" class="mpr-all-link">Ver mis pedidos</a>
+        </div>
+      </div>
+    </aside>
   </div>
-  <button
-    slot="sobre-mapa"
-    type="button"
-    id="btnCentrar"
-    class="mapa-centrar"
-    aria-label="Centrar el mapa en mi ubicación"
-    title="Centrar en mi ubicación"
-  >
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      aria-hidden="true"
-    >
-      <circle cx="12" cy="12" r="3.5"></circle><circle cx="12" cy="12" r="7.5"
-      ></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3"></path>
-    </svg>
-    <span>Mi ubicación</span>
-  </button>
-  <div
-    slot="modal"
-    id="modalPedidoRepartidor"
-    class="mapa-modal mapa-modal-detalle"
-    hidden
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="modalPedidoRepartidorTitulo"
-    aria-busy="false"
-  >
-    <div class="mapa-modal-caja mapa-modal-detalle-caja">
-      <div class="mapa-modal-cab">
+</section>
+
+<!-- ── Modal Detalle del Pedido (conserva todos los IDs reales) ── -->
+<div
+  id="modalPedidoRepartidor"
+  class="mpr-modal-overlay"
+  hidden
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="modalPedidoRepartidorTitulo"
+  aria-busy="false"
+>
+  <div class="mpr-modal-box">
+    <div class="mpr-modal-header">
+      <div class="mpr-modal-title-wrap">
+        <span class="mpr-modal-badge">
+          <span class="material-symbols-outlined">receipt_long</span>
+        </span>
         <h2 id="modalPedidoRepartidorTitulo">
           Detalle del pedido <span id="modalPedidoRepartidorNumero"></span>
         </h2>
-        <button
-          type="button"
-          class="mapa-modal-x"
-          data-cerrar-pedido
-          aria-label="Cerrar detalle del pedido">×</button
-        >
       </div>
+      <button type="button" class="mpr-modal-close" data-cerrar-pedido aria-label="Cerrar detalle del pedido">
+        <span class="material-symbols-outlined">close</span>
+      </button>
+    </div>
 
-      <div class="mapa-pedido-resumen">
-        <div>
-          <span class="mapa-pedido-etiqueta">Estado</span>
+    <div class="mpr-modal-body">
+      <div class="mpr-modal-summary">
+        <div class="mpr-ms-item">
+          <span>ESTADO</span>
           <strong id="modalPedidoRepartidorEstado">Cargando…</strong>
         </div>
-        <div>
-          <span class="mapa-pedido-etiqueta">Fecha</span>
+        <div class="mpr-ms-item">
+          <span>FECHA</span>
           <strong id="modalPedidoRepartidorFecha">Cargando…</strong>
         </div>
       </div>
 
-      <section class="mapa-pedido-seccion">
+      <section class="mpr-modal-sec">
         <h3>Datos de entrega</h3>
-        <dl class="mapa-pedido-datos">
+        <dl class="mpr-dl">
           <div>
             <dt>Cliente</dt>
             <dd id="modalPedidoRepartidorCliente">Cargando…</dd>
@@ -139,15 +225,15 @@ const token = Astro.cookies.get("token")?.value;
         </dl>
       </section>
 
-      <section class="mapa-pedido-seccion">
+      <section class="mpr-modal-sec">
         <h3>Productos del pedido</h3>
-        <div class="mapa-pedido-tabla-scroll">
-          <table class="mapa-factura mapa-pedido-factura">
+        <div class="mpr-tbl-scroll">
+          <table class="mpr-tbl">
             <thead>
               <tr>
                 <th>Producto</th>
                 <th>Cant.</th>
-                <th>Precio unitario</th>
+                <th>Precio unit.</th>
                 <th>Subtotal</th>
               </tr>
             </thead>
@@ -156,51 +242,60 @@ const token = Astro.cookies.get("token")?.value;
             </tbody>
           </table>
         </div>
-        <div class="mapa-pedido-total">
+        <div class="mpr-modal-total">
           <span>Total del pedido</span>
           <strong id="modalPedidoRepartidorTotal">Cargando…</strong>
         </div>
       </section>
 
-      <p
-        id="modalPedidoRepartidorError"
-        class="mapa-pedido-error"
-        role="alert"
-        hidden
-      ></p>
+      <p id="modalPedidoRepartidorError" class="mpr-modal-err" role="alert" hidden></p>
     </div>
   </div>
-</MapaLayout>
+</div>
+
 <script>
   import L from "leaflet";
   import { WsUbicacionCliente } from "../../utils/wsCliente.ts";
   import {
     initMapaUi,
     marcarSeleccion,
-    setFaseRutaUI as setFaseRuta,
+    setFaseRutaUI,
+    type FaseRuta,
   } from "../public/mapaUi.ts";
-  import { init } from "astro/virtual-modules/prefetch.js";
 
   const datos = document.getElementById("datostoken") as HTMLElement;
-  const token = datos.dataset.token ?? "";
+  const token = datos?.dataset.token ?? "";
   const API_DENO = import.meta.env.PUBLIC_API_DENO;
-  const WS_BASE = import.meta.env.PUBLIC_WS_URL;
+  const WS_BASE = import.meta.env.PUBLIC_WS_URL || "/ws/ubicacion";
   const WS_URL = WS_BASE.startsWith("/")
     ? `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}${WS_BASE}`
     : WS_BASE;
+
   const MARCADOR_YO = -1;
-  const btnIniciar = document.getElementById(
-    "btnIniciarRuta",
-  ) as HTMLButtonElement | null;
-  const btnDescanso = document.getElementById(
-    "btnDescanso",
-  ) as HTMLButtonElement | null;
-  const btnReanudar = document.getElementById(
-    "btnReanudar",
-  ) as HTMLButtonElement | null;
-  const btnTerminar = document.getElementById(
-    "btnTerminarRuta",
-  ) as HTMLButtonElement | null;
+  const CENTRO_DEFECTO: [number, number] = [5.794323, -73.062859];
+  const ZOOM_BASE = 13;
+
+  const btnIniciar = document.getElementById("btnIniciarRuta") as HTMLButtonElement | null;
+  const btnDescanso = document.getElementById("btnDescanso") as HTMLButtonElement | null;
+  const btnReanudar = document.getElementById("btnReanudar") as HTMLButtonElement | null;
+  const btnTerminar = document.getElementById("btnTerminarRuta") as HTMLButtonElement | null;
+
+  function setFaseRuta(fase: FaseRuta) {
+    setFaseRutaUI(fase);
+    const tit = document.getElementById("mpr-fase-titulo");
+    const sub = document.getElementById("mpr-fase-sub");
+    if (!tit || !sub) return;
+    if (fase === "activo") {
+      tit.textContent = "Ruta activa en transmisión";
+      sub.textContent = "Tu ubicación GPS se está enviando en tiempo real";
+    } else if (fase === "descanso") {
+      tit.textContent = "Ruta en pausa (Descanso)";
+      sub.textContent = "Pulsa Reanudar cuando retomes tus entregas";
+    } else {
+      tit.textContent = "Ruta en espera";
+      sub.textContent = "Inicia tu ruta para transmitir tu ubicación GPS en tiempo real";
+    }
+  }
 
   setFaseRuta("idle");
 
@@ -221,34 +316,56 @@ const token = Astro.cookies.get("token")?.value;
     cliente.enviar({ tipo: "TerminarRuta" });
   });
 
-  //           Iconos
-  const iconRepartidor = L.icon({
-    iconUrl: "/pins/repartidor.png",
-    iconSize: [40, 40],
-    iconAnchor: [20, 40],
-    popupAnchor: [0, -36],
+  // ── Mapa Leaflet con Estándar (OSM) + Satélite (Esri) ──
+  const map = L.map("mapa", { zoomControl: false }).setView(CENTRO_DEFECTO, ZOOM_BASE);
+
+  const capas: Record<string, L.TileLayer> = {
+    estandar: L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: "&copy; OpenStreetMap",
+    }),
+    satelite: L.tileLayer(
+      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+      {
+        maxZoom: 19,
+        attribution: "Tiles &copy; Esri",
+      },
+    ),
+  };
+
+  let capaActiva = capas.estandar.addTo(map);
+
+  function actualizarZoomLabel() {
+    const el = document.getElementById("zoom-indicator");
+    if (!el) return;
+    const pct = Math.round((map.getZoom() / ZOOM_BASE) * 100);
+    el.textContent = `${pct}%`;
+  }
+
+  map.on("zoomend", actualizarZoomLabel);
+  actualizarZoomLabel();
+
+  document.getElementById("zoom-in")?.addEventListener("click", () => map.zoomIn());
+  document.getElementById("zoom-out")?.addEventListener("click", () => map.zoomOut());
+
+  document.querySelectorAll<HTMLButtonElement>(".mpr-layer-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const tipo = btn.dataset.layer ?? "estandar";
+      if (!capas[tipo]) return;
+      map.removeLayer(capaActiva);
+      capaActiva = capas[tipo].addTo(map);
+      document.querySelectorAll(".mpr-layer-btn").forEach((b) => b.classList.remove("is-active"));
+      btn.classList.add("is-active");
+    });
   });
 
-  const iconTienda = L.icon({
-    iconUrl: "/pins/tienda.png",
-    iconSize: [36, 36],
-    iconAnchor: [18, 36],
-    popupAnchor: [0, -32],
-  });
-
-  //             Mapa
-  const map = L.map("mapa").setView([5.794323, -73.062859], 13);
-
-  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    maxZoom: 19,
-    attribution: "&copy; OpenStreetMap",
-  }).addTo(map);
   initMapaUi(map);
 
   const marcadores = new Map<number, L.Marker>();
+  const marcadoresDestino = new Map<number, L.Marker>();
+  let destinosActuales: any[] = [];
 
-
-    // ---------- Centrar / seguir mi ubicación ----------
+  // ── Centrar / seguir mi ubicación ──
   const btnCentrar = document.getElementById("btnCentrar") as HTMLButtonElement | null;
   let siguiendo = false;
 
@@ -256,16 +373,17 @@ const token = Astro.cookies.get("token")?.value;
     siguiendo = v;
     btnCentrar?.setAttribute("aria-pressed", String(v));
     btnCentrar?.classList.toggle("is-activo", v);
-    const t = btnCentrar?.querySelector("span");
-    if (t) t.textContent = v ? "Siguiendo" : "Mi ubicación";
   }
 
   function flyAMi(lat: number, lng: number) {
-    map.flyTo([lat, lng], Math.max(map.getZoom(), 17), { duration: 0.8 });
+    map.flyTo([lat, lng], Math.max(map.getZoom(), 16), { duration: 0.8 });
   }
 
   btnCentrar?.addEventListener("click", () => {
-    if (siguiendo) { setSiguiendo(false); return; }
+    if (siguiendo) {
+      setSiguiendo(false);
+      return;
+    }
 
     const yo = marcadores.get(MARCADOR_YO);
     if (yo) {
@@ -275,49 +393,72 @@ const token = Astro.cookies.get("token")?.value;
       return;
     }
 
-    // Aún no hay pin propio (ruta sin iniciar): centrar una sola vez, sin seguir
-    btnCentrar!.disabled = true;
+    if (btnCentrar) btnCentrar.disabled = true;
     navigator.geolocation?.getCurrentPosition(
-      (pos) => { flyAMi(pos.coords.latitude, pos.coords.longitude); btnCentrar!.disabled = false; },
-      () => { alert("No se pudo obtener tu ubicación. Revisa el permiso de ubicación."); btnCentrar!.disabled = false; },
+      (pos) => {
+        flyAMi(pos.coords.latitude, pos.coords.longitude);
+        if (btnCentrar) btnCentrar.disabled = false;
+      },
+      () => {
+        alert("No se pudo obtener tu ubicación. Revisa el permiso de ubicación.");
+        if (btnCentrar) btnCentrar.disabled = false;
+      },
       { enableHighAccuracy: true, maximumAge: 10000, timeout: 8000 },
     );
   });
 
-  // Si el repartidor arrastra el mapa, deja de seguir
-  map.on("dragstart", () => { if (siguiendo) setSiguiendo(false); });
-
-
-
+  map.on("dragstart", () => {
+    if (siguiendo) setSiguiendo(false);
+  });
 
   function escapeHtml(s: string) {
-    return String(s)
+    return String(s ?? "")
       .replaceAll("&", "&amp;")
       .replaceAll("<", "&lt;")
       .replaceAll(">", "&gt;")
       .replaceAll('"', "&quot;");
   }
 
-  function popupRepartidor(nombre: string, empresa: string, id: number) {
-    return `
-      <strong>${escapeHtml(nombre || "Repartidor #" + id)}</strong><br/>
-      <span>${escapeHtml(empresa || "")}</span>
-    `;
+  function crearIconoYo() {
+    return L.divIcon({
+      className: "mpr-pin-wrap",
+      iconSize: [44, 44],
+      iconAnchor: [22, 22],
+      popupAnchor: [0, -24],
+      html: `
+        <div class="mpr-pin mpr-pin--emerald">
+          <span class="mpr-pin-pulse"></span>
+          <span class="mpr-pin-core"><span class="material-symbols-outlined mpr-fill">two_wheeler</span></span>
+        </div>`,
+    });
   }
 
-  function popupTienda(
-    nombre: string,
-    direccion: string,
-    idPedido: number,
-  ) {
+  function crearIconoDestino(indice: number) {
+    return L.divIcon({
+      className: "mpr-pin-wrap",
+      iconSize: [38, 38],
+      iconAnchor: [19, 19],
+      popupAnchor: [0, -22],
+      html: `
+        <div class="mpr-pin mpr-pin--cobalt">
+          <span class="mpr-pin-core">${indice}</span>
+        </div>`,
+    });
+  }
+
+  function popupRepartidor(nombre: string, empresa: string, id: number) {
+    return `<div class="mpr-popup"><strong>${escapeHtml(nombre || "Repartidor #" + id)}</strong><span>${escapeHtml(empresa || "En movimiento")}</span></div>`;
+  }
+
+  function popupTienda(nombre: string, direccion: string, idPedido: number) {
     return `
-    <div class="mapa-popup-destino">
-      <strong>${escapeHtml(nombre || "Destino")}</strong>
-      <small>${escapeHtml(direccion || "")}</small>
-      <button type="button" class="mapa-btn-pedido mapa-btn-detalle" data-pedido="${idPedido}">
-        Obtener detalle
-      </button>
-    </div>`;
+      <div class="mpr-popup">
+        <strong>${escapeHtml(nombre || "Destino")}</strong>
+        <span>${escapeHtml(direccion || "")}</span>
+        <button type="button" class="mpr-popup-btn mapa-btn-detalle" data-pedido="${idPedido}">
+          Ver detalle #PED-${idPedido}
+        </button>
+      </div>`;
   }
 
   function upsertMarcadorRepartidor(
@@ -342,44 +483,97 @@ const token = Astro.cookies.get("token")?.value;
       return;
     }
 
-    const marker = L.marker(latLng, { icon: iconRepartidor }).addTo(map);
+    const marker = L.marker(latLng, { icon: crearIconoYo() }).addTo(map);
     marker.bindPopup(html);
     marcadores.set(key, marker);
   }
 
-  //            Destinos (tiendas) + lista del panel
-  const marcadoresDestino = new Map<number, L.Marker>();
+  // ── Tarjeta Próxima Parada ──
+  function renderProximaParada(destino: any | null, indice = 1) {
+    const body = document.getElementById("proxima-parada-body");
+    if (!body) return;
+
+    if (!destino) {
+      body.innerHTML = `
+        <div class="mpr-next-empty">
+          <span class="material-symbols-outlined">route</span>
+          <p>No hay paradas activas en este momento.</p>
+        </div>`;
+      return;
+    }
+
+    const idPedido = Number(destino.id_pedido);
+    body.innerHTML = `
+      <div class="mpr-next-top">
+        <span class="mpr-next-tag">
+          <span class="material-symbols-outlined">local_shipping</span>
+          PARADA #${indice}
+        </span>
+        <span class="mpr-next-id">#PED-${idPedido}</span>
+      </div>
+
+      <div class="mpr-next-client">
+        <div class="mpr-next-avatar">
+          <span class="material-symbols-outlined">storefront</span>
+        </div>
+        <div class="mpr-next-meta">
+          <h3>${escapeHtml(destino.nombre_cliente || "Cliente")}</h3>
+          <p class="mpr-next-addr">
+            <span class="material-symbols-outlined">pin_drop</span>
+            <span>${escapeHtml(destino.direccion_texto || "Sin dirección")}</span>
+          </p>
+        </div>
+      </div>
+
+      <div class="mpr-next-actions">
+        <button type="button" class="mpr-btn-detail mapa-btn-detalle" data-pedido="${idPedido}">
+          <span class="material-symbols-outlined">receipt_long</span>
+          <span>Ver detalle del pedido</span>
+        </button>
+      </div>`;
+  }
 
   function renderLista(destinos: any[]) {
     const lista = document.getElementById("mapaLista");
+    const seqCount = document.getElementById("mpr-seq-count");
+    const hint = document.getElementById("mapaHint");
+
+    if (seqCount) {
+      seqCount.textContent = `${destinos.length} ${destinos.length === 1 ? "parada" : "paradas"}`;
+    }
+    if (hint) {
+      hint.textContent = destinos.length
+        ? `${destinos.length} ${destinos.length === 1 ? "destino" : "destinos"} en ruta`
+        : "Sin destinos en ruta";
+    }
+
     if (!lista) return;
     lista.innerHTML = destinos
       .map(
-        (d) => `
+        (d, idx) => `
       <li class="mapa-item" data-id="${d.id_pedido}" data-lat="${d.lat}" data-lng="${d.lng}"
-          data-search="${escapeHtml(`${d.nombre_cliente} ${d.direccion_texto}`)}">
+          data-search="${escapeHtml(`${d.nombre_cliente} ${d.direccion_texto} ${d.id_pedido}`)}">
         <button type="button" class="mapa-card">
-          <span class="mapa-avatar mapa-avatar--tienda"><img src="/pins/tienda.png" alt="" /></span>
+          <span class="mpr-stop-num">${idx + 1}</span>
           <span class="mapa-textos">
             <span class="mapa-t1">${escapeHtml(d.nombre_cliente || "Cliente")}</span>
-            <span class="mapa-t2">${escapeHtml(d.direccion_texto || "Sin dirección")}</span>
+            <span class="mapa-t2">#PED-${d.id_pedido} • ${escapeHtml(d.direccion_texto || "Sin dirección")}</span>
           </span>
+          <span class="material-symbols-outlined mpr-stop-chev">chevron_right</span>
         </button>
       </li>`,
       )
       .join("");
-    // reaplica el filtro del buscador y actualiza el "sin resultados"
+
     document.getElementById("mapaBusqueda")?.dispatchEvent(new Event("input"));
+    renderProximaParada(destinos[0] ?? null, 1);
   }
 
   async function cargarDestinos() {
     try {
-      const res = await fetch(
-        `${API_DENO}/api/proveedor/mapa/destinos-en-ruta`,
-        {
-          headers: { Authorization: `Bearer ${token}` },
-        },
-      );
+      const res = await fetch(`${API_DENO}/api/proveedor/mapa/destinos-en-ruta`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
       if (!res.ok) {
         console.error("Destinos HTTP", res.status, await res.text());
         return;
@@ -394,26 +588,25 @@ const token = Astro.cookies.get("token")?.value;
       const grupo = L.featureGroup();
       const validos: any[] = [];
 
-      for (const d of destinos) {
+      destinos.forEach((d: any) => {
         const lat = Number(d.lat);
         const lng = Number(d.lng);
-        if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
         const idPedido = Number(d.id_pedido);
+        const idx = validos.length + 1;
 
-        const pin = L.marker([lat, lng], { icon: iconTienda }).addTo(map);
-        pin.bindPopup(
-          popupTienda(
-            d.nombre_cliente ?? "Cliente",
-            d.direccion_texto ?? "",
-            idPedido,
-          ),
-        );
-        pin.on("click", () => marcarSeleccion(idPedido));
+        const pin = L.marker([lat, lng], { icon: crearIconoDestino(idx) }).addTo(map);
+        pin.bindPopup(popupTienda(d.nombre_cliente ?? "Cliente", d.direccion_texto ?? "", idPedido));
+        pin.on("click", () => {
+          marcarSeleccion(idPedido);
+          renderProximaParada(d, idx);
+        });
         marcadoresDestino.set(idPedido, pin);
         grupo.addLayer(pin);
         validos.push({ ...d, lat, lng });
-      }
+      });
 
+      destinosActuales = validos;
       renderLista(validos);
 
       if (grupo.getLayers().length > 0) {
@@ -424,13 +617,17 @@ const token = Astro.cookies.get("token")?.value;
     }
   }
 
-  // Al elegir una card: initMapaUi ya centra el mapa; aquí abrimos el popup del pin
   document.getElementById("mapaLista")?.addEventListener("click", (e) => {
     const li = (e.target as HTMLElement).closest<HTMLElement>(".mapa-item");
-    const m = li && marcadoresDestino.get(Number(li.dataset.id));
-    if (m) setTimeout(() => m.openPopup(), 700); // espera a que termine el flyTo
+    if (!li) return;
+    const id = Number(li.dataset.id);
+    const idx = destinosActuales.findIndex((d) => Number(d.id_pedido) === id);
+    if (idx >= 0) renderProximaParada(destinosActuales[idx], idx + 1);
+    const m = marcadoresDestino.get(id);
+    if (m) setTimeout(() => m.openPopup(), 700);
   });
 
+  // ── Modal Detalle del Pedido ──
   interface PedidoDetalle {
     id_pedido: number;
     id_estado: number;
@@ -448,9 +645,7 @@ const token = Astro.cookies.get("token")?.value;
     }[];
   }
 
-  const modalPedido = document.getElementById(
-    "modalPedidoRepartidor",
-  ) as HTMLDivElement;
+  const modalPedido = document.getElementById("modalPedidoRepartidor") as HTMLDivElement;
   const formatoCOP = new Intl.NumberFormat("es-CO", {
     style: "currency",
     currency: "COP",
@@ -479,14 +674,10 @@ const token = Astro.cookies.get("token")?.value;
 
     for (const item of items) {
       const fila = cuerpo.insertRow();
-      const producto = fila.insertCell();
-      producto.textContent = item.producto || "Producto";
-      const cantidad = fila.insertCell();
-      cantidad.textContent = String(item.cantidad);
-      const precio = fila.insertCell();
-      precio.textContent = formatoCOP.format(item.precio_unitario);
-      const subtotal = fila.insertCell();
-      subtotal.textContent = formatoCOP.format(item.subtotal);
+      fila.insertCell().textContent = item.producto || "Producto";
+      fila.insertCell().textContent = String(item.cantidad);
+      fila.insertCell().textContent = formatoCOP.format(item.precio_unitario);
+      fila.insertCell().textContent = formatoCOP.format(item.subtotal);
     }
   }
 
@@ -516,7 +707,7 @@ const token = Astro.cookies.get("token")?.value;
     elementoQueAbrioModal = boton;
     modalPedido.hidden = false;
     modalPedido.setAttribute("aria-busy", "true");
-    textoModal("modalPedidoRepartidorNumero", `#${idPedido}`);
+    textoModal("modalPedidoRepartidorNumero", `#PED-${idPedido}`);
     textoModal("modalPedidoRepartidorEstado", "Cargando…");
     textoModal("modalPedidoRepartidorFecha", "Cargando…");
     textoModal("modalPedidoRepartidorCliente", "Cargando…");
@@ -524,29 +715,24 @@ const token = Astro.cookies.get("token")?.value;
     textoModal("modalPedidoRepartidorCorreo", "Cargando…");
     textoModal("modalPedidoRepartidorDireccion", "Cargando…");
     textoModal("modalPedidoRepartidorTotal", "Cargando…");
-    const error = document.getElementById("modalPedidoRepartidorError");
-    if (error) {
-      error.hidden = true;
-      error.textContent = "";
+
+    const errorEl = document.getElementById("modalPedidoRepartidorError");
+    if (errorEl) {
+      errorEl.hidden = true;
+      errorEl.textContent = "";
     }
     mostrarEstadoProductos("Cargando productos…");
     modalPedido.querySelector<HTMLElement>("[data-cerrar-pedido]")?.focus();
 
     try {
-      const respuesta = await fetch(
-        `${API_DENO}/api/proveedor/mapa/pedido-detalle/${idPedido}`,
-        { headers: { Authorization: `Bearer ${token}` } },
-      );
-      const resultado: {
-        success?: boolean;
-        message?: string;
-        data?: PedidoDetalle;
-      } = await respuesta.json();
+      const respuesta = await fetch(`${API_DENO}/api/proveedor/mapa/pedido-detalle/${idPedido}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const resultado: { success?: boolean; message?: string; data?: PedidoDetalle } =
+        await respuesta.json();
       if (pedidoActivo !== idPedido) return;
       if (!respuesta.ok || !resultado.success || !resultado.data) {
-        throw new Error(
-          resultado.message || "No se pudo obtener el detalle del pedido.",
-        );
+        throw new Error(resultado.message || "No se pudo obtener el detalle del pedido.");
       }
 
       const pedido = resultado.data;
@@ -558,47 +744,40 @@ const token = Astro.cookies.get("token")?.value;
           ? pedido.fecha_creacion || "No disponible"
           : fecha.toLocaleString("es-CO"),
       );
-      textoModal(
-        "modalPedidoRepartidorCliente",
-        pedido.nombre_cliente || "No disponible",
-      );
-      textoModal(
-        "modalPedidoRepartidorTelefono",
-        pedido.telefono_cliente || "No registrado",
-      );
-      textoModal(
-        "modalPedidoRepartidorCorreo",
-        pedido.email_cliente || "No registrado",
-      );
-      textoModal(
-        "modalPedidoRepartidorDireccion",
-        pedido.direccion_texto || "No disponible",
-      );
-      textoModal(
-        "modalPedidoRepartidorTotal",
-        formatoCOP.format(Number(pedido.total ?? 0)),
-      );
+      textoModal("modalPedidoRepartidorCliente", pedido.nombre_cliente || "No disponible");
+      const elTel = document.getElementById("modalPedidoRepartidorTelefono");
+      if (elTel) {
+        const tel = String(pedido.telefono_cliente ?? "").trim();
+        if (tel) {
+          const limpio = tel.replace(/[^\d+]/g, "");
+          const digitos = limpio.replace(/\D/g, "");
+          const waNum = digitos.length === 10 ? `57${digitos}` : digitos;
+          const waUrl = waNum
+            ? `https://wa.me/${waNum}?text=${encodeURIComponent(`Hola ${pedido.nombre_cliente || ""}, soy tu repartidor de GeoRuta para el pedido #PED-${idPedido}.`)}`
+            : "";
+          elTel.innerHTML = `
+            <span style="display:inline-flex;flex-wrap:wrap;align-items:center;gap:0.45rem;">
+              <strong>${tel.replace(/</g, "&lt;")}</strong>
+              <a href="tel:${limpio}" style="padding:0.22rem 0.55rem;border-radius:7px;background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;font-size:12px;font-weight:700;text-decoration:none;">📞 Llamar</a>
+              ${waUrl ? `<a href="${waUrl}" target="_blank" rel="noopener noreferrer" style="padding:0.22rem 0.55rem;border-radius:7px;background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;font-size:12px;font-weight:700;text-decoration:none;">💬 WhatsApp</a>` : ""}
+            </span>`;
+        } else {
+          elTel.textContent = "No registrado";
+        }
+      }
+      textoModal("modalPedidoRepartidorCorreo", pedido.email_cliente || "No registrado");
+      textoModal("modalPedidoRepartidorDireccion", pedido.direccion_texto || "No disponible");
+      textoModal("modalPedidoRepartidorTotal", formatoCOP.format(Number(pedido.total ?? 0)));
       mostrarProductosPedido(Array.isArray(pedido.items) ? pedido.items : []);
     } catch (error) {
       console.error("Error al obtener detalle del pedido:", error);
       if (pedidoActivo !== idPedido) return;
-      const mensaje = error instanceof Error
-        ? error.message
-        : "No se pudo obtener el detalle del pedido.";
-      const elementoError = document.getElementById(
-        "modalPedidoRepartidorError",
-      );
-      if (elementoError) {
-        elementoError.textContent = mensaje;
-        elementoError.hidden = false;
+      const mensaje =
+        error instanceof Error ? error.message : "No se pudo obtener el detalle del pedido.";
+      if (errorEl) {
+        errorEl.textContent = mensaje;
+        errorEl.hidden = false;
       }
-      textoModal("modalPedidoRepartidorEstado", "No disponible");
-      textoModal("modalPedidoRepartidorFecha", "No disponible");
-      textoModal("modalPedidoRepartidorCliente", "No disponible");
-      textoModal("modalPedidoRepartidorTelefono", "No disponible");
-      textoModal("modalPedidoRepartidorCorreo", "No disponible");
-      textoModal("modalPedidoRepartidorDireccion", "No disponible");
-      textoModal("modalPedidoRepartidorTotal", "No disponible");
       mostrarEstadoProductos("No se pudieron cargar los productos.");
     } finally {
       if (pedidoActivo === idPedido) {
@@ -615,10 +794,7 @@ const token = Astro.cookies.get("token")?.value;
       void abrirModalPedido(Number(boton.dataset.pedido), boton);
       return;
     }
-    if (
-      destino === modalPedido ||
-      destino.closest("[data-cerrar-pedido]")
-    ) {
+    if (destino === modalPedido || destino.closest("[data-cerrar-pedido]")) {
       cerrarModalPedido();
     }
   });
@@ -627,12 +803,10 @@ const token = Astro.cookies.get("token")?.value;
     if (evento.key === "Escape") cerrarModalPedido();
   });
 
-  //        GPS
+  // ── GPS ──
   let watchId: number | null = null;
 
-  function crearEnviarUbicacionThrottled(clienteWs: {
-    enviar: (p: object) => void;
-  }) {
+  function crearEnviarUbicacionThrottled(clienteWs: { enviar: (p: object) => void }) {
     let last = 0;
     return (payload: object) => {
       const now = Date.now();
@@ -654,19 +828,12 @@ const token = Astro.cookies.get("token")?.value;
       console.error("Sin geolocalización");
       return;
     }
-
     detenerGps();
-
     watchId = navigator.geolocation.watchPosition(
       (pos) => {
         const lat = pos.coords.latitude;
         const lng = pos.coords.longitude;
-
-        upsertMarcadorRepartidor(MARCADOR_YO, lat, lng, {
-          nombre: "Mi ubicación",
-          empresa: "",
-        });
-        console.log("Lat: " + lat, " Lng: " + lng);
+        upsertMarcadorRepartidor(MARCADOR_YO, lat, lng, { nombre: "Mi ubicación", empresa: "" });
         enviarFn({ tipo: "EnviarUbicacion", lat, lng });
       },
       (err) => console.error("GPS", err),
@@ -674,16 +841,12 @@ const token = Astro.cookies.get("token")?.value;
     );
   }
 
-  // Envía la posición actual ya, sin esperar a que el GPS detecte un cambio.
   function enviarUbicacionYa() {
     navigator.geolocation?.getCurrentPosition(
       (pos) => {
         const lat = pos.coords.latitude;
         const lng = pos.coords.longitude;
-        upsertMarcadorRepartidor(MARCADOR_YO, lat, lng, {
-          nombre: "Mi ubicación",
-          empresa: "",
-        });
+        upsertMarcadorRepartidor(MARCADOR_YO, lat, lng, { nombre: "Mi ubicación", empresa: "" });
         cliente.enviar({ tipo: "EnviarUbicacion", lat, lng });
       },
       (err) => console.error("GPS", err),
@@ -691,23 +854,21 @@ const token = Astro.cookies.get("token")?.value;
     );
   }
 
-  //    WebSocket
-  function setWsBadge(
-    estado: "conectando" | "conectado" | "reconectando" | "cerrado",
-  ) {
+  // ── WebSocket ──
+  function setWsBadge(estado: "conectando" | "conectado" | "reconectando" | "cerrado") {
     const el = document.getElementById("wsEstado");
+    const txt = document.getElementById("wsEstadoTexto");
     if (!el) return;
     el.classList.remove("ws-badge--off", "ws-badge--on", "ws-badge--wait");
 
     if (estado === "conectado") {
-      el.textContent = "En línea";
+      if (txt) txt.textContent = "En línea";
       el.classList.add("ws-badge--on");
     } else if (estado === "reconectando" || estado === "conectando") {
-      el.textContent =
-        estado === "conectando" ? "Conectando…" : "Reconectando…";
+      if (txt) txt.textContent = estado === "conectando" ? "Conectando…" : "Reconectando…";
       el.classList.add("ws-badge--wait");
     } else {
-      el.textContent = "Desconectado";
+      if (txt) txt.textContent = "Desconectado";
       el.classList.add("ws-badge--off");
     }
   }
@@ -745,14 +906,9 @@ const token = Astro.cookies.get("token")?.value;
         }
 
         if (msg.lat != null && msg.lng != null) {
-          upsertMarcadorRepartidor(
-            MARCADOR_YO,
-            Number(msg.lat),
-            Number(msg.lng),
-            {
-              nombre: "Mi ubicación",
-            },
-          );
+          upsertMarcadorRepartidor(MARCADOR_YO, Number(msg.lat), Number(msg.lng), {
+            nombre: "Mi ubicación",
+          });
         }
         return;
       }
@@ -768,7 +924,7 @@ const token = Astro.cookies.get("token")?.value;
         detenerGps();
         setSiguiendo(false);
         setFaseRuta("idle");
-        cargarDestinos(); // limpia pines y lista
+        cargarDestinos();
         return;
       }
     },
@@ -788,3 +944,719 @@ const token = Astro.cookies.get("token")?.value;
     cliente.cerrar();
   });
 </script>
+
+<style is:global>
+  .mpr-root {
+    display: flex;
+    flex-direction: column;
+    gap: 1.35rem;
+    padding-bottom: 1.5rem;
+    font-family: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+    color: #0b1c30;
+  }
+
+  .mpr-fill { font-variation-settings: "FILL" 1; }
+  .mpr-c-emerald { color: #006948; }
+
+  /* ─── Header ─── */
+  .mpr-header {
+    background: #ffffff;
+    border: 1px solid rgba(188, 202, 192, 0.4);
+    border-radius: 16px;
+    padding: 1.2rem 1.4rem;
+    box-shadow: 0 2px 8px rgba(11, 28, 48, 0.04);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  .mpr-eyebrow-row {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+  }
+
+  .mpr-eyebrow {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    color: #006948;
+  }
+
+  .mpr-eyebrow-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #006948;
+  }
+
+  .mpr-eyebrow-sub {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #565e74;
+  }
+
+  .mpr-title {
+    margin: 0.2rem 0 0;
+    font-size: clamp(1.2rem, 1.9vw, 1.45rem);
+    font-weight: 800;
+    letter-spacing: -0.015em;
+  }
+
+  .mpr-header-right {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+  }
+
+  .mpr-stat-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.48rem 0.95rem;
+    border-radius: 999px;
+    background: #eff4ff;
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  .mpr-ws-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.48rem 0.95rem;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+
+  .mpr-ws-dot { width: 8px; height: 8px; border-radius: 50%; }
+  .mpr-ws-badge.ws-badge--on { background: #85f8c4; color: #002114; }
+  .mpr-ws-badge.ws-badge--on .mpr-ws-dot { background: #006948; animation: mprPulse 2s infinite; }
+  .mpr-ws-badge.ws-badge--wait { background: #fef3c7; color: #92400e; }
+  .mpr-ws-badge.ws-badge--wait .mpr-ws-dot { background: #d97706; }
+  .mpr-ws-badge.ws-badge--off { background: #e5eeff; color: #565e74; }
+  .mpr-ws-badge.ws-badge--off .mpr-ws-dot { background: #6d7a72; }
+
+  @keyframes mprPulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+  }
+
+  /* ─── Grid 12 cols ─── */
+  .mpr-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 8fr) minmax(300px, 4fr);
+    gap: 1.25rem;
+    align-items: start;
+  }
+
+  .mpr-map-col {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .mpr-map-card {
+    position: relative;
+    border-radius: 16px;
+    overflow: hidden;
+    background: #ffffff;
+    border: 1px solid rgba(188, 202, 192, 0.45);
+    box-shadow: 0 6px 20px rgba(11, 28, 48, 0.06);
+    min-height: 540px;
+    display: flex;
+  }
+
+  .mpr-canvas {
+    width: 100%;
+    height: 100%;
+    min-height: 540px;
+    z-index: 1;
+  }
+
+  /* Floating controls (replicated from Admin Map) */
+  .mpr-zoom-stack {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    z-index: 500;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .mpr-float-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    border: 1px solid rgba(188, 202, 192, 0.5);
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(8px);
+    color: #0b1c30;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(11, 28, 48, 0.1);
+    transition: background 0.16s, color 0.16s;
+  }
+
+  .mpr-float-btn:hover,
+  .mpr-float-btn.is-activo {
+    background: #006948;
+    color: #ffffff;
+    border-color: #006948;
+  }
+
+  .mpr-float-btn--gap { margin-top: 4px; }
+
+  .mpr-layer-bar {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    z-index: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(188, 202, 192, 0.5);
+    box-shadow: 0 4px 12px rgba(11, 28, 48, 0.1);
+  }
+
+  .mpr-layer-btn {
+    border: none;
+    background: transparent;
+    padding: 0.36rem 0.78rem;
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #565e74;
+    cursor: pointer;
+    transition: background 0.16s, color 0.16s;
+  }
+
+  .mpr-layer-btn:hover { background: #e5eeff; color: #0b1c30; }
+  .mpr-layer-btn.is-active { background: #006948; color: #ffffff; }
+
+  .mpr-legend-pill {
+    position: absolute;
+    bottom: 16px;
+    left: 16px;
+    z-index: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.45rem 0.9rem;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(188, 202, 192, 0.5);
+    box-shadow: 0 4px 14px rgba(11, 28, 48, 0.1);
+    font-size: 12.5px;
+    font-weight: 700;
+  }
+
+  .mpr-legend-item { display: inline-flex; align-items: center; gap: 0.4rem; }
+  .mpr-legend-pin {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #ffffff;
+  }
+  .mpr-legend-pin .material-symbols-outlined { font-size: 15px; }
+  .mpr-legend-pin--emerald { background: #006948; }
+  .mpr-legend-pin--cobalt { background: #0051d5; }
+  .mpr-legend-sep { color: #bccac0; }
+  .mpr-zoom-label { font-size: 12px; color: #565e74; font-variant-numeric: tabular-nums; }
+
+  /* Custom Leaflet Pins */
+  .mpr-pin-wrap { background: transparent; border: none; }
+  .mpr-pin { position: relative; width: 42px; height: 42px; display: flex; align-items: center; justify-content: center; }
+  .mpr-pin-pulse {
+    position: absolute;
+    inset: -4px;
+    border-radius: 50%;
+    background: rgba(0, 133, 93, 0.32);
+    animation: mprPing 1.9s infinite;
+  }
+  .mpr-pin-core {
+    position: relative;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    border: 3px solid #ffffff;
+    color: #ffffff;
+    font-weight: 800;
+    font-size: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 6px 14px rgba(11, 28, 48, 0.28);
+  }
+  .mpr-pin--emerald .mpr-pin-core { background: #006948; }
+  .mpr-pin--cobalt .mpr-pin-core { background: #0051d5; }
+  @keyframes mprPing { 75%, 100% { transform: scale(1.65); opacity: 0; } }
+
+  .mpr-popup { display: flex; flex-direction: column; gap: 4px; font-family: "Plus Jakarta Sans", sans-serif; min-width: 170px; }
+  .mpr-popup strong { font-size: 13.5px; color: #0b1c30; }
+  .mpr-popup span { font-size: 11.5px; color: #565e74; }
+  .mpr-popup-btn {
+    margin-top: 4px;
+    padding: 0.42rem 0.7rem;
+    border-radius: 8px;
+    border: none;
+    background: #006948;
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  /* ─── Route Control Bar ─── */
+  .mpr-route-bar {
+    background: #ffffff;
+    border: 1px solid rgba(188, 202, 192, 0.42);
+    border-radius: 16px;
+    padding: 1rem 1.2rem;
+    box-shadow: 0 2px 10px rgba(11, 28, 48, 0.04);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  .mpr-route-info {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .mpr-route-icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 11px;
+    background: rgba(0, 133, 93, 0.12);
+    color: #006948;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .mpr-route-info strong { display: block; font-size: 14.5px; color: #0b1c30; }
+  .mpr-route-info span { display: block; font-size: 12px; color: #565e74; }
+
+  .mpr-route-btns {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+  }
+
+  .mpr-rbtn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.32rem;
+    padding: 0.52rem 0.85rem;
+    border-radius: 10px;
+    border: none;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform 0.14s, opacity 0.16s, background 0.16s;
+  }
+
+  .mpr-rbtn:disabled {
+    opacity: 0.38;
+    cursor: not-allowed;
+    transform: none !important;
+  }
+
+  .mpr-rbtn .material-symbols-outlined { font-size: 18px; }
+  .mpr-rbtn--start { background: #006948; color: #ffffff; }
+  .mpr-rbtn--start:hover:not(:disabled) { background: #00855d; }
+  .mpr-rbtn--pause { background: #fef3c7; color: #92400e; }
+  .mpr-rbtn--resume { background: #dbe1ff; color: #003ea8; }
+  .mpr-rbtn--stop { background: #ffdad6; color: #93000a; }
+
+  /* ─── Right Drawer Column ─── */
+  .mpr-side-col {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .mpr-search-wrap { position: relative; }
+  .mpr-search-icon {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 20px;
+    color: #565e74;
+    pointer-events: none;
+  }
+
+  .mpr-search-input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0.68rem 0.9rem 0.68rem 2.55rem;
+    border-radius: 12px;
+    border: 1px solid rgba(188, 202, 192, 0.45);
+    background: #ffffff;
+    font-size: 13.5px;
+    color: #0b1c30;
+    outline: none;
+    box-shadow: 0 2px 6px rgba(11, 28, 48, 0.04);
+  }
+
+  .mpr-search-input:focus {
+    border-color: #006948;
+  }
+
+  /* Next Stop Card */
+  .mpr-next-card {
+    background: #ffffff;
+    border: 1px solid rgba(188, 202, 192, 0.42);
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 4px 14px rgba(11, 28, 48, 0.05);
+  }
+
+  .mpr-next-strip { height: 5px; background: #006948; }
+  .mpr-next-body { padding: 1.15rem; display: flex; flex-direction: column; gap: 0.85rem; }
+
+  .mpr-next-top { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+  .mpr-next-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.22rem 0.65rem;
+    border-radius: 999px;
+    background: rgba(0, 133, 93, 0.14);
+    color: #006948;
+    font-size: 11px;
+    font-weight: 800;
+  }
+  .mpr-next-tag .material-symbols-outlined { font-size: 14px; }
+  .mpr-next-id {
+    font-size: 12px;
+    font-weight: 800;
+    color: #0051d5;
+    background: #e5eeff;
+    padding: 0.2rem 0.55rem;
+    border-radius: 7px;
+  }
+
+  .mpr-next-client { display: flex; align-items: flex-start; gap: 0.75rem; }
+  .mpr-next-avatar {
+    width: 46px;
+    height: 46px;
+    border-radius: 12px;
+    background: #dce9ff;
+    color: #0051d5;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .mpr-next-avatar .material-symbols-outlined { font-size: 26px; }
+  .mpr-next-meta { min-width: 0; }
+  .mpr-next-meta h3 { margin: 0; font-size: 16.5px; font-weight: 800; }
+  .mpr-next-addr {
+    margin: 4px 0 0;
+    display: flex;
+    align-items: flex-start;
+    gap: 4px;
+    font-size: 12px;
+    color: #565e74;
+    line-height: 1.35;
+  }
+  .mpr-next-addr .material-symbols-outlined { font-size: 15px; color: #006948; flex-shrink: 0; }
+
+  .mpr-btn-detail {
+    width: 100%;
+    padding: 0.7rem 1rem;
+    border-radius: 11px;
+    border: none;
+    background: #006948;
+    color: #ffffff;
+    font-size: 13.5px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    cursor: pointer;
+    transition: background 0.16s;
+  }
+
+  .mpr-btn-detail:hover { background: #00855d; }
+
+  .mpr-next-empty {
+    text-align: center;
+    padding: 0.75rem 0.5rem;
+    color: #565e74;
+    font-size: 13px;
+  }
+  .mpr-next-empty .material-symbols-outlined { font-size: 28px; color: #bccac0; }
+  .mpr-next-empty p { margin: 4px 0 0; }
+
+  /* Sequence Card */
+  .mpr-seq-card {
+    background: #ffffff;
+    border: 1px solid rgba(188, 202, 192, 0.42);
+    border-radius: 16px;
+    padding: 1.15rem;
+    box-shadow: 0 2px 10px rgba(11, 28, 48, 0.04);
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+  }
+
+  .mpr-seq-head { display: flex; align-items: center; justify-content: space-between; }
+  .mpr-seq-head h2 { margin: 0; font-size: 15.5px; font-weight: 800; }
+  .mpr-seq-count { font-size: 11.5px; font-weight: 700; color: #565e74; }
+
+  .mpr-dest-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    max-height: 280px;
+    overflow-y: auto;
+  }
+
+  .mpr-dest-list .mapa-item[hidden] { display: none; }
+
+  .mpr-dest-list .mapa-card {
+    width: 100%;
+    border: 1px solid transparent;
+    border-radius: 11px;
+    background: #eff4ff;
+    padding: 0.7rem 0.8rem;
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    cursor: pointer;
+    text-align: left;
+    transition: background 0.16s, border-color 0.16s;
+  }
+
+  .mpr-dest-list .mapa-card:hover { background: #e5eeff; }
+  .mpr-dest-list .mapa-item.is-selected .mapa-card {
+    background: rgba(133, 248, 196, 0.25);
+    border-color: rgba(0, 105, 72, 0.4);
+  }
+
+  .mpr-stop-num {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: #0051d5;
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .mpr-dest-list .mapa-item.is-selected .mpr-stop-num { background: #006948; }
+
+  .mpr-dest-list .mapa-textos { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+  .mpr-dest-list .mapa-t1 { font-size: 13.5px; font-weight: 700; color: #0b1c30; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mpr-dest-list .mapa-t2 { font-size: 11.5px; color: #565e74; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mpr-stop-chev { font-size: 18px; color: #6d7a72; flex-shrink: 0; }
+
+  .mpr-empty-box {
+    padding: 1.5rem 0.75rem;
+    text-align: center;
+    color: #565e74;
+    font-size: 13px;
+  }
+  .mpr-empty-box[hidden] { display: none; }
+  .mpr-empty-box .material-symbols-outlined { font-size: 30px; color: #bccac0; }
+  .mpr-empty-box p { margin: 4px 0 0; }
+
+  .mpr-seq-foot {
+    padding-top: 0.65rem;
+    border-top: 1px solid #eff4ff;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    color: #565e74;
+  }
+
+  .mpr-sync-tag { display: inline-flex; align-items: center; gap: 0.3rem; }
+  .mpr-sync-tag .material-symbols-outlined { font-size: 15px; color: #006948; }
+  .mpr-all-link { color: #006948; font-weight: 700; text-decoration: none; }
+  .mpr-all-link:hover { text-decoration: underline; }
+
+  /* ─── Modal Detalle Pedido ─── */
+  .mpr-modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1150;
+    background: rgba(11, 28, 48, 0.52);
+    backdrop-filter: blur(4px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    overflow-y: auto;
+  }
+
+  .mpr-modal-overlay[hidden] { display: none; }
+
+  .mpr-modal-box {
+    width: 100%;
+    max-width: 640px;
+    max-height: calc(100dvh - 2rem);
+    background: #ffffff;
+    border-radius: 18px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: 0 24px 48px rgba(11, 28, 48, 0.25);
+    margin: auto;
+  }
+
+  .mpr-modal-header {
+    padding: 1rem 1.3rem;
+    border-bottom: 1px solid #e5eeff;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .mpr-modal-title-wrap { display: flex; align-items: center; gap: 0.65rem; }
+  .mpr-modal-badge {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: rgba(0, 133, 93, 0.14);
+    color: #006948;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .mpr-modal-header h2 { margin: 0; font-size: 16.5px; font-weight: 800; }
+
+  .mpr-modal-close {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    border: none;
+    background: #eff4ff;
+    color: #565e74;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+
+  .mpr-modal-body {
+    padding: 1.2rem 1.3rem;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 1.1rem;
+  }
+
+  .mpr-modal-summary {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+
+  .mpr-ms-item {
+    background: #eff4ff;
+    border-radius: 11px;
+    padding: 0.7rem 0.9rem;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .mpr-ms-item span { font-size: 10px; font-weight: 700; color: #565e74; letter-spacing: 0.05em; }
+  .mpr-ms-item strong { font-size: 14px; color: #0b1c30; }
+
+  .mpr-modal-sec h3 { margin: 0 0 0.65rem; font-size: 13.5px; font-weight: 800; color: #0b1c30; }
+
+  .mpr-dl {
+    margin: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
+  }
+
+  .mpr-dl > div {
+    background: #f8f9ff;
+    border: 1px solid #e5eeff;
+    border-radius: 10px;
+    padding: 0.55rem 0.75rem;
+  }
+
+  .mpr-dl dt { font-size: 10.5px; font-weight: 700; text-transform: uppercase; color: #565e74; }
+  .mpr-dl dd { margin: 2px 0 0; font-size: 13px; font-weight: 600; color: #0b1c30; word-break: break-word; }
+
+  .mpr-tbl-scroll { overflow-x: auto; border: 1px solid #e5eeff; border-radius: 11px; }
+  .mpr-tbl { width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; }
+  .mpr-tbl th { background: #eff4ff; padding: 0.6rem 0.75rem; font-size: 11px; font-weight: 700; color: #565e74; text-transform: uppercase; }
+  .mpr-tbl td { padding: 0.65rem 0.75rem; border-top: 1px solid #eff4ff; }
+
+  .mpr-modal-total {
+    margin-top: 0.75rem;
+    padding: 0.75rem 1rem;
+    border-radius: 11px;
+    background: rgba(133, 248, 196, 0.25);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 14px;
+    font-weight: 700;
+  }
+  .mpr-modal-total strong { font-size: 18px; color: #006948; }
+
+  .mpr-modal-err {
+    margin: 0;
+    padding: 0.7rem 0.9rem;
+    border-radius: 10px;
+    background: #ffdad6;
+    color: #93000a;
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  /* ─── Responsive (Tablet y Teléfono en camión) ─── */
+  @media (max-width: 1024px) {
+    .mpr-grid { grid-template-columns: 1fr; gap: 1rem; }
+    .mpr-map-card, .mpr-canvas { min-height: 360px; height: 48vh; }
+    .mpr-header { flex-direction: column; align-items: flex-start; gap: 0.75rem; }
+    .mpr-kpi-strip { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+
+  @media (max-width: 600px) {
+    .mpr-map-card, .mpr-canvas { min-height: 300px; height: 44vh; }
+    .mpr-modal-summary, .mpr-dl { grid-template-columns: 1fr; }
+    .mpr-actions-primary button,
+    .mpr-actions-primary a { min-height: 48px; font-size: 14.5px; }
+  }
+</style>

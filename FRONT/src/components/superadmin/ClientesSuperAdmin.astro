@@ -1,7 +1,7 @@
 ---
 // src/components/superadmin/ClientesSuperAdmin.astro
-// gestion global de clientes: lista con busqueda y filtro por estado, activar/desactivar y editar.
-// las filas llegan renderizadas por ssr; el js filtra, cambia estado y edita (recarga al guardar)
+// Directorio global de clientes SuperAdmin OS: 3 KPIs tacticos, busqueda + filtro + exportacion CSV real,
+// boton de copiar correo con toast, paginacion cliente, modal real de edicion (PUT) y cambio de estado (PATCH).
 
 export interface ClienteSuperAdmin {
   id_usuario: number;
@@ -27,130 +27,342 @@ function formatearFecha(valor: string | null): string {
 }
 
 const activos = clientes.filter((c) => c.activo).length;
+const inactivos = clientes.length - activos;
+const pctActivos = clientes.length > 0 ? Math.round((activos / clientes.length) * 100) : 0;
+const pctInactivos = clientes.length > 0 ? Math.round((inactivos / clientes.length) * 100) : 0;
 ---
 
-<div class="encabezado-sec">
-  <div>
-    <span class="titulo-sec">Clientes registrados</span>
-    <p class="cli-resumen">
-      <span id="contador-visibles">{clientes.length}</span> de {clientes.length} ·
-      <span id="contador-activos">{activos}</span> activos
-    </p>
+<div class="cli-page-stack">
+  <!-- Toast flotante de retroalimentación -->
+  <div class="cli-toast" id="cli-toast" role="status" aria-live="polite">
+    <span class="material-symbols-outlined cli-toast-ico" id="cli-toast-ico">check_circle</span>
+    <span id="cli-toast-msg">Operación realizada con éxito</span>
   </div>
-</div>
 
-<div class="barra-filtros">
-  <input
-    class="input-busqueda"
-    type="text"
-    id="buscar-cliente"
-    placeholder="Buscar por nombre o email..."
-    style="width:300px"
-  />
-  <select class="input-busqueda" id="filtro-estado" style="width:170px">
-    <option value="">Todos los estados</option>
-    <option value="1">Activos</option>
-    <option value="0">Inactivos</option>
-  </select>
-</div>
+  <!-- ══ 1. 3 TARJETAS KPI TÁCTICAS (CLICABLES PARA FILTRAR) ══ -->
+  <section class="cli-kpi-grid">
+    <!-- Card 1: Base Clientes Global -->
+    <button type="button" class="cli-kpi-card" data-quick-filter="">
+      <div class="cli-kpi-bg-orb blue" aria-hidden="true"></div>
+      <div class="cli-kpi-top">
+        <div class="cli-kpi-copy">
+          <span class="cli-kpi-eyebrow">Base Clientes Global</span>
+          <div class="cli-kpi-num-row">
+            <span class="cli-kpi-num">{clientes.length}</span>
+            <span class="cli-kpi-chip green">
+              <span class="material-symbols-outlined">arrow_upward</span>
+              {pctActivos}% act.
+            </span>
+          </div>
+          <span class="cli-kpi-sub">Clientes registrados en nodo central</span>
+        </div>
+        <div class="cli-kpi-ico blue">
+          <span class="material-symbols-outlined">groups</span>
+        </div>
+      </div>
+      <div class="cli-kpi-foot">
+        <span class="cli-kpi-mono tertiary">Directorio activo: {clientes.length} cuentas</span>
+        <svg class="cli-sparkline" viewBox="0 0 100 20" fill="none" aria-hidden="true">
+          <path d="M0 16 L20 14 L40 17 L60 8 L80 11 L100 3" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+        </svg>
+      </div>
+    </button>
 
-<div class="panel-card">
-  <table class="tabla-admin">
-    <thead>
-      <tr>
-        <th>Cliente</th>
-        <th>Email</th>
-        <th>Registro</th>
-        <th>Estado</th>
-        <th>Acciones</th>
-      </tr>
-    </thead>
-    <tbody id="tbody-clientes">
-      {
-        clientes.map((c) => (
-          <tr
-            class="fila-cliente"
-            data-id={c.id_usuario}
-            data-nombre={c.nombre}
-            data-apellido={c.apellido}
-            data-email={c.email}
-            data-estado={c.activo ? '1' : '0'}
-            data-texto={`${c.nombre} ${c.apellido} ${c.email}`.toLowerCase()}
-          >
-            <td>
-              <div class="cli-celda">
-                <div class="cli-avatar">
-                  {c.imagen_url ? (
-                    <img src={c.imagen_url} alt={`${c.nombre} ${c.apellido}`} />
-                  ) : (
-                    `${c.nombre.charAt(0)}${c.apellido.charAt(0)}`.toUpperCase()
-                  )}
+    <!-- Card 2: Cuentas Operativas -->
+    <button type="button" class="cli-kpi-card" data-quick-filter="1">
+      <div class="cli-kpi-bg-orb green" aria-hidden="true"></div>
+      <div class="cli-kpi-top">
+        <div class="cli-kpi-copy">
+          <span class="cli-kpi-eyebrow">Cuentas Operativas</span>
+          <div class="cli-kpi-num-row">
+            <span class="cli-kpi-num" id="kpi-cli-activos">{activos}</span>
+            <span class="cli-kpi-chip green">
+              <span class="cli-dot-pulse"></span>
+              <span id="kpi-cli-retencion">{pctActivos}% Retención</span>
+            </span>
+          </div>
+          <span class="cli-kpi-sub">Cuentas habilitadas para comprar y rastrear</span>
+        </div>
+        <div class="cli-kpi-ico green">
+          <span class="material-symbols-outlined">how_to_reg</span>
+        </div>
+      </div>
+      <div class="cli-kpi-foot bar-mode">
+        <div class="cli-progress-track">
+          <div class="cli-progress-fill" id="kpi-cli-bar" style={`width:${pctActivos}%`}></div>
+        </div>
+      </div>
+    </button>
+
+    <!-- Card 3: Cuentas Inactivas -->
+    <button type="button" class="cli-kpi-card" data-quick-filter="0">
+      <div class="cli-kpi-bg-orb slate" aria-hidden="true"></div>
+      <div class="cli-kpi-top">
+        <div class="cli-kpi-copy">
+          <span class="cli-kpi-eyebrow">Cuentas Inactivas</span>
+          <div class="cli-kpi-num-row">
+            <span class="cli-kpi-num" id="kpi-cli-inactivos">{inactivos}</span>
+            <span class="cli-kpi-chip neutral" id="kpi-cli-bloq">
+              {inactivos} Bloqueadas
+            </span>
+          </div>
+          <span class="cli-kpi-sub">Cuentas pausadas o con acceso restringido</span>
+        </div>
+        <div class="cli-kpi-ico slate">
+          <span class="material-symbols-outlined">person_off</span>
+        </div>
+      </div>
+      <div class="cli-kpi-foot">
+        <span class="cli-kpi-mono muted" id="kpi-cli-churn">Tasa de inactividad: {pctInactivos}%</span>
+        <span class="material-symbols-outlined cli-shield-ico">verified_user</span>
+      </div>
+    </button>
+  </section>
+
+  <!-- ══ 2. CABECERA DE DIRECTORIO + BARRA DE CONTROL ══ -->
+  <section class="cli-control-bar">
+    <div class="cli-control-title">
+      <h2>Directorio de Clientes</h2>
+      <p>
+        Mostrando <strong id="contador-visibles">{clientes.length}</strong> de <strong>{clientes.length}</strong> cuentas registradas en GeoRuta
+        (<span id="contador-activos">{activos}</span> activas)
+      </p>
+    </div>
+
+    <div class="cli-control-actions">
+      <div class="cli-search-wrap">
+        <span class="material-symbols-outlined cli-search-ico">search</span>
+        <input
+          type="text"
+          id="buscar-cliente"
+          placeholder="Buscar por cliente o correo..."
+          autocomplete="off"
+        />
+        <button type="button" class="cli-clear-btn" id="btn-clear-search" hidden title="Limpiar búsqueda">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </div>
+
+      <div class="cli-select-wrap">
+        <select id="filtro-estado" aria-label="Filtrar por estado">
+          <option value="">Todos los estados</option>
+          <option value="1">Solo Activos ({activos})</option>
+          <option value="0">Inactivos ({inactivos})</option>
+        </select>
+        <span class="material-symbols-outlined">expand_more</span>
+      </div>
+
+      <button type="button" class="cli-btn-export" id="btn-export-clientes" title="Descargar directorio en CSV">
+        <span class="material-symbols-outlined">file_download</span>
+        <span>Exportar</span>
+      </button>
+
+      <a href="/registro" class="cli-btn-primary">
+        <span class="material-symbols-outlined">person_add</span>
+        <span>+ Nuevo Cliente</span>
+      </a>
+    </div>
+  </section>
+
+  <!-- ══ 3. TABLA PRINCIPAL DE CLIENTES ══ -->
+  <section class="cli-table-card">
+    <div class="cli-table-scroll">
+      <table class="cli-table">
+        <thead>
+          <tr>
+            <th>Cliente &amp; Credenciales</th>
+            <th>Correo Electrónico</th>
+            <th>Fecha Registro</th>
+            <th>Estado</th>
+            <th style="text-align:right">Acciones</th>
+          </tr>
+        </thead>
+        <tbody id="tbody-clientes">
+          {
+            clientes.map((c, idx) => (
+              <tr
+                class="fila-cliente"
+                data-id={c.id_usuario}
+                data-nombre={c.nombre}
+                data-apellido={c.apellido}
+                data-email={c.email}
+                data-fecha={formatearFecha(c.fecha_creacion)}
+                data-estado={c.activo ? '1' : '0'}
+                data-texto={`${c.nombre} ${c.apellido} ${c.email} cl-${c.id_usuario}`.toLowerCase()}
+              >
+                <td>
+                  <div class="cli-celda">
+                    <div class={`cli-avatar tone-${idx % 3}`}>
+                      {c.imagen_url ? (
+                        <img src={c.imagen_url} alt={`${c.nombre} ${c.apellido}`} />
+                      ) : (
+                        <span>{`${c.nombre.charAt(0)}${c.apellido.charAt(0)}`.toUpperCase() || 'CL'}</span>
+                      )}
+                    </div>
+                    <div class="cli-meta">
+                      <div class="cli-name-row">
+                        <span class="cli-nombre">{c.nombre} {c.apellido}</span>
+                        <span class="cli-role-tag">Cliente</span>
+                      </div>
+                      <span class="cli-id-code">ID: CL-{c.id_usuario}</span>
+                    </div>
+                  </div>
+                </td>
+                <td>
+                  <div class="cli-email-cell">
+                    <span class="cli-email-txt">{c.email}</span>
+                    <button
+                      type="button"
+                      class="cli-copy-btn"
+                      data-copy-email={c.email}
+                      title="Copiar correo"
+                      aria-label={`Copiar ${c.email}`}
+                    >
+                      <span class="material-symbols-outlined">content_copy</span>
+                    </button>
+                  </div>
+                </td>
+                <td class="cli-date-cell">{formatearFecha(c.fecha_creacion)}</td>
+                <td>
+                  <span class={`cli-status-pill estado-badge ${c.activo ? 'is-active' : 'is-inactive'}`}>
+                    <span class="dot"></span>
+                    <span class="txt">{c.activo ? 'Activo' : 'Inactivo'}</span>
+                  </span>
+                </td>
+                <td style="text-align:right">
+                  <div class="cli-row-actions">
+                    <button class="btn-editar-cliente cli-act-edit" type="button">Editar</button>
+                    <button
+                      class={`btn-toggle-cliente ${c.activo ? 'cli-act-danger' : 'cli-act-approve'}`}
+                      type="button"
+                    >
+                      {c.activo ? 'Desactivar' : 'Activar'}
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            ))
+          }
+          <tr id="fila-vacia" style={clientes.length ? 'display:none' : ''}>
+            <td colspan="5" class="cli-empty-td">
+              <div class="cli-empty-box">
+                <div class="cli-empty-ico">
+                  <span class="material-symbols-outlined">person_search</span>
                 </div>
-                <div class="cli-nombre">{c.nombre} {c.apellido}</div>
-              </div>
-            </td>
-            <td>{c.email}</td>
-            <td>{formatearFecha(c.fecha_creacion)}</td>
-            <td>
-              <span class={`badge estado-badge ${c.activo ? 'badge-verde' : 'badge-amber'}`}>
-                {c.activo ? 'Activo' : 'Inactivo'}
-              </span>
-            </td>
-            <td>
-              <div style="display:flex;gap:6px">
-                <button class="btn-editar-cliente btn-secundario" type="button">Editar</button>
-                <button class={`btn-toggle-cliente ${c.activo ? 'btn-peligro' : 'btn-primario'}`} type="button">
-                  {c.activo ? 'Desactivar' : 'Activar'}
+                <h3>No se encontraron clientes</h3>
+                <p>Ningún registro coincide con los criterios de búsqueda o filtro aplicados.</p>
+                <button type="button" class="cli-btn-reset" id="btn-reset-cli-filters">
+                  Restablecer filtros
                 </button>
               </div>
             </td>
           </tr>
-        ))
-      }
-      <tr id="fila-vacia" style={clientes.length ? 'display:none' : ''}>
-        <td colspan="5" style="text-align:center;color:#94a3b8;padding:2rem">
-          {clientes.length ? 'No se encontraron clientes con ese filtro.' : 'Aún no hay clientes registrados.'}
-        </td>
-      </tr>
-    </tbody>
-  </table>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Pie con paginación cliente -->
+    <div class="cli-table-footer">
+      <div class="cli-pag-meta">
+        <span id="cli-range-info">Mostrando 1-{clientes.length} de {clientes.length}</span>
+        <span class="sep">•</span>
+        <strong id="cli-page-info">Página 1 de 1</strong>
+      </div>
+      <div class="cli-pag-btns">
+        <button type="button" id="cli-pag-prev" disabled aria-label="Página anterior">
+          <span class="material-symbols-outlined">chevron_left</span>
+        </button>
+        <span class="cli-pag-num" id="cli-pag-num">1</span>
+        <button type="button" id="cli-pag-next" disabled aria-label="Página siguiente">
+          <span class="material-symbols-outlined">chevron_right</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══ 4. FRANJA INFERIOR DE SEGURIDAD Y COBERTURA ══ -->
+  <section class="cli-info-strip">
+    <div class="cli-info-card">
+      <div class="cli-info-ico green">
+        <span class="material-symbols-outlined">encrypted</span>
+      </div>
+      <div>
+        <h4>Autenticación Segura JWT</h4>
+        <p>Todas las sesiones de clientes operan bajo tokens firmados con revocación inmediata al desactivar la cuenta.</p>
+      </div>
+    </div>
+
+    <div class="cli-info-card">
+      <div class="cli-info-ico blue">
+        <span class="material-symbols-outlined">radar</span>
+      </div>
+      <div>
+        <h4>Cobertura de Rastreo GPS</h4>
+        <p><span id="strip-cli-activos">{activos}</span> de {clientes.length} clientes cuentan con acceso activo al catálogo y seguimiento en vivo.</p>
+      </div>
+    </div>
+
+    <div class="cli-info-card">
+      <div class="cli-info-ico tertiary">
+        <span class="material-symbols-outlined">sync</span>
+      </div>
+      <div>
+        <h4>Sincronización Directa</h4>
+        <p>Los cambios de perfil o estado de acceso se aplican de inmediato sobre el servidor de GeoRuta.</p>
+      </div>
+    </div>
+  </section>
 </div>
 
-<!-- modal editar -->
-<div class="modal-overlay" id="modal-cliente" style="display:none">
-  <div class="modal-box" style="max-width:480px">
-    <div class="modal-header">
-      <h2 class="modal-titulo">Editar cliente</h2>
-      <button class="modal-cerrar" id="btn-cerrar-modal-cliente" type="button">
-        <svg viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" /></svg>
+<!-- ══ MODAL REAL DE EDICIÓN DE CLIENTE (PUT /api/auth/superadmin/clientes/:id) ══ -->
+<div class="modal-overlay cli-modal-overlay" id="modal-cliente" style="display:none">
+  <div class="modal-box cli-modal-box" style="max-width:500px">
+    <div class="cli-modal-head">
+      <div class="cli-modal-title-wrap">
+        <span class="material-symbols-outlined">manage_accounts</span>
+        <h2 class="modal-titulo">Editar cliente</h2>
+      </div>
+      <button class="cli-modal-close" id="btn-cerrar-modal-cliente" type="button" aria-label="Cerrar modal">
+        <span class="material-symbols-outlined">close</span>
       </button>
     </div>
-    <div class="modal-body">
+
+    <div class="modal-body cli-modal-body">
       <input type="hidden" id="cli-id" value="" />
-      <div class="form-fila">
-        <div class="form-grupo">
-          <label class="form-label" for="cli-nombre">Nombre</label>
-          <input class="form-input" id="cli-nombre" />
+
+      <div class="cli-form-grid">
+        <div class="cli-form-group">
+          <label for="cli-nombre">Nombre</label>
+          <input id="cli-nombre" type="text" placeholder="Nombre del cliente" />
         </div>
-        <div class="form-grupo">
-          <label class="form-label" for="cli-apellido">Apellido</label>
-          <input class="form-input" id="cli-apellido" />
+        <div class="cli-form-group">
+          <label for="cli-apellido">Apellido</label>
+          <input id="cli-apellido" type="text" placeholder="Apellido del cliente" />
         </div>
       </div>
-      <div class="form-grupo">
-        <label class="form-label" for="cli-email">Email</label>
-        <input class="form-input" id="cli-email" type="email" />
+
+      <div class="cli-form-group">
+        <label for="cli-email">Correo electrónico</label>
+        <input id="cli-email" type="email" placeholder="cliente@ejemplo.com" />
       </div>
-      <div class="form-grupo">
-        <label class="form-label" for="cli-foto">Foto (opcional)</label>
-        <input class="form-input" id="cli-foto" type="file" accept="image/jpeg,image/png,image/webp" />
-        <span style="font-size:0.72rem;color:#94a3b8">JPG, PNG o WEBP · máx. 3MB. Si no eliges una, se conserva la actual.</span>
+
+      <div class="cli-form-group">
+        <label for="cli-foto">Foto de perfil (opcional)</label>
+        <input id="cli-foto" type="file" accept="image/jpeg,image/png,image/webp" />
+        <span class="cli-form-hint">JPG, PNG o WEBP · máx. 3MB. Si no eliges una, se conserva la actual.</span>
       </div>
+
+      <div class="cli-modal-note">
+        <span class="material-symbols-outlined">info</span>
+        <span>Los cambios se guardan directamente en la base de datos y se reflejan en el perfil del cliente.</span>
+      </div>
+
       <div id="msg-cliente" style="display:none"></div>
     </div>
-    <div class="modal-footer">
-      <button class="btn-secundario" id="btn-cancelar-cliente" type="button">Cancelar</button>
-      <button class="btn-primario" id="btn-guardar-cliente" type="button">Guardar cambios</button>
+
+    <div class="cli-modal-foot">
+      <button class="cli-btn-cancel" id="btn-cancelar-cliente" type="button">Cancelar</button>
+      <button class="cli-btn-save" id="btn-guardar-cliente" type="button">Guardar cambios</button>
     </div>
   </div>
 </div>
@@ -158,36 +370,106 @@ const activos = clientes.filter((c) => c.activo).length;
 <script>
   const cuerpo = document.getElementById('tbody-clientes');
   const buscador = document.getElementById('buscar-cliente') as HTMLInputElement | null;
+  const clearSearchBtn = document.getElementById('btn-clear-search') as HTMLButtonElement | null;
   const filtroEstado = document.getElementById('filtro-estado') as HTMLSelectElement | null;
   const filaVacia = document.getElementById('fila-vacia');
   const contadorVisibles = document.getElementById('contador-visibles');
   const contadorActivos = document.getElementById('contador-activos');
   const modal = document.getElementById('modal-cliente');
 
+  const rangeInfo = document.getElementById('cli-range-info');
+  const pageInfo = document.getElementById('cli-page-info');
+  const pageNum = document.getElementById('cli-pag-num');
+  const btnPrev = document.getElementById('cli-pag-prev') as HTMLButtonElement | null;
+  const btnNext = document.getElementById('cli-pag-next') as HTMLButtonElement | null;
+
+  const toastEl = document.getElementById('cli-toast');
+  const toastMsg = document.getElementById('cli-toast-msg');
+  const toastIco = document.getElementById('cli-toast-ico');
+  let toastTimer: number | undefined;
+
+  const POR_PAGINA = 10;
+  let paginaActual = 1;
+
   const filas = () => Array.from(document.querySelectorAll<HTMLTableRowElement>('.fila-cliente'));
   const campo = (id: string) => document.getElementById(id) as HTMLInputElement;
 
-  // ---------- filtros ----------
-  function aplicarFiltros() {
+  function mostrarToast(texto: string, icono = 'check_circle') {
+    if (!toastEl || !toastMsg || !toastIco) return;
+    window.clearTimeout(toastTimer);
+    toastMsg.textContent = texto;
+    toastIco.textContent = icono;
+    toastEl.classList.add('is-visible');
+    toastTimer = window.setTimeout(() => {
+      toastEl.classList.remove('is-visible');
+    }, 3000);
+  }
+
+  // ---------- filtros + paginación ----------
+  function aplicarFiltros(resetPagina = true) {
+    if (resetPagina) paginaActual = 1;
     const texto = buscador?.value.toLowerCase().trim() ?? '';
     const estado = filtroEstado?.value ?? '';
-    let visibles = 0;
 
+    if (clearSearchBtn) clearSearchBtn.hidden = texto.length === 0;
+
+    const coincidentes: HTMLTableRowElement[] = [];
     for (const fila of filas()) {
       const coincide =
-        (!texto || (fila.dataset.texto ?? '').includes(texto)) && (!estado || fila.dataset.estado === estado);
-      fila.style.display = coincide ? '' : 'none';
-      if (coincide) visibles++;
+        (!texto || (fila.dataset.texto ?? '').includes(texto)) &&
+        (!estado || fila.dataset.estado === estado);
+      if (coincide) coincidentes.push(fila);
+      fila.style.display = 'none';
     }
 
-    if (contadorVisibles) contadorVisibles.textContent = String(visibles);
-    if (filaVacia && filas().length) filaVacia.style.display = visibles === 0 ? '' : 'none';
+    const totalPaginas = Math.max(1, Math.ceil(coincidentes.length / POR_PAGINA));
+    if (paginaActual > totalPaginas) paginaActual = totalPaginas;
+
+    const inicio = (paginaActual - 1) * POR_PAGINA;
+    const fin = inicio + POR_PAGINA;
+    const visiblesEnPagina = coincidentes.slice(inicio, fin);
+    visiblesEnPagina.forEach((f) => {
+      f.style.display = '';
+    });
+
+    if (contadorVisibles) contadorVisibles.textContent = String(coincidentes.length);
+    if (filaVacia && filas().length) filaVacia.style.display = coincidentes.length === 0 ? '' : 'none';
+    if (rangeInfo) {
+      rangeInfo.textContent =
+        coincidentes.length === 0
+          ? 'Mostrando 0 de 0'
+          : `Mostrando registros ${inicio + 1}-${inicio + visiblesEnPagina.length} de ${coincidentes.length}`;
+    }
+    if (pageInfo) pageInfo.textContent = `Página ${paginaActual} de ${totalPaginas}`;
+    if (pageNum) pageNum.textContent = String(paginaActual);
+    if (btnPrev) btnPrev.disabled = paginaActual <= 1;
+    if (btnNext) btnNext.disabled = paginaActual >= totalPaginas;
   }
 
   function contarActivos() {
-    if (contadorActivos) {
-      contadorActivos.textContent = String(filas().filter((f) => f.dataset.estado === '1').length);
-    }
+    const todas = filas();
+    const total = todas.length;
+    const nActivos = todas.filter((f) => f.dataset.estado === '1').length;
+    const nInactivos = total - nActivos;
+    const pctAct = total > 0 ? Math.round((nActivos / total) * 100) : 0;
+    const pctInact = total > 0 ? Math.round((nInactivos / total) * 100) : 0;
+
+    if (contadorActivos) contadorActivos.textContent = String(nActivos);
+    const kpiAct = document.getElementById('kpi-cli-activos');
+    const kpiInact = document.getElementById('kpi-cli-inactivos');
+    const kpiRet = document.getElementById('kpi-cli-retencion');
+    const kpiBar = document.getElementById('kpi-cli-bar') as HTMLElement | null;
+    const kpiBloq = document.getElementById('kpi-cli-bloq');
+    const kpiChurn = document.getElementById('kpi-cli-churn');
+    const stripAct = document.getElementById('strip-cli-activos');
+
+    if (kpiAct) kpiAct.textContent = String(nActivos);
+    if (kpiInact) kpiInact.textContent = String(nInactivos);
+    if (kpiRet) kpiRet.textContent = `${pctAct}% Retención`;
+    if (kpiBar) kpiBar.style.width = `${pctAct}%`;
+    if (kpiBloq) kpiBloq.textContent = `${nInactivos} Bloqueadas`;
+    if (kpiChurn) kpiChurn.textContent = `Tasa de inactividad: ${pctInact}%`;
+    if (stripAct) stripAct.textContent = String(nActivos);
   }
 
   function pintarEstado(fila: HTMLTableRowElement, activo: boolean) {
@@ -195,14 +477,15 @@ const activos = clientes.filter((c) => c.activo).length;
 
     const badge = fila.querySelector('.estado-badge');
     if (badge) {
-      badge.textContent = activo ? 'Activo' : 'Inactivo';
-      badge.className = `badge estado-badge ${activo ? 'badge-verde' : 'badge-amber'}`;
+      badge.className = `cli-status-pill estado-badge ${activo ? 'is-active' : 'is-inactive'}`;
+      const txt = badge.querySelector('.txt');
+      if (txt) txt.textContent = activo ? 'Activo' : 'Inactivo';
     }
 
     const boton = fila.querySelector<HTMLButtonElement>('.btn-toggle-cliente');
     if (boton) {
       boton.textContent = activo ? 'Desactivar' : 'Activar';
-      boton.className = `btn-toggle-cliente ${activo ? 'btn-peligro' : 'btn-primario'}`;
+      boton.className = `btn-toggle-cliente ${activo ? 'cli-act-danger' : 'cli-act-approve'}`;
     }
   }
 
@@ -252,7 +535,6 @@ const activos = clientes.filter((c) => c.activo).length;
       formData.append('nombre', nombre);
       formData.append('apellido', apellido);
       formData.append('email', email);
-      // solo se envia si hay archivo: el backend trata cualquier "foto" presente como una foto nueva
       if (foto && foto.size > 0) formData.append('foto', foto);
 
       const res = await fetch(`/api/auth/superadmin/clientes/${id}`, { method: 'PUT', body: formData });
@@ -260,6 +542,7 @@ const activos = clientes.filter((c) => c.activo).length;
 
       if (res.ok && data.success) {
         mostrarMensaje('✓ ' + data.message, true);
+        mostrarToast('Cliente actualizado correctamente', 'check_circle');
         setTimeout(() => location.reload(), 700);
       } else {
         mostrarMensaje('✗ ' + (data.message ?? 'No se pudo actualizar.'), false);
@@ -273,9 +556,20 @@ const activos = clientes.filter((c) => c.activo).length;
     }
   }
 
-  // ---------- listeners ----------
+  // ---------- listeners tabla ----------
   cuerpo?.addEventListener('click', async (evento) => {
     const objetivo = evento.target as HTMLElement;
+
+    const copyBtn = objetivo.closest<HTMLButtonElement>('.cli-copy-btn');
+    if (copyBtn) {
+      const correo = copyBtn.dataset.copyEmail ?? '';
+      if (correo && navigator.clipboard) {
+        await navigator.clipboard.writeText(correo);
+        mostrarToast(`Copiado: ${correo}`, 'content_paste');
+      }
+      return;
+    }
+
     const fila = objetivo.closest<HTMLTableRowElement>('.fila-cliente');
     if (!fila) return;
 
@@ -309,7 +603,11 @@ const activos = clientes.filter((c) => c.activo).length;
       if (data.success) {
         pintarEstado(fila, activar);
         contarActivos();
-        aplicarFiltros();
+        aplicarFiltros(false);
+        mostrarToast(
+          activar ? `Cuenta "${nombre}" activada` : `Cuenta "${nombre}" desactivada`,
+          activar ? 'check_circle' : 'warning',
+        );
       } else {
         alert(data.message ?? 'No fue posible cambiar el estado.');
         boton.textContent = textoOriginal;
@@ -322,25 +620,793 @@ const activos = clientes.filter((c) => c.activo).length;
     }
   });
 
-  buscador?.addEventListener('input', aplicarFiltros);
-  filtroEstado?.addEventListener('change', aplicarFiltros);
+  // Clic en KPI cards para filtrar rápido
+  document.querySelectorAll<HTMLButtonElement>('.cli-kpi-card[data-quick-filter]').forEach((card) => {
+    card.addEventListener('click', () => {
+      if (!filtroEstado) return;
+      filtroEstado.value = card.dataset.quickFilter ?? '';
+      aplicarFiltros(true);
+    });
+  });
+
+  // Exportar CSV en cliente (sin tocar backend)
+  document.getElementById('btn-export-clientes')?.addEventListener('click', () => {
+    const rows = [['ID', 'Nombre', 'Apellido', 'Correo', 'Fecha Registro', 'Estado']];
+    for (const fila of filas()) {
+      if (fila.style.display === 'none') continue;
+      const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
+      rows.push([
+        esc(`CL-${fila.dataset.id ?? ''}`),
+        esc(fila.dataset.nombre ?? ''),
+        esc(fila.dataset.apellido ?? ''),
+        esc(fila.dataset.email ?? ''),
+        esc(fila.dataset.fecha ?? ''),
+        esc(fila.dataset.estado === '1' ? 'Activo' : 'Inactivo'),
+      ]);
+    }
+    const blob = new Blob([rows.map((r) => r.join(',')).join('\n')], {
+      type: 'text/csv;charset=utf-8;',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'georuta_clientes_directorio.csv';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    mostrarToast('Descarga iniciada: georuta_clientes_directorio.csv', 'file_download_done');
+  });
+
+  clearSearchBtn?.addEventListener('click', () => {
+    if (buscador) buscador.value = '';
+    aplicarFiltros(true);
+    buscador?.focus();
+  });
+
+  document.getElementById('btn-reset-cli-filters')?.addEventListener('click', () => {
+    if (buscador) buscador.value = '';
+    if (filtroEstado) filtroEstado.value = '';
+    aplicarFiltros(true);
+  });
+
+  buscador?.addEventListener('input', () => aplicarFiltros(true));
+  filtroEstado?.addEventListener('change', () => aplicarFiltros(true));
+  btnPrev?.addEventListener('click', () => {
+    if (paginaActual > 1) {
+      paginaActual--;
+      aplicarFiltros(false);
+    }
+  });
+  btnNext?.addEventListener('click', () => {
+    paginaActual++;
+    aplicarFiltros(false);
+  });
+
   document.getElementById('btn-cerrar-modal-cliente')?.addEventListener('click', cerrarModal);
   document.getElementById('btn-cancelar-cliente')?.addEventListener('click', cerrarModal);
   document.getElementById('btn-guardar-cliente')?.addEventListener('click', guardarCliente);
   modal?.addEventListener('click', (e) => {
     if (e.target === modal) cerrarModal();
   });
+
+  aplicarFiltros(true);
 </script>
 
 <style>
-  .cli-resumen { font-size: 0.78rem; color: var(--gris-500); margin-top: 2px; }
-  .cli-celda { display: flex; align-items: center; gap: 12px; }
-  .cli-avatar { width: 40px; height: 40px; border-radius: 50%; background: linear-gradient(135deg, var(--azul-600), var(--violeta-600)); color: white; font-weight: 700; font-size: 0.85rem; display: flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0; }
-  .cli-avatar img { width: 100%; height: 100%; object-fit: cover; }
-  .cli-nombre { font-weight: 700; color: var(--gris-800); }
-  .btn-toggle-cliente, .btn-editar-cliente { cursor: pointer; font-size: 0.78rem; }
+  .cli-page-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    width: 100%;
+  }
 
-  #modal-cliente.modal-overlay { align-items: flex-start; overflow-y: auto; padding: 1rem; }
-  #modal-cliente .modal-box { display: flex; flex-direction: column; width: 100%; max-height: calc(100dvh - 2rem); margin: auto; }
-  #modal-cliente .modal-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+  /* Toast */
+  .cli-toast {
+    position: fixed;
+    right: 24px;
+    bottom: 24px;
+    z-index: 2700;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 16px;
+    border-radius: 12px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 14px 34px rgba(15, 23, 42, 0.14);
+    color: #0b1c30;
+    font-size: 13px;
+    font-weight: 600;
+    transform: translateY(20px);
+    opacity: 0;
+    pointer-events: none;
+    transition: transform 0.25s ease, opacity 0.25s ease;
+  }
+
+  .cli-toast.is-visible {
+    transform: translateY(0);
+    opacity: 1;
+  }
+
+  .cli-toast-ico {
+    font-size: 20px;
+    color: #006c49;
+  }
+
+  /* ── 1. 3 KPI Cards ── */
+  .cli-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .cli-kpi-card {
+    position: relative;
+    overflow: hidden;
+    text-align: left;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 18px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    cursor: pointer;
+    font-family: inherit;
+    transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+  }
+
+  .cli-kpi-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 12px 24px rgba(37, 99, 235, 0.08);
+    border-color: #cbd5e1;
+  }
+
+  .cli-kpi-bg-orb {
+    position: absolute;
+    right: -24px;
+    bottom: -24px;
+    width: 112px;
+    height: 112px;
+    border-radius: 999px;
+    pointer-events: none;
+    transition: transform 0.35s ease;
+  }
+
+  .cli-kpi-card:hover .cli-kpi-bg-orb { transform: scale(1.22); }
+  .cli-kpi-bg-orb.blue { background: rgba(0, 74, 198, 0.05); }
+  .cli-kpi-bg-orb.green { background: rgba(0, 108, 73, 0.05); }
+  .cli-kpi-bg-orb.slate { background: rgba(115, 118, 134, 0.06); }
+
+  .cli-kpi-top {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .cli-kpi-copy { display: flex; flex-direction: column; }
+
+  .cli-kpi-eyebrow {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #434655;
+  }
+
+  .cli-kpi-num-row {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin-top: 4px;
+  }
+
+  .cli-kpi-num {
+    font-family: var(--sa-font-display);
+    font-size: 34px;
+    font-weight: 700;
+    color: #0b1c30;
+    line-height: 1.05;
+  }
+
+  .cli-kpi-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 600;
+  }
+
+  .cli-kpi-chip .material-symbols-outlined { font-size: 13px; }
+  .cli-kpi-chip.green { background: rgba(108, 248, 187, 0.35); color: #006c49; }
+  .cli-kpi-chip.neutral { background: #f1f5f9; border: 1px solid #e2e8f0; color: #434655; }
+
+  .cli-dot-pulse {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: #006c49;
+  }
+
+  .cli-kpi-sub {
+    margin-top: 4px;
+    font-size: 12px;
+    color: #475569;
+  }
+
+  .cli-kpi-ico {
+    width: 48px;
+    height: 48px;
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+
+  .cli-kpi-ico .material-symbols-outlined { font-size: 25px; }
+  .cli-kpi-ico.blue { background: rgba(219, 225, 255, 0.65); color: #004ac6; }
+  .cli-kpi-ico.green { background: rgba(108, 248, 187, 0.4); color: #006c49; }
+  .cli-kpi-ico.slate { background: #f1f5f9; border: 1px solid #e2e8f0; color: #434655; }
+
+  .cli-kpi-foot {
+    position: relative;
+    z-index: 1;
+    margin-top: 14px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(226, 232, 240, 0.7);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .cli-kpi-foot.bar-mode { display: block; }
+
+  .cli-kpi-mono { font-size: 11px; font-weight: 600; }
+  .cli-kpi-mono.tertiary { color: #005a89; }
+  .cli-kpi-mono.muted { color: #434655; }
+
+  .cli-sparkline { width: 92px; height: 20px; color: #004ac6; opacity: 0.85; }
+  .cli-shield-ico { font-size: 17px; color: #006c49; }
+
+  .cli-progress-track {
+    width: 100%;
+    height: 6px;
+    border-radius: 999px;
+    background: #f1f5f9;
+    overflow: hidden;
+  }
+
+  .cli-progress-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: #006c49;
+    transition: width 0.5s ease;
+  }
+
+  /* ── 2. Barra de control ── */
+  .cli-control-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 16px 18px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  }
+
+  .cli-control-title h2 {
+    font-family: var(--sa-font-display);
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: #0b1c30;
+    margin: 0;
+  }
+
+  .cli-control-title p {
+    font-size: 12px;
+    color: #434655;
+    margin: 3px 0 0;
+  }
+
+  .cli-control-title strong { color: #004ac6; }
+
+  .cli-control-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    flex: 1;
+    justify-content: flex-end;
+  }
+
+  .cli-search-wrap {
+    position: relative;
+    flex: 1;
+    min-width: 220px;
+    max-width: 320px;
+  }
+
+  .cli-search-ico {
+    position: absolute;
+    left: 11px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 18px;
+    color: #434655;
+    pointer-events: none;
+  }
+
+  .cli-search-wrap input {
+    width: 100%;
+    height: 38px;
+    padding: 0 32px 0 36px;
+    border-radius: 9px;
+    border: 1px solid #e2e8f0;
+    background: #f1f5f9;
+    color: #0b1c30;
+    font-size: 13.5px;
+    font-family: inherit;
+  }
+
+  .cli-search-wrap input:focus {
+    outline: none;
+    background: #ffffff;
+    border-color: #004ac6;
+    box-shadow: 0 0 0 3px rgba(0, 74, 198, 0.14);
+  }
+
+  .cli-clear-btn {
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    border: none;
+    background: transparent;
+    color: #737686;
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+  }
+
+  .cli-clear-btn .material-symbols-outlined { font-size: 16px; }
+
+  .cli-select-wrap { position: relative; }
+  .cli-select-wrap select {
+    appearance: none;
+    height: 38px;
+    padding: 0 30px 0 12px;
+    border-radius: 9px;
+    border: 1px solid #e2e8f0;
+    background: #ffffff;
+    color: #0b1c30;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .cli-select-wrap .material-symbols-outlined {
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 18px;
+    color: #434655;
+    pointer-events: none;
+  }
+
+  .cli-btn-export,
+  .cli-btn-primary {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 38px;
+    padding: 0 14px;
+    border-radius: 9px;
+    font-size: 12.5px;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background-color 0.16s ease, transform 0.16s ease;
+  }
+
+  .cli-btn-export {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    color: #434655;
+  }
+  .cli-btn-export:hover { background: #f1f5f9; color: #0b1c30; }
+  .cli-btn-export .material-symbols-outlined { font-size: 18px; }
+
+  .cli-btn-primary {
+    background: #2563eb;
+    border: none;
+    color: #eeefff;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
+  }
+  .cli-btn-primary:hover { background: #004ac6; transform: translateY(-1px); }
+  .cli-btn-primary .material-symbols-outlined { font-size: 18px; }
+
+  /* ── 3. Tabla principal ── */
+  .cli-table-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    overflow: hidden;
+  }
+
+  .cli-table-scroll { width: 100%; overflow-x: auto; }
+
+  .cli-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+    min-width: 720px;
+  }
+
+  .cli-table thead th {
+    padding: 13px 16px;
+    background: #f1f5f9;
+    border-bottom: 1px solid #e2e8f0;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #434655;
+  }
+
+  .cli-table tbody td {
+    padding: 13px 16px;
+    border-bottom: 1px solid #e2e8f0;
+    vertical-align: middle;
+  }
+
+  .cli-table tbody tr:hover { background: rgba(239, 244, 255, 0.7); }
+  .cli-table tbody tr:last-child td { border-bottom: none; }
+
+  .cli-celda { display: flex; align-items: center; gap: 12px; }
+
+  .cli-avatar {
+    width: 40px;
+    height: 40px;
+    border-radius: 11px;
+    color: #ffffff;
+    font-family: var(--sa-font-display);
+    font-weight: 700;
+    font-size: 13.5px;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    flex-shrink: 0;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+  }
+
+  .cli-avatar.tone-0 { background: linear-gradient(135deg, #2563eb, #0073ae); }
+  .cli-avatar.tone-1 { background: linear-gradient(135deg, #006c49, #004ac6); }
+  .cli-avatar.tone-2 { background: linear-gradient(135deg, #005a89, #2563eb); }
+  .cli-avatar img { width: 100%; height: 100%; object-fit: cover; }
+
+  .cli-meta { display: flex; flex-direction: column; min-width: 0; }
+  .cli-name-row { display: flex; align-items: center; gap: 7px; }
+  .cli-nombre { font-family: var(--sa-font-display); font-size: 14.5px; font-weight: 700; color: #0b1c30; }
+  .cli-role-tag {
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: rgba(219, 225, 255, 0.7);
+    color: #004ac6;
+    font-size: 10px;
+    font-weight: 700;
+  }
+  .cli-id-code { font-size: 11px; color: #434655; margin-top: 2px; }
+
+  .cli-email-cell { display: inline-flex; align-items: center; gap: 6px; }
+  .cli-email-txt { font-size: 13px; color: #434655; font-weight: 500; }
+  .cli-copy-btn {
+    border: none;
+    background: transparent;
+    color: #005a89;
+    padding: 4px;
+    border-radius: 6px;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.16s ease, background-color 0.16s ease;
+    display: grid;
+    place-items: center;
+  }
+  .fila-cliente:hover .cli-copy-btn { opacity: 1; }
+  .cli-copy-btn:hover { background: #f1f5f9; color: #0b1c30; }
+  .cli-copy-btn .material-symbols-outlined { font-size: 16px; }
+
+  .cli-date-cell { font-size: 13px; color: #0b1c30; }
+
+  .cli-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .cli-status-pill .dot { width: 6px; height: 6px; border-radius: 999px; }
+  .cli-status-pill.is-active { background: rgba(108, 248, 187, 0.38); color: #006c49; }
+  .cli-status-pill.is-active .dot { background: #006c49; }
+  .cli-status-pill.is-inactive { background: #ffdad6; color: #93000a; }
+  .cli-status-pill.is-inactive .dot { background: #ba1a1a; }
+
+  .cli-row-actions { display: inline-flex; align-items: center; gap: 6px; }
+
+  .cli-act-edit,
+  .cli-act-danger,
+  .cli-act-approve {
+    padding: 5px 11px;
+    border-radius: 8px;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    border: 1px solid #e2e8f0;
+    background: #f1f5f9;
+    transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+  }
+
+  .cli-act-edit { color: #004ac6; }
+  .cli-act-edit:hover { background: #004ac6; color: #ffffff; border-color: #004ac6; }
+
+  .cli-act-danger { color: #ba1a1a; }
+  .cli-act-danger:hover { background: #ffdad6; color: #93000a; border-color: rgba(186, 26, 26, 0.3); }
+
+  .cli-act-approve { color: #006c49; }
+  .cli-act-approve:hover { background: rgba(108, 248, 187, 0.55); color: #005236; border-color: rgba(0, 108, 73, 0.3); }
+
+  /* Estado vacío */
+  .cli-empty-td { padding: 36px 16px !important; }
+  .cli-empty-box { text-align: center; max-width: 340px; margin: 0 auto; }
+  .cli-empty-ico {
+    width: 58px;
+    height: 58px;
+    border-radius: 999px;
+    margin: 0 auto 10px;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    color: #737686;
+    display: grid;
+    place-items: center;
+  }
+  .cli-empty-ico .material-symbols-outlined { font-size: 28px; }
+  .cli-empty-box h3 { font-family: var(--sa-font-display); font-size: 16px; color: #0b1c30; margin: 0 0 4px; }
+  .cli-empty-box p { font-size: 12px; color: #434655; margin: 0 0 12px; }
+  .cli-btn-reset {
+    padding: 7px 14px;
+    border-radius: 8px;
+    border: none;
+    background: #004ac6;
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  /* Footer paginación */
+  .cli-table-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 11px 16px;
+    background: #f1f5f9;
+    border-top: 1px solid #e2e8f0;
+    font-size: 11.5px;
+    color: #434655;
+  }
+
+  .cli-pag-meta { display: flex; align-items: center; gap: 8px; }
+  .cli-pag-meta strong { color: #005a89; }
+
+  .cli-pag-btns { display: flex; align-items: center; gap: 6px; }
+  .cli-pag-btns button {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    border: 1px solid #e2e8f0;
+    background: #ffffff;
+    color: #434655;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+  }
+  .cli-pag-btns button:disabled { opacity: 0.45; cursor: not-allowed; }
+  .cli-pag-num {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    background: #2563eb;
+    color: #eeefff;
+    font-size: 12px;
+    font-weight: 700;
+    display: grid;
+    place-items: center;
+  }
+
+  /* ── 4. Franja inferior de seguridad ── */
+  .cli-info-strip {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .cli-info-card {
+    padding: 16px;
+    border-radius: 14px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .cli-info-ico {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+
+  .cli-info-ico .material-symbols-outlined { font-size: 20px; }
+  .cli-info-ico.green { background: rgba(108, 248, 187, 0.38); color: #006c49; }
+  .cli-info-ico.blue { background: rgba(219, 225, 255, 0.65); color: #004ac6; }
+  .cli-info-ico.tertiary { background: rgba(204, 229, 255, 0.7); color: #005a89; }
+
+  .cli-info-card h4 { font-family: var(--sa-font-display); font-size: 14px; font-weight: 700; color: #0b1c30; margin: 0 0 3px; }
+  .cli-info-card p { font-size: 12px; color: #434655; line-height: 1.45; margin: 0; }
+
+  /* ── 5. Modal de edición ── */
+  .cli-modal-overlay {
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+
+  .cli-modal-box {
+    width: 100%;
+    background: #ffffff;
+    border-radius: 18px;
+    border: 1px solid #e2e8f0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - 32px);
+  }
+
+  .cli-modal-head {
+    padding: 16px 20px;
+    background: #f1f5f9;
+    border-bottom: 1px solid #e2e8f0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .cli-modal-title-wrap { display: flex; align-items: center; gap: 8px; color: #004ac6; }
+  .cli-modal-title-wrap h2 { font-family: var(--sa-font-display); font-size: 17px; font-weight: 700; color: #0b1c30; margin: 0; }
+
+  .cli-modal-close {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    border: none;
+    background: transparent;
+    color: #737686;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+  }
+  .cli-modal-close:hover { background: #ffffff; color: #0b1c30; }
+
+  .cli-modal-body {
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    overflow-y: auto;
+  }
+
+  .cli-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .cli-form-group { display: flex; flex-direction: column; gap: 6px; }
+  .cli-form-group label {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #434655;
+  }
+  .cli-form-group input {
+    padding: 9px 12px;
+    border-radius: 9px;
+    border: 1px solid #e2e8f0;
+    background: #f1f5f9;
+    color: #0b1c30;
+    font-size: 13.5px;
+    font-family: inherit;
+  }
+  .cli-form-group input:focus {
+    outline: none;
+    background: #ffffff;
+    border-color: #004ac6;
+    box-shadow: 0 0 0 3px rgba(0, 74, 198, 0.14);
+  }
+  .cli-form-hint { font-size: 11px; color: #737686; }
+
+  .cli-modal-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #eff4ff;
+    border: 1px solid #e2e8f0;
+    font-size: 12px;
+    color: #434655;
+  }
+  .cli-modal-note .material-symbols-outlined { font-size: 18px; color: #005a89; flex-shrink: 0; }
+
+  .cli-modal-foot {
+    padding: 14px 20px;
+    border-top: 1px solid #e2e8f0;
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  .cli-btn-cancel {
+    padding: 8px 16px;
+    border-radius: 9px;
+    border: 1px solid #e2e8f0;
+    background: #f1f5f9;
+    color: #434655;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .cli-btn-cancel:hover { background: #ffffff; color: #0b1c30; }
+
+  .cli-btn-save {
+    padding: 8px 16px;
+    border-radius: 9px;
+    border: none;
+    background: #2563eb;
+    color: #eeefff;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .cli-btn-save:hover { background: #004ac6; }
+
+  @media (max-width: 1024px) {
+    .cli-kpi-grid,
+    .cli-info-strip {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  @media (max-width: 600px) {
+    .cli-form-grid { grid-template-columns: 1fr; }
+  }
 </style>

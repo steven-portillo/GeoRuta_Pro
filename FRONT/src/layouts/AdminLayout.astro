@@ -1,21 +1,24 @@
 ---
 // src/layouts/AdminLayout.astro
+// Shell de Admin: misma estructura y colores de sidebar blanco colapsable de SuperAdmin OS,
+// con paleta de contenido índigo/menta para las vistas de empresa y modal unificado de cierre de sesión.
 import '../styles/AdminPanel.css';
-import Sidebar from '../components/comunes/Sidebar.astro';
-import type { SidebarLink } from '../components/comunes/Sidebar.astro';
+import '../styles/AdminTheme.css';
+import ModalCerrarSesion from '../components/comunes/ModalCerrarSesion.astro';
 import { resolverUrlBackend } from '../lib/Backend';
 
 interface Props {
   titulo: string;
-  vistaActual:     | "inicio"
-    | "categorias"
-    | "productos"
-    | "inventario"
-    | "pedidos"
-    | "pagos"
-    | "repartidores"
-    | "perfil"
-    | "mapa";
+  vistaActual:
+    | 'inicio'
+    | 'categorias'
+    | 'productos'
+    | 'inventario'
+    | 'pedidos'
+    | 'pagos'
+    | 'repartidores'
+    | 'perfil'
+    | 'mapa';
   nombreAdmin?: string;
   inicialesAdmin?: string;
   imagenUrl?: string | null;
@@ -29,6 +32,7 @@ const token = Astro.cookies.get('token')?.value;
 interface PerfilSidebar {
   nombre?: string;
   apellido?: string;
+  email?: string;
   imagenUrl?: string;
   imagen_url?: string;
   empresaNombre?: string;
@@ -48,11 +52,7 @@ if (token) {
       const data = JSON.parse(texto);
       if (data.success) {
         perfil = data.data ?? {};
-      } else {
-        console.error('Perfil error:', data.message);
       }
-    } else {
-      console.error('Perfil: respuesta vacía, status', respuesta.status);
     }
   } catch (error) {
     console.error('AdminLayout: no se pudo cargar el perfil', error);
@@ -60,24 +60,30 @@ if (token) {
 }
 
 const nombreCompleto =
-  nombreAdmin ?? (`${perfil.nombre ?? ''} ${perfil.apellido ?? ''}`.trim() || 'Administrador');
+  (nombreAdmin && nombreAdmin.trim()) ||
+  (`${perfil.nombre ?? ''} ${perfil.apellido ?? ''}`.trim() || 'Administrador');
+const emailMostrar = perfil.email || 'admin@georuta.co';
+const empresaNombre = perfil.empresaNombre || 'Mi Empresa';
 const logoEmpresa = resolverUrlBackend(perfil.empresaLogo);
-const fotoUsuario = resolverUrlBackend(
-  imagenUrl || perfil.imagenUrl || perfil.imagen_url,
-);
+const fotoUsuario = resolverUrlBackend(imagenUrl || perfil.imagenUrl || perfil.imagen_url);
+const iniciales =
+  nombreCompleto
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() ?? '')
+    .join('') || 'AD';
 
-const links: SidebarLink[] = [
-  { href: '/admin/inicio', label: 'Inicio', icon: 'bi-house-door' },
-  { href: '/admin/categorias', label: 'Categorías', icon: 'bi-tags' },
-  { href: '/admin/productos', label: 'Productos', icon: 'bi-box-seam' },
-  { href: "/admin/inventario", label: "Inventario", icon: "bi-clipboard-data" },
-  { href: '/admin/pedidos', label: 'Pedidos', icon: 'bi-cart3' },
-  { href: '/admin/pagos', label: 'Pagos', icon: 'bi-credit-card' },
-  { href: '/admin/repartidores', label: 'Repartidores', icon: 'bi-truck' },
-  { href: '/admin/mapa', label: 'Mapa', icon:'bi-map'},
-];
-
-const activePath = `/admin/${vistaActual}`;
+const navLinks = [
+  { key: 'inicio', href: '/admin/inicio', label: 'Inicio', icon: 'home' },
+  { key: 'categorias', href: '/admin/categorias', label: 'Categorías', icon: 'category' },
+  { key: 'productos', href: '/admin/productos', label: 'Productos', icon: 'inventory_2' },
+  { key: 'inventario', href: '/admin/inventario', label: 'Inventario', icon: 'warehouse' },
+  { key: 'pedidos', href: '/admin/pedidos', label: 'Pedidos', icon: 'receipt_long' },
+  { key: 'pagos', href: '/admin/pagos', label: 'Pagos', icon: 'payments' },
+  { key: 'repartidores', href: '/admin/repartidores', label: 'Repartidores', icon: 'local_shipping' },
+  { key: 'mapa', href: '/admin/mapa', label: 'Mapa', icon: 'map' },
+] as const;
 ---
 
 <!DOCTYPE html>
@@ -86,58 +92,300 @@ const activePath = `/admin/${vistaActual}`;
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>{titulo} — GeoRuta Admin</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+    />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400..700,0..1,-50..200"
+    />
     <link
       rel="stylesheet"
       href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"
     />
   </head>
-  <body>
-    <Sidebar
-      activePath={activePath}
-      links={links}
-      perfilHref="/admin/perfil"
-      empresa={perfil.empresaNombre
-        ? { nombre: perfil.empresaNombre, logoUrl: logoEmpresa || undefined }
-        : undefined}
-      usuario={{ nombre: nombreCompleto, fotoUrl: fotoUsuario || undefined }}
-    />
-
+  <body class="adm-os-body">
+    <!-- Aplica estado colapsado antes del primer pintado en escritorio -->
     <script is:inline>
-      if (localStorage.getItem('sidebar-collapsed') === 'true' && window.innerWidth >= 992) {
-        document.body.classList.add('sidebar-collapsed');
-        document.getElementById('appSidebar')?.classList.add('is-collapsed');
-      }
+      (function () {
+        try {
+          if (localStorage.getItem('adm-sidebar-collapsed') === 'true' && window.innerWidth > 1024) {
+            document.body.classList.add('adm-sidebar-collapsed');
+          }
+        } catch (_) {}
+      })();
     </script>
 
-    <div class="sa-contenedor">
-      <main class="sa-main">
-        <div class="sa-page-header">
-          <div>
-            <h1 class="sa-page-titulo">{titulo}</h1>
-            <p class="sa-page-sub">
-              <span class="sa-badge-sistema">● SISTEMA ACTIVO</span>
-            </p>
+    <div class="adm-sidebar-backdrop" id="adm-sidebar-backdrop" hidden></div>
+
+    <!-- ══ SIDEBAR BLANCO FIJO (ESTRUCTURA Y COLORES SUPERADMIN) ══ -->
+    <aside class="adm-os-sidebar" id="adm-os-sidebar" aria-label="Navegación Administrador">
+      <div class="adm-os-sidebar-top">
+        <div class="adm-os-brand-row">
+          <a href="/admin/inicio" class="adm-os-brand-link">
+            <div class="adm-os-brand-icon" style="background:#ffffff;border:1px solid #e2e8f0;padding:4px;">
+              <img src="/Imagenes/GeoRuta_Logo.png" alt="GeoRuta" style="width:100%;height:100%;object-fit:contain;display:block;" />
+              <span class="adm-ping-badge" aria-hidden="true">
+                <span class="adm-ping-ring"></span>
+                <span class="adm-ping-core"></span>
+              </span>
+            </div>
+            <div class="adm-os-brand-text">
+              <span class="adm-os-brand-name">Geo<span>Ruta</span></span>
+              <span class="adm-os-brand-sub">ADMIN PANEL</span>
+            </div>
+          </a>
+          <span class="adm-os-version">v2.4</span>
+        </div>
+
+        <!-- Identidad de empresa -->
+        <div class="adm-os-company-pill" title={empresaNombre}>
+          <div class="adm-os-company-ico">
+            {logoEmpresa ? (
+              <img src={logoEmpresa} alt={empresaNombre} />
+            ) : (
+              <span class="material-symbols-outlined">apartment</span>
+            )}
           </div>
-          <div class="sa-page-acciones">
-            <span class="sa-fecha" id="admin-fecha-hoy"></span>
+          <span class="adm-os-company-name">{empresaNombre}</span>
+        </div>
+
+        <div class="adm-os-nav-section-label">Navegación Central</div>
+
+        <nav class="adm-os-nav">
+          {navLinks.map((item) => {
+            const activo = vistaActual === item.key;
+            return (
+              <a
+                href={item.href}
+                class={`adm-os-nav-link ${activo ? 'is-active' : ''}`}
+                aria-current={activo ? 'page' : undefined}
+                title={item.label}
+              >
+                <span class="material-symbols-outlined adm-os-nav-ico">{item.icon}</span>
+                <span class="adm-os-nav-label">{item.label}</span>
+              </a>
+            );
+          })}
+        </nav>
+      </div>
+
+      <!-- Perfil + Cerrar sesión -->
+      <div class="adm-os-profile-card">
+        <a href="/admin/perfil" class="adm-os-profile-top" title="Mi perfil">
+          <div class="adm-os-profile-avatar sidebar-profile-avatar">
+            {fotoUsuario ? (
+              <img src={fotoUsuario} alt={nombreCompleto} />
+            ) : (
+              <span>{iniciales}</span>
+            )}
+          </div>
+          <div class="adm-os-profile-meta">
+            <span class="adm-os-profile-name sidebar-profile-name">{nombreCompleto}</span>
+            <span class="adm-os-profile-email">{emailMostrar}</span>
+          </div>
+        </a>
+        <div class="adm-os-profile-foot">
+          <span class="adm-os-role-badge">
+            <span class="adm-os-green-dot"></span>
+            Administrador
+          </span>
+          <button
+            type="button"
+            class="adm-os-logout-btn"
+            id="adm-btn-logout"
+            title="Cerrar sesión"
+            aria-label="Cerrar sesión"
+          >
+            <span class="material-symbols-outlined">logout</span>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ══ SHELL PRINCIPAL ══ -->
+    <div class="adm-os-shell sa-contenedor">
+      <header class="adm-os-header">
+        <div class="adm-os-header-left">
+          <button
+            type="button"
+            class="adm-os-collapse-btn"
+            id="adm-sidebar-collapse"
+            title="Contraer o expandir menú lateral"
+            aria-label="Contraer o expandir menú lateral"
+          >
+            <span class="material-symbols-outlined">dock_to_right</span>
+          </button>
+
+          <button
+            type="button"
+            class="adm-os-mobile-toggle"
+            id="adm-mobile-toggle"
+            aria-label="Abrir menú"
+          >
+            <span class="material-symbols-outlined">menu</span>
+          </button>
+
+          <div class="adm-os-live-pill">
+            <span class="adm-ping-badge sm" aria-hidden="true">
+              <span class="adm-ping-ring"></span>
+              <span class="adm-ping-core"></span>
+            </span>
+            <span>SISTEMA ACTIVO</span>
           </div>
         </div>
-        <div class="sa-zona-contenido">
+
+        <div class="adm-os-header-right">
+          <div class="adm-os-date-chip">
+            <span class="material-symbols-outlined">calendar_today</span>
+            <span id="admin-fecha-hoy"></span>
+          </div>
+
+          <button type="button" class="adm-os-cmd-trigger" id="adm-cmd-trigger">
+            <span class="material-symbols-outlined">search</span>
+            <span>Ir a...</span>
+            <kbd>Ctrl K</kbd>
+          </button>
+
+          <button type="button" class="adm-os-icon-btn" id="adm-btn-refresh" title="Actualizar vista" aria-label="Actualizar">
+            <span class="material-symbols-outlined">refresh</span>
+          </button>
+
+          <a href="/admin/pedidos" class="adm-os-icon-btn" title="Pedidos" aria-label="Pedidos">
+            <span class="material-symbols-outlined">notifications</span>
+          </a>
+
+          <a href="/admin/perfil" class="adm-os-header-avatar" title={nombreCompleto}>
+            {fotoUsuario ? (
+              <img src={fotoUsuario} alt={nombreCompleto} />
+            ) : (
+              <span>{iniciales}</span>
+            )}
+          </a>
+        </div>
+      </header>
+
+      <main class="adm-os-main sa-main">
+        <div class="adm-zona-contenido">
           <slot />
         </div>
       </main>
     </div>
 
+    <!-- Modal búsqueda rápida Ctrl+K -->
+    <div class="adm-cmd-overlay" id="adm-cmd-overlay" hidden>
+      <div class="adm-cmd-modal" role="dialog" aria-modal="true" aria-label="Navegación rápida Admin">
+        <div class="adm-cmd-input-wrap">
+          <span class="material-symbols-outlined">search</span>
+          <input type="text" id="adm-cmd-input" placeholder="Buscar sección (Productos, Pedidos, Mapa...)" autocomplete="off" />
+          <button type="button" class="adm-cmd-esc" id="adm-cmd-close">ESC</button>
+        </div>
+        <div class="adm-cmd-list">
+          {navLinks.map((item) => (
+            <a href={item.href} class="adm-cmd-item" data-keywords={item.label.toLowerCase()}>
+              <span class="material-symbols-outlined">{item.icon}</span>
+              <div>
+                <strong>{item.label}</strong>
+                <span>Ir a /admin/{item.key}</span>
+              </div>
+            </a>
+          ))}
+          <a href="/admin/perfil" class="adm-cmd-item" data-keywords="perfil empresa cuenta foto">
+            <span class="material-symbols-outlined">person</span>
+            <div>
+              <strong>Mi Perfil</strong>
+              <span>Editar datos personales y de tu empresa</span>
+            </div>
+          </a>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal unificado de cierre de sesión -->
+    <ModalCerrarSesion
+      descripcion="Tus productos, pedidos y repartidores seguirán disponibles cuando regreses a GeoRuta."
+      textoCancelar="Quiero seguir gestionando"
+    />
+
     <script>
       const elFecha = document.getElementById('admin-fecha-hoy');
       if (elFecha) {
         const ahora = new Date();
-        elFecha.textContent =
-          '📅 ' +
-          ahora
-            .toLocaleDateString('es-CO', { year: 'numeric', month: 'short', day: 'numeric' })
-            .toUpperCase();
+        elFecha.textContent = ahora
+          .toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' })
+          .toUpperCase();
       }
+
+      const sidebar = document.getElementById('adm-os-sidebar');
+      const backdrop = document.getElementById('adm-sidebar-backdrop');
+      const mobileToggle = document.getElementById('adm-mobile-toggle');
+      const collapseBtn = document.getElementById('adm-sidebar-collapse');
+
+      function setMobileMenu(open: boolean) {
+        sidebar?.classList.toggle('is-open', open);
+        if (backdrop) backdrop.hidden = !open;
+      }
+
+      mobileToggle?.addEventListener('click', () => {
+        setMobileMenu(!(sidebar?.classList.contains('is-open') ?? false));
+      });
+      backdrop?.addEventListener('click', () => setMobileMenu(false));
+
+      collapseBtn?.addEventListener('click', () => {
+        const collapsed = document.body.classList.toggle('adm-sidebar-collapsed');
+        try {
+          localStorage.setItem('adm-sidebar-collapsed', String(collapsed));
+        } catch (_) {}
+        setTimeout(() => window.dispatchEvent(new Event('resize')), 270);
+      });
+
+      document.getElementById('adm-btn-refresh')?.addEventListener('click', () => {
+        location.reload();
+      });
+
+      // Ctrl+K
+      const cmdOverlay = document.getElementById('adm-cmd-overlay');
+      const cmdInput = document.getElementById('adm-cmd-input') as HTMLInputElement | null;
+      const cmdItems = Array.from(document.querySelectorAll<HTMLAnchorElement>('.adm-cmd-item'));
+
+      function openCmd() {
+        if (!cmdOverlay) return;
+        cmdOverlay.hidden = false;
+        if (cmdInput) { cmdInput.value = ''; cmdInput.focus(); }
+        cmdItems.forEach((i) => (i.style.display = ''));
+      }
+      function closeCmd() { if (cmdOverlay) cmdOverlay.hidden = true; }
+
+      document.getElementById('adm-cmd-trigger')?.addEventListener('click', openCmd);
+      document.getElementById('adm-cmd-close')?.addEventListener('click', closeCmd);
+      cmdOverlay?.addEventListener('click', (e) => { if (e.target === cmdOverlay) closeCmd(); });
+
+      cmdInput?.addEventListener('input', () => {
+        const q = cmdInput.value.trim().toLowerCase();
+        cmdItems.forEach((item) => {
+          const txt = `${item.textContent ?? ''} ${item.dataset.keywords ?? ''}`.toLowerCase();
+          item.style.display = !q || txt.includes(q) ? '' : 'none';
+        });
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+          e.preventDefault();
+          if (cmdOverlay?.hidden) openCmd();
+          else closeCmd();
+        } else if (e.key === 'Escape') {
+          closeCmd();
+          setMobileMenu(false);
+        }
+      });
+
+      // Modal unificado de cierre de sesión
+      document.getElementById('adm-btn-logout')?.addEventListener('click', () => {
+        window.dispatchEvent(new CustomEvent('georuta:abrir-logout'));
+      });
     </script>
   </body>
 </html>

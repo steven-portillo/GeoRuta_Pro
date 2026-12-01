@@ -44,6 +44,23 @@ export const editarEmpresa = async (ctx: Context) => {
     const descripcionRaw = form.get("descripcion");
     const descripcion =
       descripcionRaw !== null ? String(descripcionRaw).trim() : undefined;
+    const telefonoRaw = form.get("telefono");
+    let telefono: string | null | undefined = undefined;
+    if (telefonoRaw !== null) {
+      const limpio = String(telefonoRaw).trim();
+      if (limpio.length === 0) {
+        telefono = null;
+      } else if (!/^[0-9+\-\s()]{7,25}$/.test(limpio)) {
+        ctx.response.status = 400;
+        ctx.response.body = {
+          success: false,
+          message: "El teléfono de la empresa debe tener entre 7 y 25 caracteres válidos",
+        };
+        return;
+      } else {
+        telefono = limpio;
+      }
+    }
     const colorPrimario = form.get("color_primario")
       ? String(form.get("color_primario")).trim()
       : undefined;
@@ -93,6 +110,7 @@ export const editarEmpresa = async (ctx: Context) => {
     const resultado = await EmpresaPerfil.Editar(usuario.id_empresa, {
       nombre,
       descripcion,
+      telefono,
       logo_url: rutaLogo,
       color_primario: colorPrimario,
       color_acento: colorAcento,

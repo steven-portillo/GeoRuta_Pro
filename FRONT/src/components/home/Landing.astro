@@ -1,488 +1,998 @@
 ---
 // componente publico de la landing — usado por src/pages/index.astro
 import '../../styles/Landing.css';
-import astroLogo from '../../assets/astro.svg';
 ---
 
-<!-- navbar: usa las clases #navbar/.nav-inner/.nav-links/.btn-ghost/.btn-primary/.hamburger
-     que ya vienen definidas en global.css, asi que aqui no se repiten -->
-<nav id="navbar">
-  <div class="nav-inner">
-    <a class="logo" href="#hero">
-      <img src="/Imagenes/GeoRuta_Logo.png" alt="logo GeoRuta" style="height: 45px; width: 80px; object-fit: fill;" />
-      <span class="logo-text">Geo <span>Ruta</span></span>
+<!-- NAVBAR CON BLUR Y ESTADO DE RED VIVO -->
+<header id="navbar" class="fixed top-0 w-full z-50 bg-surface-container-lowest/85 backdrop-blur-xl border-b border-outline-variant/60 transition-all duration-300">
+  <div class="h-16 max-w-7xl mx-auto px-margin flex items-center justify-between gap-space-md">
+    <a class="flex items-center gap-space-sm shrink-0 group" data-path="home" href="#hero">
+      <span class="flex items-center justify-center w-9 h-9 rounded-xl bg-white border border-slate-200/80 p-1 shadow-sm group-hover:scale-105 transition-transform overflow-hidden">
+        <img src="/Imagenes/GeoRuta_Logo.png" alt="GeoRuta" class="w-full h-full object-contain" />
+      </span>
+      <span class="font-headline-sm text-headline-sm text-on-surface tracking-tight">Geo<span class="text-secondary font-extrabold">Ruta</span></span>
+      <span class="hidden sm:inline-flex items-center gap-1 text-[10px] font-semibold tracking-wider uppercase px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 ml-1 border border-emerald-300">
+        <span class="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-ping"></span> Live GPS
+      </span>
     </a>
 
-    <ul class="nav-links">
-      <li><a href="#features">Funcionalidades</a></li>
-      <li><a href="#roles">Roles</a></li>
-      <li><a href="#how">¿Cómo funciona?</a></li>
-    </ul>
+    <nav class="hidden md:flex items-center gap-space-lg">
+      <a class="font-label-lg text-label-lg text-on-surface-variant hover:text-primary transition-colors py-1 relative after:absolute after:bottom-0 after:left-0 after:w-0 after:h-0.5 after:bg-primary hover:after:w-full after:transition-all" href="#features">Funcionalidades</a>
+      <a class="font-label-lg text-label-lg text-on-surface-variant hover:text-primary transition-colors py-1 relative after:absolute after:bottom-0 after:left-0 after:w-0 after:h-0.5 after:bg-primary hover:after:w-full after:transition-all" href="#roles">Roles</a>
+      <a class="font-label-lg text-label-lg text-on-surface-variant hover:text-primary transition-colors py-1 relative after:absolute after:bottom-0 after:left-0 after:w-0 after:h-0.5 after:bg-primary hover:after:w-full after:transition-all" href="#how">¿Cómo funciona?</a>
+      <a class="font-label-lg text-label-lg text-on-surface-variant hover:text-primary transition-colors py-1 relative after:absolute after:bottom-0 after:left-0 after:w-0 after:h-0.5 after:bg-primary hover:after:w-full after:transition-all" href="#tech-specs">Tecnologías</a>
+    </nav>
 
-    <div class="nav-actions">
-      <a href="/login" class="btn-ghost">Iniciar Sesión</a>
-      <a href="/registro" class="btn-primary">
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="white">
-          <path d="M15 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm-9-2V8H4v2H2v2h2v2h2v-2h2v-2H6zm9 4c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" />
-        </svg>
-        Registrarse
+    <div class="flex items-center gap-space-sm shrink-0">
+      <a class="hidden sm:inline-flex px-space-md py-space-sm rounded-lg font-label-lg text-label-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-all" data-path="iniciar-sesion" href="/login">Iniciar Sesión</a>
+      <a class="px-4 py-2 rounded-lg font-label-lg text-label-lg bg-primary-container text-white shadow-sm hover:bg-primary hover:shadow-md transition-all active:scale-95" data-path="registrarse" href="/registro">
+        <span>Registrarse</span>
       </a>
+      <a href="/login" title="Acceso a mi cuenta" class="hidden sm:flex w-8 h-8 rounded-full bg-primary/10 text-primary border border-primary/20 items-center justify-center ml-space-xs hover:bg-primary hover:text-white transition-colors">
+        <span class="material-symbols-outlined text-[18px]">person</span>
+      </a>
+      <button
+        id="hamburger-btn"
+        type="button"
+        aria-label="Abrir menú"
+        aria-expanded="false"
+        class="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-lg border border-outline-variant/60 text-on-surface hover:bg-surface-container-low transition-colors"
+      >
+        <span class="material-symbols-outlined text-[22px]">menu</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Menú móvil -->
+  <div id="mobile-menu" class="hidden md:hidden bg-surface-container-lowest/95 backdrop-blur-xl border-t border-outline-variant/50 px-margin py-4 space-y-2 shadow-lg">
+    <a href="#features" data-close class="block px-3 py-2 rounded-lg font-label-lg text-on-surface-variant hover:bg-surface-container-low hover:text-primary">Funcionalidades</a>
+    <a href="#roles" data-close class="block px-3 py-2 rounded-lg font-label-lg text-on-surface-variant hover:bg-surface-container-low hover:text-primary">Roles</a>
+    <a href="#how" data-close class="block px-3 py-2 rounded-lg font-label-lg text-on-surface-variant hover:bg-surface-container-low hover:text-primary">¿Cómo funciona?</a>
+    <a href="#tech-specs" data-close class="block px-3 py-2 rounded-lg font-label-lg text-on-surface-variant hover:bg-surface-container-low hover:text-primary">Tecnologías</a>
+    <div class="pt-2 border-t border-outline-variant/40 flex flex-col gap-2">
+      <a href="/login" data-close class="block text-center px-4 py-2.5 rounded-lg border border-outline-variant/60 font-label-lg text-on-surface hover:bg-surface-container-low">Iniciar Sesión</a>
+      <a href="/registro" data-close class="block text-center px-4 py-2.5 rounded-lg bg-primary-container text-white font-label-lg">Crear cuenta de cliente</a>
+      <a href="/registro-empresa" data-close class="block text-center px-4 py-2.5 rounded-lg bg-secondary text-white font-label-lg">Registrar mi empresa</a>
+    </div>
+  </div>
+</header>
+
+<main class="w-full pt-16 bg-surface overflow-hidden">
+  <div class="flex flex-col w-full">
+    <!-- TICKER ANIMADO CONTINUO DE DESPACHOS Y ENTREGAS EN VIVO -->
+    <div class="w-full bg-slate-900 border-b border-slate-800 text-slate-200 overflow-hidden py-2 text-xs font-mono select-none">
+      <div class="animate-marquee whitespace-nowrap flex items-center">
+        <span class="inline-flex items-center gap-2 mx-6 text-emerald-400 font-semibold">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+          CAMIÓN #04 (Duitama): Entregó 12 canastillas en Minimarket Esperanza · Hace 2 min
+        </span>
+        <span class="text-slate-500">•</span>
+        <span class="inline-flex items-center gap-2 mx-6 text-sky-300">
+          <span class="material-symbols-outlined text-[14px]">local_shipping</span>
+          DESPACHO #2042: Ruta activa hacia Sogamoso — ETA 18 min · 7 órdenes
+        </span>
+        <span class="text-slate-500">•</span>
+        <span class="inline-flex items-center gap-2 mx-6 text-amber-300">
+          <span class="material-symbols-outlined text-[14px]">paid</span>
+          PAGO CONFIRMADO: Wompi $428.000 COP · Tienda Don Javier Boyacá
+        </span>
+        <span class="text-slate-500">•</span>
+        <span class="inline-flex items-center gap-2 mx-6 text-emerald-400 font-semibold">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+          TELEMETRÍA WEBSOCKET: 14 unidades transmitiendo lat/lon en vivo
+        </span>
+        <span class="text-slate-500">•</span>
+        <!-- Copia idéntica para loop seamless -->
+        <span class="inline-flex items-center gap-2 mx-6 text-emerald-400 font-semibold">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+          CAMIÓN #04 (Duitama): Entregó 12 canastillas en Minimarket Esperanza · Hace 2 min
+        </span>
+        <span class="text-slate-500">•</span>
+        <span class="inline-flex items-center gap-2 mx-6 text-sky-300">
+          <span class="material-symbols-outlined text-[14px]">local_shipping</span>
+          DESPACHO #2042: Ruta activa hacia Sogamoso — ETA 18 min · 7 órdenes
+        </span>
+        <span class="text-slate-500">•</span>
+        <span class="inline-flex items-center gap-2 mx-6 text-amber-300">
+          <span class="material-symbols-outlined text-[14px]">paid</span>
+          PAGO CONFIRMADO: Wompi $428.000 COP · Tienda Don Javier Boyacá
+        </span>
+        <span class="text-slate-500">•</span>
+        <span class="inline-flex items-center gap-2 mx-6 text-emerald-400 font-semibold">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+          TELEMETRÍA WEBSOCKET: 14 unidades transmitiendo lat/lon en vivo
+        </span>
+      </div>
     </div>
 
-    <!-- este boton solo se ve en mobile (lo esconde/muestra el media query de global.css) -->
-    <button class="hamburger" id="hamburger-btn" aria-label="Abrir menú">
-      <span></span><span></span><span></span>
-    </button>
-  </div>
+    <!-- 1. HERO SECTION DINÁMICO CON FOTOGRAFÍA DE FLOTA Y HUD DE TELEMETRÍA -->
+    <section id="hero" class="relative w-full overflow-hidden bg-gradient-to-b from-surface via-surface-container-low to-surface py-12 lg:py-20">
+      <!-- Luz radial ambiental -->
+      <div class="absolute -top-32 -left-32 w-96 h-96 bg-primary/10 rounded-full blur-3xl pointer-events-none"></div>
+      <div class="absolute top-1/2 -right-32 w-96 h-96 bg-secondary/10 rounded-full blur-3xl pointer-events-none"></div>
 
-  <div class="mobile-menu" id="mobile-menu">
-    <a href="#features" data-close>Funcionalidades</a>
-    <a href="#roles" data-close>Roles</a>
-    <a href="#how" data-close>¿Cómo funciona?</a>
-    <div class="mobile-menu-divider"></div>
-    <a href="/login" class="btn-mobile-ghost" data-close>Iniciar Sesión</a>
-    <a href="/registro" class="btn-mobile-primary" data-close>Registrarse</a>
-  </div>
-</nav>
+      <div class="relative max-w-7xl mx-auto px-margin">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-space-xl items-center">
+          <!-- Left Column: Copy y llamada a la acción -->
+          <div class="lg:col-span-6 space-y-space-lg z-10">
+            <!-- Badge interactivo con radar GPS -->
+            <div class="inline-flex items-center gap-3 px-3.5 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-900 shadow-sm backdrop-blur">
+              <span class="relative flex h-3 w-3">
+                <span class="animate-radar absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75"></span>
+                <span class="animate-radar-delayed absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                <span class="relative inline-flex rounded-full h-3 w-3 bg-emerald-600"></span>
+              </span>
+              <span class="font-label-md text-label-md tracking-tight font-semibold flex items-center gap-1.5">
+                <span class="text-emerald-700">Rastreo GPS en Tiempo Real Activo</span>
+                <span class="text-slate-400">|</span>
+                <span class="text-slate-600 font-normal">Boyacá &amp; Duitama</span>
+              </span>
+            </div>
 
-<!-- ══ HERO ══ -->
-<section class="hero" id="hero">
-  <div class="hero-bg">
-    <div class="hero-grid"></div>
-    <div class="hero-glow"></div>
-    <div class="hero-glow-2"></div>
-  </div>
+            <h1 class="font-display-lg text-display-lg text-on-surface tracking-tight leading-tight">
+              Gestión inteligente de pedidos con <span class="bg-gradient-to-r from-primary-container via-blue-600 to-indigo-600 bg-clip-text text-transparent underline decoration-primary-container/30 decoration-wavy decoration-2">rastreo satelital</span> en <span class="bg-gradient-to-r from-secondary to-emerald-600 bg-clip-text text-transparent font-extrabold">tiempo real</span>
+            </h1>
 
-  <div class="hero-inner">
-    <div class="hero-content">
-      <div class="hero-badge">
-        <div class="badge-dot"></div>
-        Plataforma de Logística Inteligente
-      </div>
-      <h1 class="hero-title">
-        Gestión de pedidos<br />con <span class="highlight">rastreo GPS</span><br />en <span class="accent"
-          >tiempo real</span
-        >
-      </h1>
-      <p class="hero-desc">
-        GeoRuta conecta administradores, clientes y proveedores en una sola plataforma. Controla inventario,
-        asigna pedidos y visualiza entregas en vivo sobre el mapa.
-      </p>
-      <div class="hero-actions">
-        <a href="/registro" class="btn-primary">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="white">
-            <path
-              d="M13 3c-4.97 0-9 4.03-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42C8.27 19.99 10.51 21 13 21c4.97 0 9-4.03 9-9s-4.03-9-9-9zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"
-            />
-          </svg>
-          Comenzar ahora
-        </a>
+            <p class="font-body-lg text-body-lg text-on-surface-variant max-w-xl leading-relaxed">
+              GeoRuta sincroniza administradores de bodega, clientes de comercio minorista y repartidores motorizados. Control de inventario en vivo, confirmación vía pasarela Wompi y coordenadas en mapas interactivos OpenStreetMap.
+            </p>
 
-        <button class="btn-outline-lg" id="btn-ver-demo">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
-            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 14.5v-9l6 4.5-6 4.5z" />
-          </svg>
-          Ver demo
-        </button>
-      </div>
+            <div class="flex flex-wrap items-center gap-space-md pt-space-xs">
+              <a class="inline-flex items-center gap-space-sm px-space-lg py-3.5 rounded-xl bg-primary-container text-white font-label-lg text-label-lg shadow-lg shadow-primary-container/30 hover:bg-primary hover:shadow-xl hover:-translate-y-0.5 transition-all active:scale-95 group" data-path="registrarse" href="/registro">
+                <span>Comenzar ahora</span>
+                <span class="material-symbols-outlined text-[18px] group-hover:translate-x-1 transition-transform">arrow_forward</span>
+              </a>
+              <a id="btn-ver-demo" class="inline-flex items-center gap-space-sm px-space-lg py-3.5 rounded-xl bg-surface-container-lowest text-on-surface border border-outline-variant/60 font-label-lg text-label-lg shadow-sm hover:bg-surface-container-low hover:border-outline hover:-translate-y-0.5 transition-all" href="#map-simulator">
+                <span class="material-symbols-outlined text-[20px] text-primary-container animate-pulse">explore</span>
+                <span>Ver simulación interactiva</span>
+              </a>
+            </div>
 
-      <div class="hero-stats">
-        <div class="hero-stat">
-          <div class="hero-stat-num">3</div>
-          <div class="hero-stat-label">Roles integrados</div>
+            <!-- 3 Hero Stats con contadores dinámicos -->
+            <div class="grid grid-cols-3 gap-space-md pt-space-md border-t border-outline-variant/40">
+              <div class="space-y-0.5">
+                <p class="font-headline-md text-headline-md text-on-surface font-extrabold flex items-center">
+                  <span id="counter-roles">3</span>
+                  <span class="text-primary-container ml-0.5 text-lg">+</span>
+                </p>
+                <p class="font-body-sm text-body-sm text-on-surface-variant font-medium">Roles interconectados</p>
+              </div>
+              <div class="space-y-0.5">
+                <p class="font-headline-md text-headline-md text-secondary font-extrabold flex items-center">
+                  <span class="text-xs uppercase px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-mono mr-1">GPS</span>
+                  <span>&lt; 2s</span>
+                </p>
+                <p class="font-body-sm text-body-sm text-on-surface-variant font-medium">Latencia WebSockets</p>
+              </div>
+              <div class="space-y-0.5">
+                <p class="font-headline-md text-headline-md text-primary-container font-extrabold flex items-center">
+                  <span>100%</span>
+                </p>
+                <p class="font-body-sm text-body-sm text-on-surface-variant font-medium">Trazabilidad Open Source</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Column: Imagen de la flota con HUD interactivo y tarjetas flotantes animadas -->
+          <div class="lg:col-span-6 relative pt-4 lg:pt-0" id="map-simulator">
+            <!-- Floating Card 1 -->
+            <div class="animate-float-1 hidden sm:flex flex-col bg-surface-container-lowest/95 backdrop-blur-md rounded-2xl p-4 shadow-xl border border-white/60 z-30 sm:absolute sm:-top-7 sm:-left-6 w-56 hover:shadow-2xl hover:scale-105 transition-all">
+              <div class="flex items-center justify-between">
+                <span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-semibold">Empresas en Red</span>
+                <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
+              </div>
+              <div class="flex items-baseline gap-space-sm mt-1">
+                <span class="font-headline-lg text-3xl font-extrabold text-on-surface">+35</span>
+                <span class="font-label-md text-label-md text-emerald-600 font-bold bg-emerald-50 px-1.5 py-0.5 rounded">+18% este mes</span>
+              </div>
+              <p class="text-[11px] text-slate-500 mt-1 flex items-center gap-1">
+                <span class="material-symbols-outlined text-[13px] text-primary-container">store</span>
+                Supermercados y tiendas de Boyacá
+              </p>
+            </div>
+
+            <!-- Main Hero Card -->
+            <div class="relative rounded-3xl overflow-hidden shadow-2xl border-4 border-white bg-slate-900 group">
+              <div class="relative h-[340px] sm:h-[400px] w-full overflow-hidden">
+                <img
+                  alt="Flota urbana de logística con camión y furgones en ruta con overlay GPS"
+                  class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700 ease-out"
+                  src="/Imagenes/hero-flota.jpg"
+                />
+                <div class="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/40 to-transparent"></div>
+                <div class="absolute inset-0 bg-gradient-to-r from-primary-container/20 to-transparent pointer-events-none"></div>
+
+                <!-- HUD de Telemetría GPS sobre la foto -->
+                <div class="absolute top-4 left-4 right-4 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+                  <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-950/80 backdrop-blur-md border border-cyan-400/40 text-cyan-300 font-mono text-[11px] sm:text-xs shadow-lg">
+                    <span class="material-symbols-outlined text-[16px] text-emerald-400 animate-spin" style="animation-duration: 4s;">radar</span>
+                    <span>TELEMETRÍA GPS : DUITAMA — RUTA 01</span>
+                  </div>
+                  <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-950/80 backdrop-blur-md border border-emerald-400/50 text-emerald-300 font-mono text-[11px] sm:text-xs font-bold shadow-lg">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+                    EN RUTA VIVO
+                  </div>
+                </div>
+
+                <!-- Puntos interactivos GPS simulados sobre la ruta -->
+                <div class="absolute top-1/3 left-1/3 p-2 rounded-full bg-cyan-500/20 border border-cyan-400/80 animate-ping pointer-events-none"></div>
+                <div class="absolute top-1/3 left-1/3 bg-primary-container text-white px-2 py-0.5 rounded-md text-[11px] font-mono shadow-md flex items-center gap-1 -translate-y-8 -translate-x-6 backdrop-blur">
+                  <span class="material-symbols-outlined text-[13px]">local_shipping</span> Mov-04 · 38 km/h
+                </div>
+
+                <!-- Destino overlay HUD -->
+                <div class="hidden sm:flex absolute top-20 right-8 bg-slate-900/90 border border-emerald-400/60 text-emerald-400 px-3 py-1 rounded-lg text-xs font-mono shadow-xl backdrop-blur items-center gap-2">
+                  <span class="material-symbols-outlined text-[14px]">pin_drop</span>
+                  <span>Destino: Tienda La Esperanza</span>
+                </div>
+
+                <!-- Card inferior dentro del visor HUD -->
+                <div class="absolute bottom-4 left-4 right-4 bg-slate-900/85 backdrop-blur-xl border border-slate-700/80 rounded-2xl p-3.5 text-white shadow-2xl">
+                  <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-800 text-xs">
+                    <div class="flex items-center gap-2">
+                      <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                      <span class="font-bold text-slate-200">#PED-2041 · En tránsito activo</span>
+                    </div>
+                    <span class="text-emerald-400 font-mono text-[11px] font-bold">ETA: 6 minutos</span>
+                  </div>
+                  <div class="grid grid-cols-3 gap-2 pt-2.5 text-center font-mono">
+                    <div class="bg-slate-800/60 rounded-lg p-1.5 border border-slate-700/50">
+                      <p class="text-[10px] text-slate-400 uppercase">Velocidad</p>
+                      <p class="text-xs font-bold text-sky-300">42 km/h</p>
+                    </div>
+                    <div class="bg-slate-800/60 rounded-lg p-1.5 border border-slate-700/50">
+                      <p class="text-[10px] text-slate-400 uppercase">Artículos</p>
+                      <p class="text-xs font-bold text-amber-300">14 packs</p>
+                    </div>
+                    <div class="bg-slate-800/60 rounded-lg p-1.5 border border-slate-700/50">
+                      <p class="text-[10px] text-slate-400 uppercase">Repartidor</p>
+                      <p class="text-xs font-bold text-emerald-300">Carlos M.</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Floating Card 2 -->
+            <div class="animate-float-2 hidden sm:flex flex-col bg-surface-container-lowest/95 backdrop-blur-md rounded-2xl p-4 shadow-xl border border-white/60 z-30 sm:absolute sm:-bottom-7 sm:-right-4 w-56 hover:shadow-2xl hover:scale-105 transition-all">
+              <div class="flex items-center justify-between">
+                <span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-semibold">Stock en Bodega</span>
+                <span class="material-symbols-outlined text-[18px] text-primary-container">inventory_2</span>
+              </div>
+              <div class="flex items-baseline gap-2 mt-1">
+                <span class="font-headline-lg text-3xl font-extrabold text-primary-container">2,340</span>
+                <span class="text-xs text-slate-500 font-medium">unidades</span>
+              </div>
+              <div class="w-full bg-slate-100 rounded-full h-1.5 mt-2 overflow-hidden">
+                <div class="bg-primary-container h-full rounded-full" style="width: 78%"></div>
+              </div>
+              <span class="font-body-sm text-[11px] text-emerald-700 font-medium mt-1.5 flex items-center gap-1">
+                <span class="material-symbols-outlined text-[13px]">check_circle</span> Sincronizado en tiempo real
+              </span>
+            </div>
+          </div>
         </div>
-        <div class="hero-stat">
-          <div class="hero-stat-num">GPS</div>
-          <div class="hero-stat-label">Rastreo en vivo</div>
+      </div>
+    </section>
+
+    <!-- 2. FUNCIONALIDADES SECTION -->
+    <section class="w-full py-20 bg-surface relative" id="features">
+      <div class="max-w-7xl mx-auto px-margin">
+        <div class="flex flex-col md:flex-row md:items-end justify-between mb-space-xl gap-4">
+          <div class="max-w-2xl space-y-space-sm">
+            <div class="inline-flex items-center gap-space-xs px-3 py-1 rounded-full bg-primary-fixed text-primary font-label-md text-label-md font-semibold border border-primary/20">
+              <span class="material-symbols-outlined text-[16px]">tune</span>
+              <span>Arquitectura &amp; Capacidades</span>
+            </div>
+            <h2 class="font-headline-lg text-3xl md:text-4xl text-on-surface font-extrabold tracking-tight">
+              Todo lo que necesitas en una sola plataforma logística
+            </h2>
+            <p class="font-body-lg text-body-lg text-on-surface-variant">
+              Diseñado para resolver los cuellos de botella típicos entre el despacho de almacén, el transporte urbano y el tendero final.
+            </p>
+          </div>
+          <div class="hidden md:flex items-center gap-2 text-xs font-mono text-slate-500 bg-surface-container-low px-3 py-2 rounded-lg border border-slate-200">
+            <span class="w-2 h-2 rounded-full bg-emerald-500"></span> WebSocket API v2.1 Activa
+          </div>
         </div>
-        <div class="hero-stat">
-          <div class="hero-stat-num">100%</div>
-          <div class="hero-stat-label">Open source stack</div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-space-lg">
+          <!-- Card 1 -->
+          <div class="group bg-surface-container-lowest rounded-2xl p-space-lg shadow-sm hover:shadow-xl hover:-translate-y-2 border border-outline-variant/40 hover:border-primary-container/40 transition-all duration-300 relative overflow-hidden">
+            <div class="absolute top-0 right-0 w-24 h-24 bg-primary/5 rounded-bl-full pointer-events-none group-hover:scale-125 transition-transform duration-500"></div>
+            <div class="w-12 h-12 rounded-xl bg-blue-50 text-primary-container flex items-center justify-center mb-4 group-hover:bg-primary-container group-hover:text-white transition-colors duration-300 shadow-sm">
+              <span class="material-symbols-outlined text-[26px]">inventory_2</span>
+            </div>
+            <h3 class="font-headline-sm text-headline-sm text-on-surface font-bold group-hover:text-primary-container transition-colors">Catálogo e Inventario Central</h3>
+            <p class="font-body-md text-body-md text-on-surface-variant mt-2 leading-relaxed">
+              CRUD integral de productos con control de existencias, cálculo automático de stock mínimo, alertas preventivas e histórico detallado de movimientos de bodega.
+            </p>
+            <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500 font-medium">
+              <span>Alertas preventivas</span>
+              <span class="text-primary-container font-semibold">Tiempo real</span>
+            </div>
+          </div>
+
+          <!-- Card 2 -->
+          <div class="group bg-surface-container-lowest rounded-2xl p-space-lg shadow-sm hover:shadow-xl hover:-translate-y-2 border border-outline-variant/40 hover:border-primary-container/40 transition-all duration-300 relative overflow-hidden">
+            <div class="absolute top-0 right-0 w-24 h-24 bg-emerald-500/5 rounded-bl-full pointer-events-none group-hover:scale-125 transition-transform duration-500"></div>
+            <div class="w-12 h-12 rounded-xl bg-emerald-50 text-secondary flex items-center justify-center mb-4 group-hover:bg-secondary group-hover:text-white transition-colors duration-300 shadow-sm">
+              <span class="material-symbols-outlined text-[26px]">shopping_cart_checkout</span>
+            </div>
+            <h3 class="font-headline-sm text-headline-sm text-on-surface font-bold group-hover:text-secondary transition-colors">Carrito y Gestión de Pedidos</h3>
+            <p class="font-body-md text-body-md text-on-surface-variant mt-2 leading-relaxed">
+              Carritos aislados por cada cliente/tendero. Máquina de estados fluida: <span class="font-mono text-xs text-primary font-semibold">Pendiente → Asignado → En tránsito → Entregado</span> con bloqueo de stock para evitar sobredemanda.
+            </p>
+            <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500 font-medium">
+              <span>5 estados de pedido</span>
+              <span class="text-secondary font-semibold">0% desabastecimiento</span>
+            </div>
+          </div>
+
+          <!-- Card 3 -->
+          <div class="group bg-surface-container-lowest rounded-2xl p-space-lg shadow-sm hover:shadow-xl hover:-translate-y-2 border border-outline-variant/40 hover:border-primary-container/40 transition-all duration-300 relative overflow-hidden">
+            <div class="absolute top-0 right-0 w-24 h-24 bg-sky-500/5 rounded-bl-full pointer-events-none group-hover:scale-125 transition-transform duration-500"></div>
+            <div class="w-12 h-12 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center mb-4 group-hover:bg-sky-600 group-hover:text-white transition-colors duration-300 shadow-sm">
+              <span class="material-symbols-outlined text-[26px]">share_location</span>
+            </div>
+            <h3 class="font-headline-sm text-headline-sm text-on-surface font-bold group-hover:text-sky-600 transition-colors">Rastreo GPS &amp; OpenStreetMap</h3>
+            <p class="font-body-md text-body-md text-on-surface-variant mt-2 leading-relaxed">
+              Integración de Leaflet y Geolocation API del dispositivo del repartidor. Transmisión continua por WebSockets hacia la consola de control y pantalla del cliente con cálculo de ETA.
+            </p>
+            <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500 font-medium">
+              <span>Leaflet + OSM</span>
+              <span class="text-sky-600 font-semibold">WebSockets Deno</span>
+            </div>
+          </div>
+
+          <!-- Card 4 -->
+          <div class="group bg-surface-container-lowest rounded-2xl p-space-lg shadow-sm hover:shadow-xl hover:-translate-y-2 border border-outline-variant/40 hover:border-primary-container/40 transition-all duration-300 relative overflow-hidden">
+            <div class="absolute top-0 right-0 w-24 h-24 bg-indigo-500/5 rounded-bl-full pointer-events-none group-hover:scale-125 transition-transform duration-500"></div>
+            <div class="w-12 h-12 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center mb-4 group-hover:bg-indigo-600 group-hover:text-white transition-colors duration-300 shadow-sm">
+              <span class="material-symbols-outlined text-[26px]">shield_person</span>
+            </div>
+            <h3 class="font-headline-sm text-headline-sm text-on-surface font-bold group-hover:text-indigo-600 transition-colors">Autenticación Segura &amp; Roles</h3>
+            <p class="font-body-md text-body-md text-on-surface-variant mt-2 leading-relaxed">
+              Protección estricta mediante JSON Web Tokens (JWT) y cookies HttpOnly. Cuatro roles bien delimitados: SuperAdmin, Admin de Empresa, Cliente (Tendero) y Proveedor/Repartidor.
+            </p>
+            <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500 font-medium">
+              <span>Tokens JWT</span>
+              <span class="text-indigo-600 font-semibold">Rutas protegidas</span>
+            </div>
+          </div>
+
+          <!-- Card 5 -->
+          <div class="group bg-surface-container-lowest rounded-2xl p-space-lg shadow-sm hover:shadow-xl hover:-translate-y-2 border border-outline-variant/40 hover:border-primary-container/40 transition-all duration-300 relative overflow-hidden">
+            <div class="absolute top-0 right-0 w-24 h-24 bg-purple-500/5 rounded-bl-full pointer-events-none group-hover:scale-125 transition-transform duration-500"></div>
+            <div class="w-12 h-12 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center mb-4 group-hover:bg-purple-600 group-hover:text-white transition-colors duration-300 shadow-sm">
+              <span class="material-symbols-outlined text-[26px]">query_stats</span>
+            </div>
+            <h3 class="font-headline-sm text-headline-sm text-on-surface font-bold group-hover:text-purple-600 transition-colors">Dashboard Analítico &amp; Reportes</h3>
+            <p class="font-body-md text-body-md text-on-surface-variant mt-2 leading-relaxed">
+              Visión panorámica de órdenes en curso, cuellos de botella por zona geográfica, porcentaje de entregas a tiempo, consumo de inventario y filtros por fechas.
+            </p>
+            <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500 font-medium">
+              <span>Exportación de datos</span>
+              <span class="text-purple-600 font-semibold">Métricas de despacho</span>
+            </div>
+          </div>
+
+          <!-- Card 6 -->
+          <div class="group bg-surface-container-lowest rounded-2xl p-space-lg shadow-sm hover:shadow-xl hover:-translate-y-2 border border-outline-variant/40 hover:border-primary-container/40 transition-all duration-300 relative overflow-hidden">
+            <div class="absolute top-0 right-0 w-24 h-24 bg-amber-500/5 rounded-bl-full pointer-events-none group-hover:scale-125 transition-transform duration-500"></div>
+            <div class="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center mb-4 group-hover:bg-amber-600 group-hover:text-white transition-colors duration-300 shadow-sm">
+              <span class="material-symbols-outlined text-[26px]">point_of_sale</span>
+            </div>
+            <h3 class="font-headline-sm text-headline-sm text-on-surface font-bold group-hover:text-amber-600 transition-colors">Pagos Seguros con Wompi</h3>
+            <p class="font-body-md text-body-md text-on-surface-variant mt-2 leading-relaxed">
+              Pasarela colombiana integrada para transacciones con tarjeta y PSE. Confirmaciones instantáneas por Webhook criptográfico, generación automática de recibos y liquidación por empresa.
+            </p>
+            <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500 font-medium">
+              <span>Webhooks certificados</span>
+              <span class="text-amber-600 font-semibold">Integración oficial</span>
+            </div>
+          </div>
         </div>
       </div>
-    </div>
+    </section>
 
-    <!-- ── mockup del dashboard con el mapa de duitama ── -->
-    <div class="hero-visual">
-      <div class="float-card float-card-left">
-        <div class="float-label">Empresas Asociadas</div>
-        <div class="float-value">35</div>
-        <div class="float-sub">+12% en el ultimo mes</div>
+    <!-- 3. ROLES SECTION: INTERACTIVA CON TABS -->
+    <section class="w-full py-20 bg-surface-container-low border-y border-outline-variant/50" id="roles">
+      <div class="max-w-7xl mx-auto px-margin">
+        <div class="text-center max-w-3xl mx-auto space-y-3 mb-12">
+          <div class="inline-flex items-center gap-space-xs px-3.5 py-1.5 rounded-full bg-surface-container-lowest text-on-surface font-label-md text-label-md shadow-sm border border-slate-200">
+            <span class="material-symbols-outlined text-[16px] text-primary-container">groups</span>
+            <span>Ecosistema de Usuarios</span>
+          </div>
+          <h2 class="font-headline-lg text-3xl md:text-4xl text-on-surface font-extrabold tracking-tight">
+            Tres roles coordinados en un solo flujo digital
+          </h2>
+          <p class="font-body-lg text-body-lg text-on-surface-variant">
+            Cada perfil tiene una interfaz especializada adaptada a su contexto operativo: desde la oficina principal hasta el mostrador de la tienda.
+          </p>
+
+          <!-- Selector / Tabs Interactivas de Roles -->
+          <div class="inline-flex flex-wrap justify-center p-1.5 rounded-xl bg-surface-container-highest/60 border border-outline-variant/60 shadow-inner mt-4 gap-1" id="role-tabs">
+            <button type="button" class="role-tab px-4 py-2 rounded-lg font-label-lg text-label-lg font-bold transition-all text-on-surface-variant hover:text-on-surface" id="tab-admin" onclick="switchRole('admin')">
+              1. Administrador
+            </button>
+            <button type="button" class="role-tab px-4 py-2 rounded-lg font-label-lg text-label-lg font-bold transition-all bg-surface-container-lowest text-primary-container shadow-md" id="tab-cliente" onclick="switchRole('cliente')">
+              2. Cliente (Tendero)
+            </button>
+            <button type="button" class="role-tab px-4 py-2 rounded-lg font-label-lg text-label-lg font-bold transition-all text-on-surface-variant hover:text-on-surface" id="tab-proveedor" onclick="switchRole('proveedor')">
+              3. Proveedor (Repartidor)
+            </button>
+          </div>
+        </div>
+
+        <!-- PANEL CLIENTE -->
+        <div class="role-panel block transition-opacity duration-300" id="panel-cliente">
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center bg-surface-container-lowest rounded-3xl p-6 sm:p-10 shadow-xl border border-outline-variant/40">
+            <div class="lg:col-span-6 relative">
+              <div class="rounded-2xl overflow-hidden shadow-2xl border-4 border-white relative group">
+                <img
+                  alt="Don Javier en su tienda de barrio usando GeoRuta en su smartphone"
+                  class="w-full h-[360px] sm:h-[440px] object-cover group-hover:scale-105 transition-transform duration-500"
+                  src="/Imagenes/cliente-tienda.jpg"
+                />
+                <div class="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-transparent"></div>
+                <div class="absolute bottom-4 left-4 right-4 bg-white/95 backdrop-blur-md rounded-xl p-4 shadow-lg text-slate-800 border border-slate-100">
+                  <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-sm shrink-0">
+                      DJ
+                    </div>
+                    <div class="min-w-0 flex-1">
+                      <p class="font-bold text-sm text-slate-900 leading-tight">Don Javier Morales</p>
+                      <p class="text-xs text-slate-500">Propietario · Tienda La Esperanza, Duitama</p>
+                    </div>
+                    <span class="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-1 rounded-full border border-emerald-200">
+                      <span class="material-symbols-outlined text-[13px]">verified</span> Verificado
+                    </span>
+                  </div>
+                  <p class="text-xs text-slate-600 mt-2 italic">
+                    "Antes llamaba 5 veces para saber si venía el camión. Con GeoRuta veo el camión en el mapa y ya tengo la plata lista para cuando llega."
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div class="lg:col-span-6 space-y-6">
+              <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold uppercase tracking-wider">
+                <span class="material-symbols-outlined text-[16px]">storefront</span>
+                Rol Cliente — Tiendas y Puntos de Venta
+              </div>
+              <h3 class="font-headline-lg text-2xl sm:text-3xl text-on-surface font-extrabold leading-snug">
+                Abastecimiento ágil sin intermediarios ni demoras
+              </h3>
+              <p class="font-body-lg text-on-surface-variant leading-relaxed">
+                Los dueños de tiendas tienen acceso a catálogos actualizados con precios oficiales por volumen, disponibilidad real en bodega y seguimiento satelital de sus pedidos.
+              </p>
+              <div class="space-y-3.5 pt-2">
+                <div class="flex items-start gap-3 p-3 rounded-xl bg-surface-container-low hover:bg-surface-container transition-colors">
+                  <span class="material-symbols-outlined text-secondary text-[22px] shrink-0 mt-0.5">check_circle</span>
+                  <div>
+                    <h4 class="font-label-lg font-bold text-on-surface">Exploración de catálogo y carrito inteligente</h4>
+                    <p class="font-body-sm text-on-surface-variant">Agrega productos con validación instantánea de existencias para evitar retrasos.</p>
+                  </div>
+                </div>
+                <div class="flex items-start gap-3 p-3 rounded-xl bg-surface-container-low hover:bg-surface-container transition-colors">
+                  <span class="material-symbols-outlined text-secondary text-[22px] shrink-0 mt-0.5">check_circle</span>
+                  <div>
+                    <h4 class="font-label-lg font-bold text-on-surface">Pagos seguros integrados con Wompi</h4>
+                    <p class="font-body-sm text-on-surface-variant">Paga de inmediato con Nequi, PSE o tarjeta sin cargar efectivo innecesario.</p>
+                  </div>
+                </div>
+                <div class="flex items-start gap-3 p-3 rounded-xl bg-surface-container-low hover:bg-surface-container transition-colors">
+                  <span class="material-symbols-outlined text-secondary text-[22px] shrink-0 mt-0.5">check_circle</span>
+                  <div>
+                    <h4 class="font-label-lg font-bold text-on-surface">Mapa en vivo del repartidor hacia tu local</h4>
+                    <p class="font-body-sm text-on-surface-variant">Visualización satelital con hora estimada de llegada para organizar la recepción.</p>
+                  </div>
+                </div>
+              </div>
+              <div class="pt-2 flex flex-wrap items-center gap-4">
+                <a class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-secondary text-white font-label-lg font-bold hover:bg-emerald-800 transition-colors shadow-sm" href="/registro">
+                  <span>Crear cuenta de comercio</span>
+                  <span class="material-symbols-outlined text-[18px]">store</span>
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- PANEL ADMINISTRADOR -->
+        <div class="role-panel hidden transition-opacity duration-300" id="panel-admin">
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center bg-surface-container-lowest rounded-3xl p-6 sm:p-10 shadow-xl border border-outline-variant/40">
+            <div class="lg:col-span-6 space-y-6">
+              <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-100 text-primary font-mono text-xs font-bold uppercase tracking-wider">
+                <span class="material-symbols-outlined text-[16px]">business_center</span>
+                Rol Administrador — Bodega y Logística
+              </div>
+              <h3 class="font-headline-lg text-2xl sm:text-3xl text-on-surface font-extrabold">Control absoluto de la cadena de distribución</h3>
+              <p class="font-body-lg text-on-surface-variant">
+                El centro de comando para directores logísticos. Monitorea todas las rutas activas, despacha camiones con un clic y administra el inventario de bodega en tiempo real.
+              </p>
+              <div class="space-y-3 pt-2">
+                <div class="flex items-start gap-3 p-3 rounded-xl bg-blue-50/50">
+                  <span class="material-symbols-outlined text-primary-container text-[20px] shrink-0 mt-0.5">check_circle</span>
+                  <span class="font-body-md text-on-surface">Panel de control de despacho masivo y asignación a repartidores por zona.</span>
+                </div>
+                <div class="flex items-start gap-3 p-3 rounded-xl bg-blue-50/50">
+                  <span class="material-symbols-outlined text-primary-container text-[20px] shrink-0 mt-0.5">check_circle</span>
+                  <span class="font-body-md text-on-surface">Monitoreo de telemetría GPS simultánea de toda la flota en un mapa maestro.</span>
+                </div>
+                <div class="flex items-start gap-3 p-3 rounded-xl bg-blue-50/50">
+                  <span class="material-symbols-outlined text-primary-container text-[20px] shrink-0 mt-0.5">check_circle</span>
+                  <span class="font-body-md text-on-surface">Auditoría de pagos, facturas y métricas de desempeño de entrega.</span>
+                </div>
+              </div>
+              <div class="pt-2 flex flex-wrap items-center gap-4">
+                <a class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary-container text-white font-label-lg font-bold hover:bg-primary transition-colors shadow-sm" href="/registro-empresa">
+                  <span>Registrar mi empresa</span>
+                  <span class="material-symbols-outlined text-[18px]">apartment</span>
+                </a>
+              </div>
+            </div>
+
+            <div class="lg:col-span-6 bg-slate-900 rounded-2xl p-5 border border-slate-800 text-white shadow-2xl">
+              <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+                <div class="flex items-center gap-2">
+                  <div class="w-3 h-3 rounded-full bg-red-500"></div>
+                  <div class="w-3 h-3 rounded-full bg-amber-500"></div>
+                  <div class="w-3 h-3 rounded-full bg-emerald-500"></div>
+                  <span class="text-xs text-slate-400 font-mono ml-2">georuta-admin://dispatch-hub</span>
+                </div>
+                <span class="text-xs font-mono text-emerald-400">100% OPERACIONAL</span>
+              </div>
+              <div class="py-4 space-y-3">
+                <div class="flex justify-between items-center bg-slate-800/80 p-3 rounded-xl">
+                  <span class="text-xs font-mono text-slate-300">Rutas en curso</span>
+                  <span class="text-sm font-bold text-sky-400 font-mono">14 camiones activos</span>
+                </div>
+                <div class="flex justify-between items-center bg-slate-800/80 p-3 rounded-xl">
+                  <span class="text-xs font-mono text-slate-300">Stock crítico alertado</span>
+                  <span class="text-sm font-bold text-amber-400 font-mono">2 referencias bajas</span>
+                </div>
+                <div class="flex justify-between items-center bg-slate-800/80 p-3 rounded-xl">
+                  <span class="text-xs font-mono text-slate-300">Total despachado hoy</span>
+                  <span class="text-sm font-bold text-emerald-400 font-mono">$18,450,000 COP</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- PANEL PROVEEDOR / REPARTIDOR -->
+        <div class="role-panel hidden transition-opacity duration-300" id="panel-proveedor">
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center bg-surface-container-lowest rounded-3xl p-6 sm:p-10 shadow-xl border border-outline-variant/40">
+            <div class="lg:col-span-6 space-y-6">
+              <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-100 text-amber-800 font-mono text-xs font-bold uppercase tracking-wider">
+                <span class="material-symbols-outlined text-[16px]">two_wheeler</span>
+                Rol Proveedor — Conductor &amp; Repartidor
+              </div>
+              <h3 class="font-headline-lg text-2xl sm:text-3xl text-on-surface font-extrabold">Navegación inteligente y confirmación digital</h3>
+              <p class="font-body-lg text-on-surface-variant">
+                Diseñado para usarse en movimiento en smartphones o tablets en cabina. Transmite la ubicación sin fricción y permite registrar firmas o confirmaciones al entregar.
+              </p>
+              <div class="space-y-3 pt-2">
+                <div class="flex items-start gap-3 p-3 rounded-xl bg-amber-50/60">
+                  <span class="material-symbols-outlined text-amber-700 text-[20px] shrink-0 mt-0.5">check_circle</span>
+                  <span class="font-body-md text-on-surface">Lista secuencial de entregas ordenadas por cercanía geográfica.</span>
+                </div>
+                <div class="flex items-start gap-3 p-3 rounded-xl bg-amber-50/60">
+                  <span class="material-symbols-outlined text-amber-700 text-[20px] shrink-0 mt-0.5">check_circle</span>
+                  <span class="font-body-md text-on-surface">Transmisión de coordenadas en segundo plano con bajo consumo de datos móviles.</span>
+                </div>
+                <div class="flex items-start gap-3 p-3 rounded-xl bg-amber-50/60">
+                  <span class="material-symbols-outlined text-amber-700 text-[20px] shrink-0 mt-0.5">check_circle</span>
+                  <span class="font-body-md text-on-surface">Confirmación de entrega con código PIN o verificación digital en pantalla.</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="lg:col-span-6 flex justify-center">
+              <!-- Mockup de smartphone del repartidor -->
+              <div class="w-72 bg-slate-950 rounded-[2.5rem] p-3 shadow-2xl border-4 border-slate-800">
+                <div class="w-full bg-slate-900 rounded-[2rem] overflow-hidden p-4 space-y-3 text-white">
+                  <div class="flex justify-between items-center text-[10px] text-slate-400 font-mono">
+                    <span>09:41 AM</span>
+                    <span class="text-emerald-400">GPS Conectado</span>
+                  </div>
+                  <div class="bg-primary-container p-3 rounded-xl">
+                    <p class="text-[11px] uppercase tracking-wider text-blue-200">Próxima parada (3/8)</p>
+                    <p class="font-bold text-sm">Tienda La Esperanza</p>
+                    <p class="text-xs text-blue-100">Cra 16 # 14-32, Duitama</p>
+                  </div>
+                  <div class="bg-slate-800 p-3 rounded-xl flex items-center justify-between text-xs">
+                    <span>Carga asignada:</span>
+                    <span class="font-mono text-emerald-400 font-bold">12 bultos</span>
+                  </div>
+                  <a href="/login" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md transition-colors">
+                    <span class="material-symbols-outlined text-[16px]">task_alt</span> Marcar como Entregado
+                  </a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
+    </section>
 
-      <div class="dashboard-card">
-        <div class="dash-header">
-          <span class="dash-title">Mapa de Entregas — Duitama</span>
-          <span class="status-badge status-live">
-            <div class="status-dot"></div>
-            En vivo
+    <!-- 4. CÓMO FUNCIONA SECTION: FLUJO DE 5 PASOS -->
+    <section class="w-full py-20 bg-surface relative" id="how">
+      <div class="max-w-7xl mx-auto px-margin">
+        <div class="max-w-2xl space-y-space-sm mb-space-xl">
+          <div class="inline-flex items-center gap-space-xs px-3 py-1 rounded-full bg-secondary-container/60 text-on-secondary-container font-label-md text-label-md font-semibold">
+            <span class="material-symbols-outlined text-[16px]">sync_alt</span>
+            <span>Cadena Operativa Paso a Paso</span>
+          </div>
+          <h2 class="font-headline-lg text-3xl md:text-4xl text-on-surface font-extrabold tracking-tight">
+            ¿Cómo funciona el ciclo completo en GeoRuta?
+          </h2>
+          <p class="font-body-lg text-body-lg text-on-surface-variant">
+            Trazabilidad transparente de principio a fin, eliminando llamadas innecesarias y asegurando pagos verificados.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-5 gap-4 relative">
+          <!-- Step 1 -->
+          <div class="group bg-surface-container-lowest rounded-2xl p-5 shadow-sm hover:shadow-lg hover:-translate-y-1.5 transition-all duration-300 border border-outline-variant/40 space-y-3 relative">
+            <div class="flex items-center justify-between">
+              <span class="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-primary-container text-white font-headline-sm font-bold shadow-sm">1</span>
+              <span class="material-symbols-outlined text-slate-400 group-hover:text-primary transition-colors">store</span>
+            </div>
+            <h3 class="font-headline-sm text-base font-bold text-on-surface">Pedido en Catálogo</h3>
+            <p class="font-body-sm text-body-sm text-on-surface-variant">El tendero selecciona víveres o insumos con stock asegurado en bodega.</p>
+            <div class="w-full h-1 bg-primary/20 rounded-full overflow-hidden">
+              <div class="h-full bg-primary-container w-full"></div>
+            </div>
+          </div>
+
+          <!-- Step 2 -->
+          <div class="group bg-surface-container-lowest rounded-2xl p-5 shadow-sm hover:shadow-lg hover:-translate-y-1.5 transition-all duration-300 border border-outline-variant/40 space-y-3 relative">
+            <div class="flex items-center justify-between">
+              <span class="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-primary-container text-white font-headline-sm font-bold shadow-sm">2</span>
+              <span class="material-symbols-outlined text-slate-400 group-hover:text-primary transition-colors">credit_card</span>
+            </div>
+            <h3 class="font-headline-sm text-base font-bold text-on-surface">Pago con Wompi</h3>
+            <p class="font-body-sm text-body-sm text-on-surface-variant">Transacción digital instantánea mediante webhook seguro y recibo por email.</p>
+            <div class="w-full h-1 bg-primary/20 rounded-full overflow-hidden">
+              <div class="h-full bg-primary-container w-full"></div>
+            </div>
+          </div>
+
+          <!-- Step 3 -->
+          <div class="group bg-surface-container-lowest rounded-2xl p-5 shadow-sm hover:shadow-lg hover:-translate-y-1.5 transition-all duration-300 border border-outline-variant/40 space-y-3 relative">
+            <div class="flex items-center justify-between">
+              <span class="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-primary-container text-white font-headline-sm font-bold shadow-sm">3</span>
+              <span class="material-symbols-outlined text-slate-400 group-hover:text-primary transition-colors">forklift</span>
+            </div>
+            <h3 class="font-headline-sm text-base font-bold text-on-surface">Despacho Asignado</h3>
+            <p class="font-body-sm text-body-sm text-on-surface-variant">El administrador valida el pedido y lo asigna al repartidor más conveniente.</p>
+            <div class="w-full h-1 bg-primary/20 rounded-full overflow-hidden">
+              <div class="h-full bg-primary-container w-full"></div>
+            </div>
+          </div>
+
+          <!-- Step 4 -->
+          <div class="group bg-surface-container-lowest rounded-2xl p-5 shadow-sm hover:shadow-lg hover:-translate-y-1.5 transition-all duration-300 border border-secondary/40 space-y-3 relative bg-gradient-to-b from-white to-emerald-50/30">
+            <div class="flex items-center justify-between">
+              <span class="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-secondary text-white font-headline-sm font-bold shadow-md">4</span>
+              <span class="material-symbols-outlined text-secondary animate-pulse">radar</span>
+            </div>
+            <h3 class="font-headline-sm text-base font-bold text-on-surface">GPS en Tránsito</h3>
+            <p class="font-body-sm text-body-sm text-on-surface-variant">Transmisión de coordenadas en vivo vía WebSockets sobre OpenStreetMap.</p>
+            <div class="w-full h-1 bg-emerald-200 rounded-full overflow-hidden">
+              <div class="h-full bg-secondary w-full"></div>
+            </div>
+          </div>
+
+          <!-- Step 5 -->
+          <div class="group bg-surface-container-lowest rounded-2xl p-5 shadow-sm hover:shadow-lg hover:-translate-y-1.5 transition-all duration-300 border border-outline-variant/40 space-y-3 relative">
+            <div class="flex items-center justify-between">
+              <span class="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-emerald-600 text-white font-headline-sm font-bold shadow-sm">5</span>
+              <span class="material-symbols-outlined text-emerald-600">verified</span>
+            </div>
+            <h3 class="font-headline-sm text-base font-bold text-on-surface">Entrega &amp; Cierre</h3>
+            <p class="font-body-sm text-body-sm text-on-surface-variant">Recepción confirmada con firma o código, cerrando el ciclo en base de datos.</p>
+            <div class="w-full h-1 bg-emerald-200 rounded-full overflow-hidden">
+              <div class="h-full bg-emerald-600 w-full"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. STATS BAR ELEVADO CON LOOK PROFESIONAL OSCURO -->
+    <section class="w-full py-16 bg-slate-950 text-white relative overflow-hidden" id="stats">
+      <div class="absolute inset-0 bg-[radial-gradient(#1d4ed8_1px,transparent_1px)] [background-size:24px_24px] opacity-15 pointer-events-none"></div>
+      <div class="max-w-7xl mx-auto px-margin relative z-10">
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-8 text-center divide-y md:divide-y-0 md:divide-x divide-slate-800">
+          <div class="space-y-1 pt-4 md:pt-0">
+            <p class="text-4xl lg:text-5xl font-extrabold text-white tracking-tight">4</p>
+            <p class="text-sm font-semibold text-sky-400">Roles de usuario</p>
+            <p class="text-xs text-slate-400">SuperAdmin, Admin, Cliente, Proveedor</p>
+          </div>
+          <div class="space-y-1 pt-4 md:pt-0">
+            <p class="text-4xl lg:text-5xl font-extrabold text-white tracking-tight">5</p>
+            <p class="text-sm font-semibold text-emerald-400">Estados de pedido</p>
+            <p class="text-xs text-slate-400">Flujo automatizado por WebSockets</p>
+          </div>
+          <div class="space-y-1 pt-4 md:pt-0">
+            <p class="text-4xl lg:text-5xl font-extrabold text-emerald-400 tracking-tight flex items-center justify-center gap-1">
+              <span>GPS</span>
+              <span class="w-3 h-3 rounded-full bg-emerald-400 animate-ping inline-block"></span>
+            </p>
+            <p class="text-sm font-semibold text-emerald-300">Rastreo en tiempo real</p>
+            <p class="text-xs text-slate-400">Precisión geodésica al metro</p>
+          </div>
+          <div class="space-y-1 pt-4 md:pt-0">
+            <p class="text-4xl lg:text-5xl font-extrabold text-sky-400 tracking-tight">OSM</p>
+            <p class="text-sm font-semibold text-sky-300">Mapas OpenStreetMap</p>
+            <p class="text-xs text-slate-400">Integración con Leaflet sin licencias caras</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECCIÓN TÉCNICA DEL PROYECTO SENA ADSO -->
+    <section class="w-full py-16 bg-surface-container-low border-b border-outline-variant/50" id="tech-specs">
+      <div class="max-w-7xl mx-auto px-margin">
+        <div class="bg-surface-container-lowest rounded-3xl p-8 shadow-sm border border-outline-variant/40 flex flex-col md:flex-row items-center justify-between gap-8">
+          <div class="space-y-2 max-w-xl">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 text-xs font-bold border border-emerald-200">
+              <span class="material-symbols-outlined text-[16px]">school</span>
+              SENA · Programa ADSO (Análisis y Desarrollo de Software)
+            </div>
+            <h3 class="font-headline-sm text-2xl font-bold text-on-surface">Arquitectura moderna y software 100% abierto</h3>
+            <p class="text-sm text-on-surface-variant leading-relaxed">
+              GeoRuta fue concebido como proyecto insignia de práctica tecnológica para la modernización de los canales de abastecimiento minorista en Boyacá, Colombia.
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-3">
+            <span class="px-3.5 py-2 rounded-xl bg-slate-100 text-slate-800 font-mono text-xs font-bold border border-slate-200 flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-blue-600"></span> TypeScript
+            </span>
+            <span class="px-3.5 py-2 rounded-xl bg-slate-100 text-slate-800 font-mono text-xs font-bold border border-slate-200 flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-amber-600"></span> Deno Runtime
+            </span>
+            <span class="px-3.5 py-2 rounded-xl bg-slate-100 text-slate-800 font-mono text-xs font-bold border border-slate-200 flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-cyan-600"></span> MySQL Relacional
+            </span>
+            <span class="px-3.5 py-2 rounded-xl bg-slate-100 text-slate-800 font-mono text-xs font-bold border border-slate-200 flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-purple-600"></span> Astro Island
+            </span>
+            <span class="px-3.5 py-2 rounded-xl bg-slate-100 text-slate-800 font-mono text-xs font-bold border border-slate-200 flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-emerald-600"></span> Leaflet + Wompi
+            </span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<!-- FOOTER -->
+<footer class="w-full bg-slate-950 text-slate-300 py-space-xl border-t border-slate-800">
+  <div class="max-w-7xl mx-auto px-margin">
+    <div class="grid grid-cols-1 md:grid-cols-12 gap-space-xl pb-space-xl border-b border-slate-800">
+      <div class="md:col-span-5 space-y-space-md">
+        <div class="flex items-center gap-space-sm">
+          <span class="flex items-center justify-center w-9 h-9 rounded-xl bg-white p-1 shadow-md overflow-hidden">
+            <img src="/Imagenes/GeoRuta_Logo.png" alt="GeoRuta" class="w-full h-full object-contain" />
           </span>
+          <span class="font-headline-sm text-headline-sm text-white font-extrabold tracking-tight">Geo<span class="text-secondary font-extrabold">Ruta</span></span>
         </div>
-        <div class="mapa" id="mapa"></div>
-        <div class="dash-orders">
-          <div class="order-row">
-            <div>
-              <div class="order-id">#PED-2041</div>
-              <div class="order-info">Tienda La Esperanza · 3 productos</div>
-            </div>
-            <span class="pill pill-blue">En tránsito</span>
-          </div>
-
-          <div class="order-row">
-            <div>
-              <div class="order-id">#PED-2040</div>
-              <div class="order-info">Almacén Central · 7 productos</div>
-            </div>
-            <span class="pill pill-green">Entregado</span>
-          </div>
-          <div class="order-row">
-            <div>
-              <div class="order-id">#PED-2039</div>
-              <div class="order-info">Minimarket Norte · 2 productos</div>
-            </div>
-            <span class="pill pill-orange">Pendiente</span>
-          </div>
+        <p class="font-body-md text-body-md text-slate-400 max-w-md leading-relaxed">
+          Plataforma integral de gestión de pedidos, control de inventario y logística con rastreo GPS en tiempo real. Proyecto de práctica ADSO — SENA, regional Boyacá.
+        </p>
+        <div class="pt-2 flex items-center gap-3 text-xs text-slate-400">
+          <span class="inline-flex items-center gap-1 text-emerald-400 font-semibold">
+            <span class="w-2 h-2 rounded-full bg-emerald-400"></span> Servidores Deno en línea
+          </span>
+          <span>·</span>
+          <span>Versión 2.4.0-stable</span>
         </div>
       </div>
 
-      <div class="float-card float-card-bottom">
-        <div class="float-label">Stock disponible</div>
-        <div class="float-value">2,340</div>
-        <div class="float-sub">unidades en almacén</div>
+      <div class="md:col-span-2 space-y-space-sm">
+        <h3 class="font-label-lg text-label-lg text-white font-bold uppercase tracking-wider text-xs">Plataforma</h3>
+        <ul class="space-y-space-xs font-body-sm text-body-sm text-slate-400">
+          <li><a class="hover:text-white transition-colors" href="#features">Funcionalidades</a></li>
+          <li><a class="hover:text-white transition-colors" href="#roles">Roles del sistema</a></li>
+          <li><a class="hover:text-white transition-colors" href="#how">¿Cómo funciona?</a></li>
+          <li><a class="hover:text-white transition-colors" href="#stats">Métricas de despacho</a></li>
+        </ul>
       </div>
-    </div>
-  </div>
-</section>
 
-<!-- ══ FEATURES ══ -->
-<section id="features">
-  <div class="container">
-    <div class="text-center reveal">
-      <div class="section-tag">⚙ Funcionalidades</div>
-      <h2 class="section-title">Todo lo que necesitas<br />en una sola plataforma</h2>
-      <p class="section-desc">
-        Desde el pedido hasta la entrega, GeoRuta cubre cada etapa del proceso logístico con herramientas
-        diseñadas para eficiencia real.
-      </p>
-    </div>
-    <div class="features-grid">
-      <div class="feature-card reveal">
-        <div class="feat-icon">
-          <svg viewBox="0 0 24 24" fill="#1D4ED8">
-            <path d="M20 4H4c-1.11 0-2 .89-2 2v12c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V6c0-1.11-.89-2-2-2zm0 14H4v-6h16v6zm0-10H4V6h16v2z" />
-          </svg>
-        </div>
-        <h3 class="feat-title">Catálogo e Inventario</h3>
-        <p class="feat-desc">
-          CRUD completo de productos con control de stock en tiempo real. El inventario se actualiza
-          automáticamente con cada entrega confirmada.
-        </p>
-        <ul class="feat-list">
-          <li>Agregar, editar y eliminar productos</li>
-          <li>Control de stock con alertas de mínimos</li>
-          <li>Actualización automática al entregar</li>
-          <li>Historial de movimientos de inventario</li>
+      <div class="md:col-span-2 space-y-space-sm">
+        <h3 class="font-label-lg text-label-lg text-white font-bold uppercase tracking-wider text-xs">Acceso</h3>
+        <ul class="space-y-space-xs font-body-sm text-body-sm text-slate-400">
+          <li><a class="hover:text-white transition-colors" data-path="iniciar-sesion" href="/login">Iniciar Sesión</a></li>
+          <li><a class="hover:text-white transition-colors" data-path="registrarse" href="/registro">Registrarse (Cliente)</a></li>
+          <li><a class="hover:text-white transition-colors" href="/registro-empresa">Registrar Empresa</a></li>
+          <li><a class="hover:text-white transition-colors" href="#map-simulator">Consola GPS</a></li>
         </ul>
       </div>
-      <div class="feature-card reveal" style="transition-delay:0.1s">
-        <div class="feat-icon">
-          <svg viewBox="0 0 24 24" fill="#1D4ED8">
-            <path d="M7 18c-1.1 0-1.99.9-1.99 2S5.9 22 7 22s2-.9 2-2-.9-2-2-2zM1 2v2h2l3.6 7.59-1.35 2.45c-.16.28-.25.61-.25.96C5 16.1 6.9 18 9 18h12v-2H9.42c-.14 0-.25-.11-.25-.25l.03-.12.9-1.63H19c.75 0 1.41-.41 1.75-1.03l3.58-6.49c.08-.14.12-.31.12-.48 0-.55-.45-1-1-1H5.21l-.94-2H1zm16 16c-1.1 0-1.99.9-1.99 2s.89 2 1.99 2 2-.9 2-2-.9-2-2-2z" />
-          </svg>
-        </div>
-        <h3 class="feat-title">Carrito y Pedidos</h3>
-        <p class="feat-desc">
-          Los clientes arman pedidos desde el catálogo. El administrador los gestiona, verifica disponibilidad
-          y los asigna a repartidores disponibles.
-        </p>
-        <ul class="feat-list">
-          <li>Carrito de compras por cliente</li>
-          <li>Estados: Pendiente → Asignado → En tránsito → Entregado</li>
-          <li>Verificación automática de stock</li>
-          <li>Historial completo por cliente</li>
-        </ul>
-      </div>
-      <div class="feature-card reveal" style="transition-delay:0.2s">
-        <div class="feat-icon">
-          <svg viewBox="0 0 24 24" fill="#1D4ED8">
-            <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z" />
-          </svg>
-        </div>
-        <h3 class="feat-title">Rastreo GPS en Vivo</h3>
-        <p class="feat-desc">
-          El proveedor activa su GPS desde el celular. El cliente y el administrador ven su ubicación en tiempo
-          real sobre un mapa interactivo con Leaflet + OSM.
-        </p>
-        <ul class="feat-list">
-          <li>Geolocalización del navegador (Geolocation API)</li>
-          <li>Mapa interactivo con Leaflet y OpenStreetMap</li>
-          <li>Actualización de posición en tiempo real vía WebSockets</li>
-          <li>Ruta y ETA estimado de llegada</li>
-        </ul>
-      </div>
-      <div class="feature-card reveal" style="transition-delay:0.3s">
-        <div class="feat-icon">
-          <svg viewBox="0 0 24 24" fill="#1D4ED8">
-            <path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm0 10.99h7c-.53 4.12-3.28 7.79-7 8.94V12H5V6.3l7-3.11v8.8z" />
-          </svg>
-        </div>
-        <h3 class="feat-title">Autenticación por Roles</h3>
-        <p class="feat-desc">
-          Sistema de login seguro con JWT. Cada rol tiene su propio panel y permisos. El acceso a recursos está
-          protegido según el rol asignado.
-        </p>
-        <ul class="feat-list">
-          <li>Login con correo y contraseña</li>
-          <li>4 roles: SuperAdmin, Admin, Cliente, Proveedor</li>
-          <li>Tokens JWT con expiración</li>
-          <li>Rutas protegidas por rol</li>
-        </ul>
-      </div>
-      <div class="feature-card reveal" style="transition-delay:0.4s">
-        <div class="feat-icon">
-          <svg viewBox="0 0 24 24" fill="#1D4ED8">
-            <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM9 17H7v-7h2v7zm4 0h-2V7h2v10zm4 0h-2v-4h2v4z" />
-          </svg>
-        </div>
-        <h3 class="feat-title">Dashboard y Reportes</h3>
-        <p class="feat-desc">
-          Panel administrativo con métricas clave: pedidos por estado, stock crítico, rendimiento de
-          proveedores e historial de entregas.
-        </p>
-        <ul class="feat-list">
-          <li>Vista general de pedidos activos</li>
-          <li>Alertas de stock bajo</li>
-          <li>Historial de pedidos filtrable</li>
-          <li>Métricas de pagos y facturación</li>
-        </ul>
-      </div>
-      <div class="feature-card reveal" style="transition-delay:0.5s">
-        <div class="feat-icon">
-          <svg viewBox="0 0 24 24" fill="#1D4ED8">
-            <path d="M13 3a9 9 0 100 18 9 9 0 000-18zm1 10h-4V7h2v4h2v2zM3 13H1v-2h2v2z" />
-          </svg>
-        </div>
-        <h3 class="feat-title">Pagos seguros con Wompi</h3>
-        <p class="feat-desc">
-          Checkout integrado con Wompi y verificación segura de las transacciones por el backend.
-          correo tras cada compra aprobada.
-        </p>
-        <ul class="feat-list">
-          <li>Pago seguro con tarjeta</li>
-          <li>Confirmación vía webhook</li>
-          <li>Recibo automático por email</li>
-          <li>Historial de pagos por empresa</li>
-        </ul>
-      </div>
-    </div>
-  </div>
-</section>
 
-<!-- ══ ROLES ══ -->
-<section id="roles">
-  <div class="container">
-    <div class="text-center reveal">
-      <div class="section-tag">👤 Roles</div>
-      <h2 class="section-title">Tres roles, un solo sistema</h2>
-      <p class="section-desc">
-        Cada actor de la cadena logística tiene su propio espacio de trabajo con funciones y vistas adaptadas a
-        sus necesidades.
-      </p>
-    </div>
-    <div class="roles-grid">
-      <div class="role-card role-admin reveal">
-        <div class="role-icon-wrap">
-          <svg viewBox="0 0 24 24">
-            <path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-2 16l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z" />
-          </svg>
-        </div>
-        <div class="role-title">Administrador</div>
-        <div class="role-subtitle">Empresa distribuidora</div>
-        <ul class="role-perms">
-          <li><span class="check-icon">✓</span> Gestiona catálogo e inventario completo</li>
-          <li><span class="check-icon">✓</span> Recibe y aprueba pedidos de clientes</li>
-          <li><span class="check-icon">✓</span> Asigna pedidos a proveedores disponibles</li>
-          <li><span class="check-icon">✓</span> Monitorea todas las entregas en el mapa</li>
-          <li><span class="check-icon">✓</span> Consulta métricas de pagos y ventas</li>
-          <li><span class="check-icon">✓</span> Gestiona su equipo de repartidores</li>
-        </ul>
-      </div>
-      <div class="role-card role-client reveal" style="transition-delay: 0.1s;">
-        <div class="role-icon-wrap">
-          <svg viewBox="0 0 24 24">
-            <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" />
-          </svg>
-        </div>
-        <div class="role-title">Cliente</div>
-        <div class="role-subtitle">Tiendas verificadas</div>
-        <ul class="role-perms">
-          <li><span class="check-icon">✓</span> Explora catálogo con precios y stock</li>
-          <li><span class="check-icon">✓</span> Crea pedidos desde su carrito</li>
-          <li><span class="check-icon">✓</span> Sigue el estado de sus pedidos</li>
-          <li><span class="check-icon">✓</span> Rastrea al repartidor en el mapa</li>
-          <li><span class="check-icon">✓</span> Consulta su historial de pedidos</li>
-          <li><span class="check-icon">✓</span> Deja reseñas de los productos recibidos</li>
-        </ul>
-      </div>
-      <div class="role-card role-provider reveal" style="transition-delay: 0.2s;">
-        <div class="role-icon-wrap">
-          <svg viewBox="0 0 24 24">
-            <path d="M20 8h-3V4H3c-1.1 0-2 .9-2 2v11h2c0 1.66 1.34 3 3 3s3-1.34 3-3h6c0 1.66 1.34 3 3 3s3-1.34 3-3h2v-5l-3-4zM6 18.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm13.5-9l1.96 2.5H17V9.5h2.5zm-1.5 9c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5z" />
-          </svg>
-        </div>
-        <div class="role-title">Proveedor</div>
-        <div class="role-subtitle">Repartidor / motorizado</div>
-        <ul class="role-perms">
-          <li><span class="check-icon">✓</span> Ve los pedidos asignados a él</li>
-          <li><span class="check-icon">✓</span> Activa y desactiva su GPS desde el celular</li>
-          <li><span class="check-icon">✓</span> Actualiza estado: recolectado / entregado</li>
-          <li><span class="check-icon">✓</span> Consulta historial de sus entregas</li>
-          <li><span class="check-icon">✓</span> Ve información del cliente y dirección</li>
-          <li><span class="check-icon">✓</span> Recibe nuevas asignaciones en tiempo real</li>
+      <div class="md:col-span-3 space-y-space-sm">
+        <h3 class="font-label-lg text-label-lg text-white font-bold uppercase tracking-wider text-xs">Tecnologías</h3>
+        <ul class="space-y-space-xs font-body-sm text-body-sm text-slate-400">
+          <li class="flex items-center gap-2"><span class="w-1.5 h-1.5 rounded-full bg-sky-400"></span> Backend: Deno &amp; TypeScript</li>
+          <li class="flex items-center gap-2"><span class="w-1.5 h-1.5 rounded-full bg-cyan-400"></span> Base de datos: MySQL relacional</li>
+          <li class="flex items-center gap-2"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> Mapas: OpenStreetMap &amp; Leaflet</li>
+          <li class="flex items-center gap-2"><span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span> Pasarela: Wompi Colombia</li>
         </ul>
       </div>
     </div>
-  </div>
-</section>
 
-<!-- ══ HOW IT WORKS ══ -->
-<section id="how">
-  <div class="container">
-    <div class="text-center reveal">
-      <div class="section-tag">🔄 Flujo</div>
-      <h2 class="section-title">¿Cómo funciona GeoRuta?</h2>
-      <p class="section-desc">
-        Un flujo claro de principio a fin, donde cada rol sabe exactamente qué hacer y cuándo hacerlo.
-      </p>
-    </div>
-    <div class="steps-wrap reveal">
-      <div class="step">
-        <div class="step-num">1</div>
-        <div class="step-title">Cliente hace el pedido</div>
-        <div class="step-desc">
-          Selecciona productos del catálogo, los agrega al carrito y confirma el pedido. El sistema valida el
-          stock disponible.
-        </div>
-      </div>
-      <div class="step">
-        <div class="step-num">2</div>
-        <div class="step-title">Pago con Wompi</div>
-        <div class="step-desc">
-          El cliente paga desde el checkout. Al confirmarse el pago por webhook, el pedido queda listo para ser
-          gestionado por el administrador.
-        </div>
-      </div>
-      <div class="step">
-        <div class="step-num">3</div>
-        <div class="step-title">Asignación al proveedor</div>
-        <div class="step-desc">
-          El admin asigna el pedido a un repartidor disponible. El proveedor recibe la notificación con
-          detalles de entrega.
-        </div>
-      </div>
-      <div class="step">
-        <div class="step-num">4</div>
-        <div class="step-title">GPS activo en tránsito</div>
-        <div class="step-desc">
-          El proveedor activa el rastreo desde su celular. Su ubicación se transmite al cliente y al admin en
-          el mapa en vivo.
-        </div>
-      </div>
-      <div class="step">
-        <div class="step-num">5</div>
-        <div class="step-title">Entrega y confirmación</div>
-        <div class="step-desc">
-          Al confirmar la entrega, el inventario se descuenta, el pedido se marca como completado y el cliente
-          puede dejar su reseña.
-        </div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- ══ STATS ══ -->
-<section id="stats">
-  <div class="container">
-    <div class="stats-grid">
-      <div class="stat-item reveal">
-        <div class="stat-num">4</div>
-        <div class="stat-label">Roles de usuario</div>
-      </div>
-      <div class="stat-item reveal" style="transition-delay:0.1s">
-        <div class="stat-num">5</div>
-        <div class="stat-label">Estados de pedido</div>
-      </div>
-      <div class="stat-item reveal" style="transition-delay:0.2s">
-        <div class="stat-num">GPS</div>
-        <div class="stat-label">Rastreo en tiempo real</div>
-      </div>
-      <div class="stat-item reveal" style="transition-delay:0.3s">
-        <div class="stat-num">OSM</div>
-        <div class="stat-label">Mapas OpenStreetMap</div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- ══ FOOTER ══ -->
-<footer>
-  <div class="footer-inner">
-    <div class="footer-grid">
-      <div class="footer-brand">
-        <div class="footer-logo">
-          <div class="footer-logo-icon">
-            <svg viewBox="0 0 24 24">
-              <path d="M20 8h-3V4H3c-1.1 0-2 .9-2 2v11h2c0 1.66 1.34 3 3 3s3-1.34 3-3h6c0 1.66 1.34 3 3 3s3-1.34 3-3h2v-5l-3-4zM6 18.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm13.5-9l1.96 2.5H17V9.5h2.5zm-1.5 9c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5z" />
-            </svg>
-          </div>
-          <span class="footer-logo-text">GeoRuta</span>
-        </div>
-        <p>
-          Plataforma de gestión de pedidos, inventario y logística con rastreo GPS en tiempo real. Proyecto de
-          práctica ADSO — SENA.
-        </p>
-      </div>
-      <div class="footer-col">
-        <h4>Plataforma</h4>
-        <ul>
-          <li><a href="#features">Funcionalidades</a></li>
-          <li><a href="#roles">Roles</a></li>
-          <li><a href="#how">Flujo de trabajo</a></li>
-        </ul>
-      </div>
-      <div class="footer-col">
-        <h4>Acceso</h4>
-        <ul>
-          <li><a href="/login">Iniciar sesión</a></li>
-          <li><a href="/registro">Registrarse</a></li>
-        </ul>
-      </div>
-      <div class="footer-col">
-        <h4>Tecnologías</h4>
-        <ul>
-          <li><a href="#">TypeScript</a></li>
-          <li><a href="#">Deno + Oak</a></li>
-          <li><a href="#">Astro + AG Grid</a></li>
-          <li><a href="#">MySQL / MariaDB</a></li>
-          <li><a href="#">Leaflet + OpenStreetMap</a></li>
-        </ul>
-      </div>
-    </div>
-    <div class="footer-bottom">
-      <p>© 2026 GeoRuta · Proyecto académico ADSO — SENA</p>
-      <div class="footer-chips">
-        <span class="tech-chip">TypeScript</span>
-        <span class="tech-chip">MySQL</span>
-        <span class="tech-chip">Deno</span>
-        <span class="tech-chip">Astro</span>
-        <span class="tech-chip">OpenStreetMap</span>
-        <span class="tech-chip">Leaflet</span>
+    <div class="pt-space-lg flex flex-col md:flex-row items-center justify-between gap-space-md text-xs text-slate-400">
+      <p>© 2026 GeoRuta · Proyecto académico ADSO — SENA. Desarrollado con código abierto.</p>
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="px-2.5 py-1 rounded-md bg-slate-900 border border-slate-800 text-slate-300 font-mono text-[11px]">TypeScript</span>
+        <span class="px-2.5 py-1 rounded-md bg-slate-900 border border-slate-800 text-slate-300 font-mono text-[11px]">MySQL</span>
+        <span class="px-2.5 py-1 rounded-md bg-slate-900 border border-slate-800 text-slate-300 font-mono text-[11px]">Deno</span>
+        <span class="px-2.5 py-1 rounded-md bg-slate-900 border border-slate-800 text-slate-300 font-mono text-[11px]">Astro</span>
+        <span class="px-2.5 py-1 rounded-md bg-slate-900 border border-slate-800 text-slate-300 font-mono text-[11px]">OpenStreetMap</span>
+        <span class="px-2.5 py-1 rounded-md bg-slate-900 border border-slate-800 text-slate-300 font-mono text-[11px]">Leaflet</span>
       </div>
     </div>
   </div>
 </footer>
 
-<!-- leaflet: css + js por cdn (igual que el resto del proyecto, sin instalarlo como dependencia npm) -->
+<script is:inline>
+  // Alternar pestañas interactivas de Roles
+  window.switchRole = function (role) {
+    const panels = ['admin', 'cliente', 'proveedor'];
+    panels.forEach((r) => {
+      const panel = document.getElementById('panel-' + r);
+      const tab = document.getElementById('tab-' + r);
+      if (!panel || !tab) return;
+      if (r === role) {
+        panel.classList.remove('hidden');
+        tab.className =
+          'role-tab px-4 py-2 rounded-lg font-label-lg text-label-lg font-bold transition-all bg-surface-container-lowest text-primary-container shadow-md';
+      } else {
+        panel.classList.add('hidden');
+        tab.className =
+          'role-tab px-4 py-2 rounded-lg font-label-lg text-label-lg font-bold transition-all text-on-surface-variant hover:text-on-surface';
+      }
+    });
+  };
+
+  // Menú móvil
+  const hamburgerBtn = document.getElementById('hamburger-btn');
+  const mobileMenu = document.getElementById('mobile-menu');
+
+  hamburgerBtn?.addEventListener('click', () => {
+    const isHidden = mobileMenu?.classList.toggle('hidden');
+    hamburgerBtn.setAttribute('aria-expanded', String(!isHidden));
+  });
+
+  mobileMenu?.querySelectorAll('[data-close]').forEach((link) => {
+    link.addEventListener('click', () => {
+      mobileMenu.classList.add('hidden');
+      hamburgerBtn?.setAttribute('aria-expanded', 'false');
+    });
+  });
+</script>
+
+<!-- MODAL: SIMULACIÓN INTERACTIVA GPS EN DUITAMA -->
+<div
+  id="modal-simulacion"
+  class="hidden fixed inset-0 z-[100] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="sim-modal-title"
+>
+  <div class="w-full max-w-4xl bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh]">
+    <!-- Encabezado del modal -->
+    <div class="flex items-center justify-between gap-4 px-5 py-4 bg-slate-900 text-white border-b border-slate-800">
+      <div class="min-w-0">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
+          <h2 id="sim-modal-title" class="font-headline-sm text-base sm:text-lg font-bold truncate">
+            Simulación GPS en Vivo · Duitama, Boyacá
+          </h2>
+        </div>
+        <p class="text-xs text-slate-400 font-mono mt-0.5 truncate">
+          #PED-2041 · Bodega Central → Tienda La Esperanza (Demostración)
+        </p>
+      </div>
+      <button
+        id="sim-cerrar"
+        type="button"
+        aria-label="Cerrar simulación"
+        class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-colors shrink-0"
+      >
+        <span class="material-symbols-outlined text-[20px]">close</span>
+      </button>
+    </div>
+
+    <!-- Contenedor del mapa Leaflet -->
+    <div class="relative w-full h-[320px] sm:h-[400px] bg-slate-100">
+      <div id="mapa-simulacion" class="w-full h-full z-0"></div>
+
+      <!-- Overlay de estado flotante -->
+      <div class="absolute top-3 left-3 z-[400] flex flex-wrap items-center gap-2 pointer-events-none">
+        <span
+          id="sim-estado-badge"
+          class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-900/90 text-emerald-400 border border-emerald-500/40 font-mono text-xs font-bold shadow-lg backdrop-blur"
+        >
+          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          <span id="sim-estado-texto">EN RUTA ACTIVA</span>
+        </span>
+        <span
+          id="sim-coords"
+          class="hidden sm:inline-flex items-center px-2.5 py-1 rounded-full bg-white/90 text-slate-700 border border-slate-200 font-mono text-[11px] shadow backdrop-blur"
+        >
+          5.8184, -73.0389
+        </span>
+      </div>
+    </div>
+
+    <!-- Panel de telemetría y controles -->
+    <div class="p-4 sm:p-5 bg-slate-50 border-t border-slate-200 space-y-4">
+      <!-- Barra de progreso -->
+      <div class="space-y-1.5">
+        <div class="flex items-center justify-between text-xs font-medium text-slate-600">
+          <span id="sim-etapa-texto">Camión #04 saliendo de Bodega Central (Av. Las Américas)</span>
+          <span id="sim-progreso-pct" class="font-mono font-bold text-primary-container">0%</span>
+        </div>
+        <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+          <div id="sim-progreso-bar" class="h-full bg-gradient-to-r from-primary-container to-emerald-500 rounded-full transition-all duration-150" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- Métricas + Botones -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="grid grid-cols-3 gap-2 sm:gap-3 flex-1 font-mono">
+          <div class="bg-white rounded-xl p-2.5 border border-slate-200 text-center">
+            <p class="text-[10px] text-slate-400 uppercase">ETA</p>
+            <p id="sim-eta" class="text-sm font-bold text-emerald-700">8 min</p>
+          </div>
+          <div class="bg-white rounded-xl p-2.5 border border-slate-200 text-center">
+            <p class="text-[10px] text-slate-400 uppercase">Velocidad</p>
+            <p id="sim-vel" class="text-sm font-bold text-primary-container">36 km/h</p>
+          </div>
+          <div class="bg-white rounded-xl p-2.5 border border-slate-200 text-center">
+            <p class="text-[10px] text-slate-400 uppercase">Restante</p>
+            <p id="sim-dist" class="text-sm font-bold text-slate-800">2.4 km</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <button
+            id="sim-pausa"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-primary-container hover:bg-primary text-white text-xs font-bold shadow-sm transition-colors"
+          >
+            <span id="sim-pausa-icon" class="material-symbols-outlined text-[16px]">pause</span>
+            <span id="sim-pausa-label">Pausar</span>
+          </button>
+          <button
+            id="sim-velocidad"
+            type="button"
+            class="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-mono font-bold transition-colors"
+            title="Cambiar velocidad de simulación"
+          >
+            1x
+          </button>
+          <button
+            id="sim-reiniciar"
+            type="button"
+            class="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-bold transition-colors"
+          >
+            <span class="material-symbols-outlined text-[16px]">replay</span>
+            <span>Reiniciar</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Leaflet CSS + JS (OpenStreetMap) -->
 <link
   rel="stylesheet"
   href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
@@ -493,92 +1003,242 @@ import astroLogo from '../../assets/astro.svg';
   is:inline
   src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
   integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
-  crossorigin=""></script>
+  crossorigin=""
+></script>
 
 <script is:inline>
-  // ── mapa decorativo del mockup: centrado en duitama, sin interaccion
-  // (es la vista previa del dashboard, no un mapa real de rastreo) ──
-  function inicializarMapaHero() {
-    const contenedor = document.getElementById('mapa');
-    // globalThis.L lo agrega el script de leaflet cargado arriba
-    if (!contenedor || !window.L || contenedor.dataset.inicializado) return;
-    contenedor.dataset.inicializado = 'true';
+  (function () {
+    const modal = document.getElementById('modal-simulacion');
+    const btnAbrir = document.getElementById('btn-ver-demo');
+    const btnCerrar = document.getElementById('sim-cerrar');
+    const btnPausa = document.getElementById('sim-pausa');
+    const btnVelocidad = document.getElementById('sim-velocidad');
+    const btnReiniciar = document.getElementById('sim-reiniciar');
 
-    const DUITAMA = [5.8236, -73.0357];
+    const elEstadoTexto = document.getElementById('sim-estado-texto');
+    const elCoords = document.getElementById('sim-coords');
+    const elEtapa = document.getElementById('sim-etapa-texto');
+    const elPct = document.getElementById('sim-progreso-pct');
+    const elBar = document.getElementById('sim-progreso-bar');
+    const elEta = document.getElementById('sim-eta');
+    const elVel = document.getElementById('sim-vel');
+    const elDist = document.getElementById('sim-dist');
+    const elPausaIcon = document.getElementById('sim-pausa-icon');
+    const elPausaLabel = document.getElementById('sim-pausa-label');
 
-    const mapa = window.L.map('mapa', {
-      center: DUITAMA,
-      zoom: 14,
-      zoomControl: false,
-      dragging: false,
-      scrollWheelZoom: false,
-      doubleClickZoom: false,
-      attributionControl: false,
-    });
-
-    window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-    }).addTo(mapa);
-
-    // marcadores de color segun el estado de los 3 pedidos que se ven en la tarjeta
-    const pedidos = [
-      { coords: [5.826, -73.032], color: '#2563eb' }, // #PED-2041 en transito
-      { coords: [5.821, -73.039], color: '#22c55e' }, // #PED-2040 entregado
-      { coords: [5.828, -73.041], color: '#f97316' }, // #PED-2039 pendiente
+    // Ruta simulada por calles reales de Duitama (Zona Sur / Av. Las Américas → Centro → Parque El Carmen)
+    const RUTA_DUITAMA = [
+      [5.8138, -73.0322], // Bodega Distribuidora (Zona Sur / Terminal)
+      [5.8168, -73.0339], // Av. Las Américas
+      [5.8195, -73.0354], // Sector Hospital Regional
+      [5.8221, -73.0369], // Intersección Cándido Quintero
+      [5.8246, -73.0384], // Barrio El Carmen
+      [5.8264, -73.0361], // Parque El Carmen
+      [5.8279, -73.0341], // Carrera 16 / Centro
+      [5.8294, -73.0358], // Tienda La Esperanza (Destino)
     ];
 
-    for (const pedido of pedidos) {
-      const icono = window.L.divIcon({
-        className: '',
-        html: `<span style="display:block;width:14px;height:14px;border-radius:50%;background:${pedido.color};border:2px solid white;box-shadow:0 1px 4px rgba(0,0,0,.35)"></span>`,
-        iconSize: [14, 14],
-      });
-      window.L.marker(pedido.coords, { icon: icono }).addTo(mapa);
+    let mapa = null;
+    let marcadorCamion = null;
+    let lineaRecorrida = null;
+    let rafId = null;
+    let ultimoTiempo = 0;
+    let progreso = 0; // 0 a 1
+    let pausado = false;
+    let velocidadMult = 1;
+    const DURACION_MS = 16000; // 16s recorrido completo en 1x
+
+    function interpolarRuta(t) {
+      const totalSeg = RUTA_DUITAMA.length - 1;
+      const clamped = Math.max(0, Math.min(1, t));
+      const pos = clamped * totalSeg;
+      const idx = Math.min(Math.floor(pos), totalSeg - 1);
+      const localT = pos - idx;
+
+      const p1 = RUTA_DUITAMA[idx];
+      const p2 = RUTA_DUITAMA[idx + 1];
+      const lat = p1[0] + (p2[0] - p1[0]) * localT;
+      const lng = p1[1] + (p2[1] - p1[1]) * localT;
+
+      const puntosRecorridos = RUTA_DUITAMA.slice(0, idx + 1);
+      puntosRecorridos.push([lat, lng]);
+      return { lat, lng, puntosRecorridos };
     }
-  }
 
-  // ── navbar: sombra al hacer scroll + menu movil ──
-  const navbar = document.getElementById('navbar');
-  const hamburgerBtn = document.getElementById('hamburger-btn');
-  const mobileMenu = document.getElementById('mobile-menu');
+    function actualizarUI(t, lat, lng) {
+      const pct = Math.round(t * 100);
+      if (elPct) elPct.textContent = pct + '%';
+      if (elBar) elBar.style.width = pct + '%';
+      if (elCoords) elCoords.textContent = lat.toFixed(4) + ', ' + lng.toFixed(4);
 
-  window.addEventListener('scroll', () => {
-    navbar?.classList.toggle('scrolled', window.scrollY > 10);
-  });
+      const distRest = Math.max(0, 2.4 * (1 - t));
+      const etaMin = Math.ceil(8 * (1 - t));
+      if (elDist) elDist.textContent = distRest.toFixed(1) + ' km';
+      if (elEta) elEta.textContent = t >= 1 ? 'Llegó' : etaMin + ' min';
 
-  hamburgerBtn?.addEventListener('click', () => {
-    hamburgerBtn.classList.toggle('open');
-    mobileMenu?.classList.toggle('open');
-  });
-
-  mobileMenu?.querySelectorAll('[data-close]').forEach((link) => {
-    link.addEventListener('click', () => {
-      hamburgerBtn?.classList.remove('open');
-      mobileMenu.classList.remove('open');
-    });
-  });
-
-  // ── boton "ver demo": scroll suave a la seccion de flujo ──
-  document.getElementById('btn-ver-demo')?.addEventListener('click', () => {
-    document.getElementById('how')?.scrollIntoView({ behavior: 'smooth' });
-  });
-
-  // ── animacion reveal-on-scroll para los elementos .reveal ──
-  const observador = new IntersectionObserver(
-    (entradas) => {
-      for (const entrada of entradas) {
-        if (entrada.isIntersecting) entrada.target.classList.add('visible');
+      if (t >= 1) {
+        if (elVel) elVel.textContent = '0 km/h';
+        if (elEstadoTexto) elEstadoTexto.textContent = 'PEDIDO ENTREGADO';
+        if (elEtapa) elEtapa.textContent = 'Entrega confirmada en Tienda La Esperanza · Stock actualizado';
+      } else if (t > 0.72) {
+        if (elVel) elVel.textContent = '24 km/h';
+        if (elEstadoTexto) elEstadoTexto.textContent = 'LLEGANDO A TIENDA';
+        if (elEtapa) elEtapa.textContent = 'Camión #04 acercándose por Carrera 16 hacia Tienda La Esperanza';
+      } else if (t > 0.35) {
+        if (elVel) elVel.textContent = '38 km/h';
+        if (elEstadoTexto) elEstadoTexto.textContent = 'EN RUTA ACTIVA';
+        if (elEtapa) elEtapa.textContent = 'Camión #04 cruzando sector El Carmen · Señal GPS estable';
+      } else {
+        if (elVel) elVel.textContent = '36 km/h';
+        if (elEstadoTexto) elEstadoTexto.textContent = 'EN RUTA ACTIVA';
+        if (elEtapa) elEtapa.textContent = 'Camión #04 saliendo de Bodega Central por Av. Las Américas';
       }
-    },
-    { threshold: 0.15 },
-  );
-  document.querySelectorAll('.reveal').forEach((el) => observador.observe(el));
+    }
 
-  // el mapa necesita medidas ya calculadas (el .dashboard-card tiene animacion de
-  // entrada), asi que se inicializa despues de que el DOM este listo
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', inicializarMapaHero);
-  } else {
-    inicializarMapaHero();
-  }
+    function inicializarMapa() {
+      if (mapa || !window.L) return;
+
+      mapa = window.L.map('mapa-simulacion', {
+        center: [5.8225, -73.0355],
+        zoom: 14,
+        zoomControl: true,
+      });
+
+      window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap',
+      }).addTo(mapa);
+
+      // Ruta planeada (punteada)
+      window.L.polyline(RUTA_DUITAMA, {
+        color: '#94a3b8',
+        weight: 4,
+        dashArray: '8 8',
+        opacity: 0.9,
+      }).addTo(mapa);
+
+      // Ruta recorrida (azul)
+      lineaRecorrida = window.L.polyline([RUTA_DUITAMA[0]], {
+        color: '#1d4ed8',
+        weight: 5,
+        opacity: 0.95,
+      }).addTo(mapa);
+
+      // Marcador Origen (Bodega)
+      const iconoBodega = window.L.divIcon({
+        className: '',
+        html: '<div style="background:#1e3a8a;color:#fff;padding:4px 8px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap;border:2px solid #fff;box-shadow:0 4px 12px rgba(0,0,0,.3)">Bodega Central</div>',
+        iconSize: [100, 26],
+        iconAnchor: [50, 13],
+      });
+      window.L.marker(RUTA_DUITAMA[0], { icon: iconoBodega }).addTo(mapa);
+
+      // Marcador Destino (Tienda)
+      const iconoTienda = window.L.divIcon({
+        className: '',
+        html: '<div style="background:#006e2d;color:#fff;padding:4px 8px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap;border:2px solid #fff;box-shadow:0 4px 12px rgba(0,0,0,.3)">Tienda La Esperanza</div>',
+        iconSize: [128, 26],
+        iconAnchor: [64, 13],
+      });
+      window.L.marker(RUTA_DUITAMA[RUTA_DUITAMA.length - 1], { icon: iconoTienda }).addTo(mapa);
+
+      // Marcador Camión repartidor animado
+      const iconoCamion = window.L.divIcon({
+        className: '',
+        html: '<div style="width:36px;height:36px;border-radius:50%;background:#1d4ed8;border:3px solid #fff;box-shadow:0 0 0 6px rgba(29,78,216,.28),0 4px 14px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;color:#fff"><span class="material-symbols-outlined" style="font-size:19px">local_shipping</span></div>',
+        iconSize: [36, 36],
+        iconAnchor: [18, 18],
+      });
+      marcadorCamion = window.L.marker(RUTA_DUITAMA[0], { icon: iconoCamion, zIndexOffset: 1000 }).addTo(mapa);
+
+      mapa.fitBounds(window.L.latLngBounds(RUTA_DUITAMA), { padding: [44, 44] });
+    }
+
+    function pasoAnimacion(ahora) {
+      if (!ultimoTiempo) ultimoTiempo = ahora;
+      const delta = ahora - ultimoTiempo;
+      ultimoTiempo = ahora;
+
+      if (!pausado && progreso < 1) {
+        progreso = Math.min(1, progreso + (delta / DURACION_MS) * velocidadMult);
+        const { lat, lng, puntosRecorridos } = interpolarRuta(progreso);
+        marcadorCamion?.setLatLng([lat, lng]);
+        lineaRecorrida?.setLatLngs(puntosRecorridos);
+        actualizarUI(progreso, lat, lng);
+      }
+
+      if (!modal?.classList.contains('hidden')) {
+        rafId = requestAnimationFrame(pasoAnimacion);
+      }
+    }
+
+    function reiniciarSimulacion() {
+      progreso = 0;
+      pausado = false;
+      ultimoTiempo = 0;
+      if (elPausaIcon) elPausaIcon.textContent = 'pause';
+      if (elPausaLabel) elPausaLabel.textContent = 'Pausar';
+      const inicio = RUTA_DUITAMA[0];
+      marcadorCamion?.setLatLng(inicio);
+      lineaRecorrida?.setLatLngs([inicio]);
+      actualizarUI(0, inicio[0], inicio[1]);
+    }
+
+    function abrirModal(e) {
+      if (e) e.preventDefault();
+      if (!modal) return;
+      modal.classList.remove('hidden');
+      document.body.style.overflow = 'hidden';
+
+      inicializarMapa();
+      setTimeout(() => {
+        mapa?.invalidateSize();
+        if (mapa && window.L) {
+          mapa.fitBounds(window.L.latLngBounds(RUTA_DUITAMA), { padding: [44, 44] });
+        }
+      }, 60);
+
+      reiniciarSimulacion();
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(pasoAnimacion);
+    }
+
+    function cerrarModal() {
+      if (!modal) return;
+      modal.classList.add('hidden');
+      document.body.style.overflow = '';
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+    }
+
+    btnAbrir?.addEventListener('click', abrirModal);
+    btnCerrar?.addEventListener('click', cerrarModal);
+    modal?.addEventListener('click', (e) => {
+      if (e.target === modal) cerrarModal();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && modal && !modal.classList.contains('hidden')) {
+        cerrarModal();
+      }
+    });
+
+    btnPausa?.addEventListener('click', () => {
+      if (progreso >= 1) {
+        reiniciarSimulacion();
+        return;
+      }
+      pausado = !pausado;
+      if (elPausaIcon) elPausaIcon.textContent = pausado ? 'play_arrow' : 'pause';
+      if (elPausaLabel) elPausaLabel.textContent = pausado ? 'Reanudar' : 'Pausar';
+    });
+
+    btnVelocidad?.addEventListener('click', () => {
+      velocidadMult = velocidadMult === 1 ? 2 : 1;
+      btnVelocidad.textContent = velocidadMult + 'x';
+    });
+
+    btnReiniciar?.addEventListener('click', reiniciarSimulacion);
+  })();
 </script>

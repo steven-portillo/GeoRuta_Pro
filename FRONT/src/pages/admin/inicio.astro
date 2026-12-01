@@ -6,7 +6,11 @@ import InicioAdmin from '../../components/admin/InicioAdmin.astro';
 const BACKEND_URL = import.meta.env.API_DENO || 'http://127.0.0.1:8005';
 const token = Astro.cookies.get('token')?.value;
 
-let perfil = { nombre: '', apellido: '' };
+let perfil: { nombre: string; apellido: string; empresaNombre?: string } = {
+  nombre: '',
+  apellido: '',
+  empresaNombre: '',
+};
 let metricas = {
   productos: 0,
   pendientes: 0,
@@ -47,6 +51,7 @@ const iniciales = `${perfil.nombre?.[0] ?? ''}${perfil.apellido?.[0] ?? ''}`.toU
   <InicioAdmin
     nombre={perfil.nombre}
     apellido={perfil.apellido}
+    empresaNombre={perfil.empresaNombre ?? ''}
     metricas={metricas}
   />
 </AdminLayout>

@@ -26,7 +26,10 @@ const backendUrlPublico = (
 <div class="dos-columnas" id="dos-columnas" data-vista="empresas">
   <!-- ── columna izquierda: proveedores/productos ── -->
   <div class="catalogo-vista">
-    <button class="boton-volver" id="btn-volver" style="display:none;">⬅ Volver</button>
+    <div class="catalogo-empresa-top">
+      <button class="boton-volver" id="btn-volver" style="display:none;">⬅ Volver</button>
+      <div class="empresa-contacto-bar" id="empresa-contacto-bar" style="display:none;"></div>
+    </div>
 
     <div class="catalogo-intro" id="encabezado-empresas">
       <div>
@@ -57,9 +60,30 @@ const backendUrlPublico = (
       <select class="selector-categoria" id="selector-categoria">
         <option value="">Todas las categorías</option>
       </select>
+      <div class="cat-view-toggle" id="empresas-view-toggle" role="group" aria-label="Modo de visualización de empresas">
+        <button type="button" id="emp-view-grid-btn" class="is-active" aria-label="Vista cuadrícula de empresas">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect></svg>
+          <span>Cuadrícula</span>
+        </button>
+        <button type="button" id="emp-view-list-btn" aria-label="Vista lista de empresas">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><circle cx="4" cy="6" r="1.5"></circle><circle cx="4" cy="12" r="1.5"></circle><circle cx="4" cy="18" r="1.5"></circle></svg>
+          <span>Lista</span>
+        </button>
+      </div>
+      <div class="cat-view-toggle" id="catalogo-view-toggle" role="group" aria-label="Modo de visualización de productos" style="display:none;">
+        <button type="button" id="cat-view-cards-btn" class="is-active" aria-label="Vista tarjetas">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="7" height="16" rx="2"></rect><rect x="14" y="4" width="7" height="16" rx="2"></rect></svg>
+          <span>Tarjetas</span>
+        </button>
+        <button type="button" id="cat-view-grid-btn" aria-label="Vista cuadrícula">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect></svg>
+          <span>Cuadrícula</span>
+        </button>
+      </div>
     </div>
 
     <div class="grilla-productos" id="grilla-productos"></div>
+    <div class="paginacion-catalogo" id="paginacion-catalogo" role="navigation" aria-label="Paginación del catálogo" hidden></div>
   </div>
 
   <!-- ── columna derecha: carrito (oculta mientras esta vacio) ── -->
@@ -124,14 +148,79 @@ const backendUrlPublico = (
 
 <script define:vars={{ proveedoresIniciales: proveedores, backendUrlPublico }}>
   // ══════════════════════════════════════════════════════════
-  // estado en memoria del navegador (se pierde al recargar la pagina,
-  // igual que en el original — el carrito nunca se guarda en el backend
-  // hasta que se confirma el pedido)
+  // estado + carrito persistente por empresa en localStorage
   // ══════════════════════════════════════════════════════════
+  const STORAGE_CARRITOS_KEY = 'georuta_carritos_por_empresa';
+  const STORAGE_EMPRESA_ACTIVA_KEY = 'georuta_empresa_activa';
+  const STORAGE_VISTA_PRODUCTOS_KEY = 'georuta_catalogo_vista_productos';
+  const STORAGE_VISTA_EMPRESAS_KEY = 'georuta_catalogo_vista_empresas';
+  const IMG_PRODUCTO_DEFAULT = '/img/producto-default.svg';
+  const EMPRESAS_POR_PAGINA = 9;
+  const PRODUCTOS_POR_PAGINA = 12;
+
   let proveedoresData = proveedoresIniciales;
+  let empresasFiltradas = proveedoresIniciales;
   let productosActuales = [];
+  let listaProductosFiltrados = [];
   let proveedorActual = null;
   let carrito = {}; // { [idProducto]: cantidad }
+  let paginaEmpresas = 1;
+  let paginaProductos = 1;
+  let modoVistaProductos = (() => {
+    try {
+      return localStorage.getItem(STORAGE_VISTA_PRODUCTOS_KEY) === 'cuadricula' ? 'cuadricula' : 'tarjetas';
+    } catch {
+      return 'tarjetas';
+    }
+  })();
+  let modoVistaEmpresas = (() => {
+    try {
+      return localStorage.getItem(STORAGE_VISTA_EMPRESAS_KEY) === 'lista' ? 'lista' : 'cuadricula';
+    } catch {
+      return 'cuadricula';
+    }
+  })();
+
+  function leerCarritosGuardados() {
+    try {
+      const raw = localStorage.getItem(STORAGE_CARRITOS_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function guardarCarritoEmpresa(idEmpresa, mapaCarrito) {
+    if (!idEmpresa) return;
+    try {
+      const todos = leerCarritosGuardados();
+      const limpio = {};
+      for (const [k, v] of Object.entries(mapaCarrito || {})) {
+        const cant = Number(v);
+        if (cant > 0) limpio[k] = cant;
+      }
+      if (Object.keys(limpio).length > 0) {
+        todos[String(idEmpresa)] = limpio;
+        localStorage.setItem(STORAGE_EMPRESA_ACTIVA_KEY, String(idEmpresa));
+      } else {
+        delete todos[String(idEmpresa)];
+        if (localStorage.getItem(STORAGE_EMPRESA_ACTIVA_KEY) === String(idEmpresa)) {
+          localStorage.removeItem(STORAGE_EMPRESA_ACTIVA_KEY);
+        }
+      }
+      localStorage.setItem(STORAGE_CARRITOS_KEY, JSON.stringify(todos));
+    } catch {
+      // ignore storage quota errors
+    }
+  }
+
+  function contarItemsEmpresa(idEmpresa) {
+    const todos = leerCarritosGuardados();
+    const mapa = todos[String(idEmpresa)];
+    if (!mapa || typeof mapa !== 'object') return 0;
+    return Object.values(mapa).reduce((acc, n) => acc + (Number(n) > 0 ? Number(n) : 0), 0);
+  }
 
   let productoModalActual = null;
   let cantidadModalActual = 1;
@@ -147,9 +236,16 @@ const backendUrlPublico = (
   }
 
   const grilla = document.getElementById('grilla-productos');
+  const paginacionEl = document.getElementById('paginacion-catalogo');
   const btnVolver = document.getElementById('btn-volver');
   const campoBusqueda = document.getElementById('campo-busqueda');
   const selectorCategoria = document.getElementById('selector-categoria');
+  const empresasViewToggle = document.getElementById('empresas-view-toggle');
+  const btnEmpGrid = document.getElementById('emp-view-grid-btn');
+  const btnEmpList = document.getElementById('emp-view-list-btn');
+  const catalogoViewToggle = document.getElementById('catalogo-view-toggle');
+  const btnVistaTarjetas = document.getElementById('cat-view-cards-btn');
+  const btnVistaCuadricula = document.getElementById('cat-view-grid-btn');
   const encabezadoEmpresas = document.getElementById('encabezado-empresas');
   const cantidadEmpresas = document.getElementById('cantidad-empresas');
   const carruselEmpresas = document.getElementById('empresas-carrusel');
@@ -175,19 +271,11 @@ const backendUrlPublico = (
       imagen.remove();
       const placeholder = contenedor?.querySelector('.logo-placeholder-cat');
       if (placeholder) placeholder.style.display = 'flex';
-    } else if (tipoFallback === 'producto') {
-      const contenedor = imagen.parentElement;
-      imagen.remove();
-      const placeholder = contenedor?.querySelector('.producto-imagen-placeholder');
-      if (placeholder) placeholder.style.display = 'flex';
-    } else if (tipoFallback === 'modal') {
-      imagen.style.display = 'none';
-      document.getElementById('mp-imagen-placeholder').style.display = 'flex';
-    } else if (tipoFallback === 'cart-product') {
-      const placeholder = document.createElement('div');
-      placeholder.textContent = (imagen.alt || 'P').charAt(0).toUpperCase();
-      placeholder.style.cssText = 'width:40px;height:40px;border-radius:6px;background:#f1f5f9;display:flex;align-items:center;justify-content:center;font-weight:700;color:#94a3b8;flex-shrink:0';
-      imagen.replaceWith(placeholder);
+    } else if (tipoFallback === 'producto' || tipoFallback === 'modal' || tipoFallback === 'cart-product') {
+      if (imagen.dataset.fallbackApplied === '1') return;
+      imagen.dataset.fallbackApplied = '1';
+      imagen.src = IMG_PRODUCTO_DEFAULT;
+      imagen.style.display = 'block';
     }
   }, true);
 
@@ -202,30 +290,51 @@ const backendUrlPublico = (
     indiceEmpresaCarrusel = (indiceEmpresaCarrusel + proveedoresData.length) % proveedoresData.length;
     const empresa = proveedoresData[indiceEmpresaCarrusel];
     const nombre = escaparHtml(empresa.nombre);
-    const descripcion = escaparHtml(empresa.descripcion || 'Conoce sus productos y novedades.');
+    const descripcion = escaparHtml(
+      empresa.descripcion || 'Abastecimiento directo con catálogo actualizado, pagos seguros y rastreo satelital en tiempo real.',
+    );
     const inicial = escaparHtml((empresa.nombre || 'E').charAt(0).toUpperCase());
-    const logo = empresa.logoUrl
-      ? `<img class="empresas-slide-logo" src="${escaparHtml(empresa.logoUrl)}" alt="${nombre}" data-fallback="slide-logo" />`
+    const numeroSlide = String(indiceEmpresaCarrusel + 1).padStart(2, '0');
+    const totalSlides = String(proveedoresData.length).padStart(2, '0');
+    const itemsEnCarrito = contarItemsEmpresa(empresa.id);
+    const tienePortada = Boolean(empresa.portadaUrl);
+    const imagenHero = empresa.portadaUrl || empresa.logoUrl;
+    const visualHero = imagenHero
+      ? `<img class="empresas-slide-hero-img ${tienePortada ? 'es-portada' : 'es-logo'}" src="${escaparHtml(imagenHero)}" alt="${nombre}" data-fallback="slide-logo" />`
       : `<span class="empresas-slide-logo-placeholder">${inicial}</span>`;
-    const fondo = empresa.logoUrl
-      ? `<img class="empresas-slide-fondo" src="${escaparHtml(empresa.logoUrl)}" alt="" aria-hidden="true" data-fallback="slide-background" />`
-      : '';
 
     contenidoCarruselEmpresas.innerHTML = `
-      <div class="empresas-slide" data-slide="${indiceEmpresaCarrusel}" style="">
-        ${fondo}
-        <div class="empresas-slide-trama" aria-hidden="true"></div>
-        <div class="empresas-slide-texto">
-          <span class="empresas-slide-etiqueta"><span></span> MARCA DESTACADA</span>
-          <h2>${nombre}</h2>
-          <p>${descripcion}</p>
-          <button type="button" class="empresas-slide-accion" data-accion="ver-proveedor" data-id="${Number(empresa.id)}">
-            Explorar catálogo <span aria-hidden="true">→</span>
-          </button>
-        </div>
-        <div class="empresas-slide-marca" aria-hidden="true">
-          <span class="empresas-slide-orbita"></span>
-          ${logo}
+      <div class="empresas-slide" data-slide="${indiceEmpresaCarrusel}">
+        <div class="empresas-slide-grid">
+          <div class="empresas-slide-texto">
+            <div class="empresas-slide-meta-top">
+              <span class="empresas-slide-etiqueta"><span></span> MARCA DESTACADA</span>
+              <span class="empresas-slide-contador">${numeroSlide} / ${totalSlides}</span>
+            </div>
+            <h2>${nombre}</h2>
+            <p>${descripcion}</p>
+            <div class="empresas-slide-chips">
+              <span>Catálogo en vivo</span>
+              <span>Pago online y contra entrega</span>
+              <span>Seguimiento GPS</span>
+            </div>
+            <div class="empresas-slide-acciones">
+              <button type="button" class="empresas-slide-accion" data-accion="ver-proveedor" data-id="${Number(empresa.id)}">
+                Explorar catálogo <span aria-hidden="true">→</span>
+              </button>
+              ${itemsEnCarrito > 0
+                ? `<span class="empresas-slide-carrito-pill">🛒 ${itemsEnCarrito} en tu carrito</span>`
+                : `<span class="empresas-slide-verificada">✓ Distribuidora verificada</span>`}
+            </div>
+          </div>
+
+          <div class="empresas-slide-visual" data-accion="ver-proveedor" data-id="${Number(empresa.id)}" role="button" tabindex="0" aria-label="Ver catálogo de ${nombre}">
+            <div class="empresas-slide-escena">
+              <div class="empresas-slide-museo">
+                ${visualHero}
+              </div>
+            </div>
+          </div>
         </div>
       </div>`;
 
@@ -315,6 +424,10 @@ const backendUrlPublico = (
   function plantillaProveedor(p) {
     const nombre = escaparHtml(p.nombre);
     const inicial = escaparHtml((p.nombre || 'E').charAt(0).toUpperCase());
+    const itemsGuardados = contarItemsEmpresa(p.id);
+    const badgeCarrito = itemsGuardados > 0
+      ? `<span class="proveedor-disponible" style="background:#006948;color:#fff;right:auto;left:14px">🛒 ${itemsGuardados} en carrito</span>`
+      : '';
     return `
       <div class="tarjeta-proveedor" data-accion="ver-proveedor" data-id="${p.id}">
         <div class="proveedor-portada">
@@ -322,6 +435,7 @@ const backendUrlPublico = (
             ? `<img src="${escaparHtml(p.portadaUrl)}" class="proveedor-portada-img" alt="" data-fallback="portada" />`
             : `<span class="proveedor-portada-inicial" aria-hidden="true">${inicial}</span>`}
           <span class="proveedor-portada-brillo" aria-hidden="true"></span>
+          ${badgeCarrito}
           <span class="proveedor-disponible"><span></span>Catálogo disponible</span>
         </div>
         <div class="proveedor-logo">
@@ -338,65 +452,244 @@ const backendUrlPublico = (
       </div>`;
   }
 
+  function plantillaProveedorLista(p) {
+    const nombre = escaparHtml(p.nombre);
+    const inicial = escaparHtml((p.nombre || 'E').charAt(0).toUpperCase());
+    const desc = escaparHtml(p.descripcion || 'Catálogo actualizado con envíos y rastreo GPS en vivo.');
+    const itemsGuardados = contarItemsEmpresa(p.id);
+    const badgeCarrito = itemsGuardados > 0
+      ? `<span class="emp-lista-badge emp-lista-badge-cart">🛒 ${itemsGuardados} en carrito</span>`
+      : '';
+
+    return `
+      <article class="tarjeta-proveedor-lista" data-accion="ver-proveedor" data-id="${p.id}">
+        <div class="emp-lista-logo">
+          ${p.logoUrl ? `<img src="${escaparHtml(p.logoUrl)}" alt="${nombre}" data-fallback="logo" />` : ''}
+          <div class="logo-placeholder-cat" style="display:${p.logoUrl ? 'none' : 'flex'}">${inicial}</div>
+        </div>
+        <div class="emp-lista-info">
+          <div class="emp-lista-head">
+            <h3>${nombre}</h3>
+            <span class="emp-lista-badge emp-lista-badge-ok"><span></span>Disponible</span>
+            ${badgeCarrito}
+          </div>
+          <p>${desc}</p>
+        </div>
+        <button type="button" class="emp-lista-btn" data-accion="ver-proveedor" data-id="${p.id}">
+          Ver productos <span aria-hidden="true">→</span>
+        </button>
+      </article>`;
+  }
+
+  function actualizarBotonesVistaEmpresas() {
+    btnEmpGrid?.classList.toggle('is-active', modoVistaEmpresas === 'cuadricula');
+    btnEmpList?.classList.toggle('is-active', modoVistaEmpresas === 'lista');
+    grilla?.classList.toggle('empresas-modo-lista', !proveedorActual && modoVistaEmpresas === 'lista');
+  }
+
+  function cambiarVistaEmpresas(modo) {
+    modoVistaEmpresas = modo === 'lista' ? 'lista' : 'cuadricula';
+    try {
+      localStorage.setItem(STORAGE_VISTA_EMPRESAS_KEY, modoVistaEmpresas);
+    } catch {}
+    actualizarBotonesVistaEmpresas();
+    if (!proveedorActual) renderizarListaEmpresas();
+  }
+
+  function ocultarPaginacion() {
+    if (!paginacionEl) return;
+    paginacionEl.hidden = true;
+    paginacionEl.innerHTML = '';
+  }
+
+  function renderizarPaginacion({ total, porPagina, paginaActual, etiqueta, onCambiar }) {
+    if (!paginacionEl) return;
+    const totalPaginas = Math.ceil(total / porPagina);
+    if (total <= 0 || totalPaginas <= 1) {
+      ocultarPaginacion();
+      return;
+    }
+
+    const inicio = (paginaActual - 1) * porPagina + 1;
+    const fin = Math.min(total, paginaActual * porPagina);
+
+    const paginas = [];
+    for (let i = 1; i <= totalPaginas; i++) {
+      if (i === 1 || i === totalPaginas || Math.abs(i - paginaActual) <= 1) {
+        paginas.push(i);
+      } else if (paginas[paginas.length - 1] !== '...') {
+        paginas.push('...');
+      }
+    }
+
+    paginacionEl.hidden = false;
+    paginacionEl.innerHTML = `
+      <span class="pag-resumen">Mostrando <strong>${inicio}–${fin}</strong> de <strong>${total}</strong> ${etiqueta}</span>
+      <div class="pag-controles">
+        <button type="button" class="pag-btn pag-nav" data-pag="${paginaActual - 1}" ${paginaActual <= 1 ? 'disabled' : ''}>
+          ← Anterior
+        </button>
+        ${paginas
+          .map((item) =>
+            item === '...'
+              ? '<span class="pag-ellipsis">…</span>'
+              : `<button type="button" class="pag-btn ${item === paginaActual ? 'is-active' : ''}" data-pag="${item}">${item}</button>`,
+          )
+          .join('')}
+        <button type="button" class="pag-btn pag-nav" data-pag="${paginaActual + 1}" ${paginaActual >= totalPaginas ? 'disabled' : ''}>
+          Siguiente →
+        </button>
+      </div>`;
+
+    paginacionEl.querySelectorAll('button[data-pag]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const destino = Number(btn.getAttribute('data-pag'));
+        if (!Number.isFinite(destino) || destino < 1 || destino > totalPaginas || destino === paginaActual) return;
+        onCambiar(destino);
+        document.querySelector('.barra-busqueda')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
+    });
+  }
+
+  function actualizarBotonesVistaProductos() {
+    btnVistaTarjetas?.classList.toggle('is-active', modoVistaProductos === 'tarjetas');
+    btnVistaCuadricula?.classList.toggle('is-active', modoVistaProductos === 'cuadricula');
+    grilla?.classList.toggle('modo-cuadricula', Boolean(proveedorActual) && modoVistaProductos === 'cuadricula');
+  }
+
+  function cambiarVistaProductos(modo) {
+    modoVistaProductos = modo === 'cuadricula' ? 'cuadricula' : 'tarjetas';
+    try {
+      localStorage.setItem(STORAGE_VISTA_PRODUCTOS_KEY, modoVistaProductos);
+    } catch {}
+    actualizarBotonesVistaProductos();
+    if (proveedorActual) {
+      renderizarCatalogo(
+        listaProductosFiltrados.length || campoBusqueda?.value || selectorCategoria?.value
+          ? listaProductosFiltrados
+          : productosActuales,
+        false,
+      );
+    }
+  }
+
+  function renderizarListaEmpresas() {
+    actualizarBotonesVistaEmpresas();
+    const total = empresasFiltradas.length;
+    actualizarCantidadEmpresas(total);
+
+    if (!total) {
+      ocultarPaginacion();
+      const texto = campoBusqueda?.value.trim() ?? '';
+      grilla.innerHTML = texto
+        ? `<div class="empresa-estado-vacio">
+            <span class="empresa-estado-icono" aria-hidden="true">⌕</span>
+            <h2>No encontramos esa marca</h2>
+            <p>Prueba con otro nombre o revisa la escritura de “${escaparHtml(texto)}”.</p>
+          </div>`
+        : `<div class="empresa-estado-vacio">
+            <span class="empresa-estado-icono" aria-hidden="true">✦</span>
+            <h2>Pronto habrá más marcas</h2>
+            <p>Por ahora no hay empresas disponibles. Vuelve a visitarnos pronto.</p>
+          </div>`;
+      return;
+    }
+
+    const totalPaginas = Math.max(1, Math.ceil(total / EMPRESAS_POR_PAGINA));
+    if (paginaEmpresas > totalPaginas) paginaEmpresas = totalPaginas;
+    const inicio = (paginaEmpresas - 1) * EMPRESAS_POR_PAGINA;
+    const visibles = empresasFiltradas.slice(inicio, inicio + EMPRESAS_POR_PAGINA);
+
+    grilla.innerHTML = visibles
+      .map(modoVistaEmpresas === 'lista' ? plantillaProveedorLista : plantillaProveedor)
+      .join('');
+
+    renderizarPaginacion({
+      total,
+      porPagina: EMPRESAS_POR_PAGINA,
+      paginaActual: paginaEmpresas,
+      etiqueta: total === 1 ? 'empresa' : 'empresas',
+      onCambiar: (nuevaPagina) => {
+        paginaEmpresas = nuevaPagina;
+        renderizarListaEmpresas();
+      },
+    });
+  }
+
   function renderizarProveedores() {
     proveedorActual = null;
+    paginaEmpresas = 1;
+    empresasFiltradas = proveedoresData;
     document.getElementById('dos-columnas')?.setAttribute('data-vista', 'empresas');
-    grilla.classList.remove('con-productos');
+    grilla.classList.remove('con-productos', 'modo-cuadricula');
+    if (catalogoViewToggle) catalogoViewToggle.style.display = 'none';
+    if (empresasViewToggle) empresasViewToggle.style.display = 'inline-flex';
     if (btnVolver) { btnVolver.style.display = 'none'; btnVolver.style.opacity = '1'; }
     if (selectorCategoria) selectorCategoria.innerHTML = '<option value="">Todas las categorías</option>';
     if (campoBusqueda) campoBusqueda.value = '';
     if (campoBusqueda) campoBusqueda.placeholder = 'Buscar empresa...';
     if (encabezadoEmpresas) encabezadoEmpresas.hidden = false;
-    actualizarCantidadEmpresas(proveedoresData.length);
     if (carruselEmpresas) carruselEmpresas.hidden = !proveedoresData.length;
 
     if (!proveedoresData.length) {
       detenerTemporizadorCarrusel();
-      grilla.innerHTML = `
-        <div class="empresa-estado-vacio">
-          <span class="empresa-estado-icono" aria-hidden="true">✦</span>
-          <h2>Pronto habrá más marcas</h2>
-          <p>Por ahora no hay empresas disponibles. Vuelve a visitarnos pronto.</p>
-        </div>`;
+      renderizarListaEmpresas();
       return;
     }
 
     renderizarSlideEmpresa();
     reiniciarTemporizadorCarrusel();
-    grilla.innerHTML = proveedoresData.map(plantillaProveedor).join('');
+    renderizarListaEmpresas();
   }
 
   function filtrarEmpresas() {
     if (proveedorActual) return;
     const texto = campoBusqueda?.value.toLowerCase().trim() ?? '';
-    const filtradas = proveedoresData.filter(
+    empresasFiltradas = proveedoresData.filter(
       (e) => e.nombre.toLowerCase().includes(texto) || (e.descripcion ?? '').toLowerCase().includes(texto),
     );
-    actualizarCantidadEmpresas(filtradas.length);
-
-    if (!filtradas.length) {
-      grilla.innerHTML = `
-        <div class="empresa-estado-vacio">
-          <span class="empresa-estado-icono" aria-hidden="true">⌕</span>
-          <h2>No encontramos esa marca</h2>
-          <p>Prueba con otro nombre o revisa la escritura de “${escaparHtml(texto)}”.</p>
-        </div>`;
-      return;
-    }
-
-    grilla.innerHTML = filtradas.map(plantillaProveedor).join('');
+    paginaEmpresas = 1;
+    renderizarListaEmpresas();
   }
 
   async function verProductosProveedor(idEmpresa) {
     proveedorActual = proveedoresData.find((p) => Number(p.id) === Number(idEmpresa));
+    paginaProductos = 1;
     document.getElementById('dos-columnas')?.setAttribute('data-vista', 'productos');
+    grilla.classList.remove('empresas-modo-lista');
     grilla.classList.add('con-productos');
+    if (empresasViewToggle) empresasViewToggle.style.display = 'none';
+    if (catalogoViewToggle) catalogoViewToggle.style.display = 'inline-flex';
+    actualizarBotonesVistaProductos();
+    ocultarPaginacion();
     if (encabezadoEmpresas) encabezadoEmpresas.hidden = true;
     if (carruselEmpresas) carruselEmpresas.hidden = true;
     detenerTemporizadorCarrusel();
+    if (campoBusqueda) campoBusqueda.value = '';
     if (campoBusqueda) campoBusqueda.placeholder = 'Buscar producto...';
     grilla.innerHTML = '<p style="color:#94a3b8;padding:2rem">Cargando productos...</p>';
     if (btnVolver) btnVolver.style.display = 'inline-flex';
+    const contactoBar = document.getElementById('empresa-contacto-bar');
+    if (contactoBar) {
+      const telEmp = String(proveedorActual?.telefono ?? '').trim();
+      if (telEmp) {
+        const limpio = telEmp.replace(/[^\d+]/g, '');
+        const digitos = limpio.replace(/\D/g, '');
+        const waNum = digitos.length === 10 ? `57${digitos}` : digitos;
+        const waUrl = waNum
+          ? `https://wa.me/${waNum}?text=${encodeURIComponent(`Hola ${proveedorActual?.nombre || ''}, tengo una consulta sobre tus productos en GeoRuta.`)}`
+          : '';
+        contactoBar.innerHTML = `
+          <span class="emp-tel-txt">🏪 <strong>${escaparHtml(proveedorActual?.nombre || '')}</strong> · ${escaparHtml(telEmp)}</span>
+          <a href="tel:${escaparHtml(limpio)}" class="emp-tel-btn emp-tel-btn--call">📞 Llamar</a>
+          ${waUrl ? `<a href="${escaparHtml(waUrl)}" target="_blank" rel="noopener noreferrer" class="emp-tel-btn emp-tel-btn--wa">💬 WhatsApp</a>` : ''}
+        `;
+        contactoBar.style.display = 'inline-flex';
+      } else {
+        contactoBar.style.display = 'none';
+        contactoBar.innerHTML = '';
+      }
+    }
 
     try {
       // llama al proxy BFF (archivo 12), nunca directo al backend deno
@@ -405,7 +698,7 @@ const backendUrlPublico = (
 
       if (!data.success || !data.data?.length) {
         grilla.innerHTML = `
-          <div style="padding:3rem;text-align:center;color:#94a3b8">
+          <div style="padding:3rem;text-align:center;color:#94a3b8;grid-column:1/-1">
             <p style="font-size:1.1rem;margin-bottom:8px">Sin productos disponibles</p>
             <p style="font-size:0.85rem">Este proveedor aún no tiene productos activos.</p>
           </div>`;
@@ -417,6 +710,19 @@ const backendUrlPublico = (
         imagenUrl: resolverImagenBackend(producto.imagenUrl),
       }));
 
+      // Restaurar carrito guardado para esta empresa (ajustando al stock actual)
+      const todosCarritos = leerCarritosGuardados();
+      const guardado = todosCarritos[String(idEmpresa)] || {};
+      carrito = {};
+      for (const [idProd, cantRaw] of Object.entries(guardado)) {
+        const prod = productosActuales.find((x) => Number(x.id) === Number(idProd));
+        const cant = Number(cantRaw);
+        if (prod && Number(prod.stock) > 0 && cant > 0) {
+          carrito[Number(idProd)] = Math.min(cant, Number(prod.stock));
+        }
+      }
+      guardarCarritoEmpresa(idEmpresa, carrito);
+
       if (selectorCategoria) {
         const categorias = [...new Set(productosActuales.map((p) => p.categoria))].sort();
         selectorCategoria.innerHTML =
@@ -424,49 +730,116 @@ const backendUrlPublico = (
           categorias.map((c) => `<option value="${c}">${c}</option>`).join('');
       }
 
-      renderizarCatalogo(productosActuales);
+      renderizarCatalogo(productosActuales, true);
+      renderizarCarrito();
     } catch (err) {
       console.error('error cargando productos:', err);
       grilla.innerHTML = '<p style="color:#ef4444;padding:2rem">Error al cargar productos.</p>';
     }
   }
 
-  function renderizarCatalogo(lista) {
+  function renderizarCatalogo(lista, reiniciarPagina = false) {
+    listaProductosFiltrados = lista;
+    if (reiniciarPagina) paginaProductos = 1;
+    actualizarBotonesVistaProductos();
+
     if (!lista.length) {
-      grilla.innerHTML = '<p style="color:#94a3b8;padding:2rem">No se encontraron productos.</p>';
+      ocultarPaginacion();
+      grilla.innerHTML = '<p style="color:#94a3b8;padding:2rem;grid-column:1/-1">No se encontraron productos.</p>';
       return;
     }
 
-    grilla.innerHTML = lista
-      .map((p) => {
-        const idNum = Number(p.id);
-        const precio = Number(p.precio);
-        const stock = Number(p.stock);
-        const sinStock = stock === 0;
+    const total = lista.length;
+    const totalPaginas = Math.max(1, Math.ceil(total / PRODUCTOS_POR_PAGINA));
+    if (paginaProductos > totalPaginas) paginaProductos = totalPaginas;
+    const inicio = (paginaProductos - 1) * PRODUCTOS_POR_PAGINA;
+    const paginaLista = lista.slice(inicio, inicio + PRODUCTOS_POR_PAGINA);
 
-        return `
-        <div class="tarjeta-producto">
-          <div class="producto-imagen-wrap" data-accion="abrir-producto" data-id="${idNum}" style="cursor:pointer">
-            ${p.imagenUrl ? `<img src="${escaparHtml(resolverImagenBackend(p.imagenUrl))}" class="producto-imagen" alt="${escaparHtml(p.nombre)}" data-fallback="producto" />` : ''}
-            <div class="producto-imagen-placeholder" style="display:${p.imagenUrl ? 'none' : 'flex'}">
-              ${(p.nombre || 'P').charAt(0).toUpperCase()}
+    if (modoVistaProductos === 'cuadricula') {
+      grilla.innerHTML = paginaLista
+        .map((p) => {
+          const idNum = Number(p.id);
+          const precio = Number(p.precio);
+          const stock = Number(p.stock);
+          const sinStock = stock === 0;
+          const imgSrc = p.imagenUrl ? resolverImagenBackend(p.imagenUrl) : IMG_PRODUCTO_DEFAULT;
+          const imgHtml = `<img src="${escaparHtml(imgSrc)}" alt="${escaparHtml(p.nombre)}" data-fallback="producto" />`;
+          const estadoHtml = sinStock
+            ? '<span class="pgc-status is-zero"><span class="dot"></span>Sin stock</span>'
+            : '<span class="pgc-status is-ok"><span class="dot"></span>Disponible</span>';
+
+          return `
+          <article class="tarjeta-producto-grid">
+            <div class="pgc-head">
+              <div class="pgc-id" data-accion="abrir-producto" data-id="${idNum}" style="cursor:pointer">
+                <div class="pgc-thumb">${imgHtml}</div>
+                <div class="pgc-titles">
+                  <h3>${escaparHtml(p.nombre)}</h3>
+                  <span>${escaparHtml(p.categoria || 'General')}</span>
+                </div>
+              </div>
+              ${estadoHtml}
             </div>
-          </div>
-          <div class="producto-info">
-            <div class="nombre-producto" data-accion="abrir-producto" data-id="${idNum}" style="cursor:pointer">${p.nombre}</div>
-            <div class="categoria-producto">${p.categoria}</div>
-            ${p.descripcion ? `<div class="desc-producto">${p.descripcion}</div>` : ''}
-            <div class="precio-producto">$${precio.toLocaleString('es-CO')}</div>
-            <div class="stock-producto" style="color:${sinStock ? '#ef4444' : '#94a3b8'}">
-              ${sinStock ? '⚠ Sin stock' : `Stock: ${stock} uds`}
+            ${p.descripcion ? `<p class="pgc-desc">${escaparHtml(p.descripcion)}</p>` : ''}
+            <div class="pgc-metrics">
+              <div>
+                <span class="lbl">PRECIO</span>
+                <strong class="price">$${precio.toLocaleString('es-CO')}</strong>
+              </div>
+              <div style="text-align:right">
+                <span class="lbl">STOCK</span>
+                <strong class="stock ${sinStock ? 'is-zero' : ''}">${sinStock ? 'Agotado' : `${stock} uds`}</strong>
+              </div>
             </div>
-          </div>
-          <button class="boton-agregar-carrito" data-accion="agregar-carrito" data-id="${idNum}" ${sinStock ? 'disabled' : ''}>
-            ${sinStock ? 'Sin stock' : '+ Agregar'}
-          </button>
-        </div>`;
-      })
-      .join('');
+            <div class="pgc-actions">
+              <button type="button" class="pgc-btn-detail" data-accion="abrir-producto" data-id="${idNum}">Ver detalle</button>
+              <button type="button" class="pgc-btn-add" data-accion="agregar-carrito" data-id="${idNum}" ${sinStock ? 'disabled' : ''}>
+                ${sinStock ? 'Sin stock' : '+ Agregar'}
+              </button>
+            </div>
+          </article>`;
+        })
+        .join('');
+    } else {
+      grilla.innerHTML = paginaLista
+        .map((p) => {
+          const idNum = Number(p.id);
+          const precio = Number(p.precio);
+          const stock = Number(p.stock);
+          const sinStock = stock === 0;
+
+          return `
+          <div class="tarjeta-producto">
+            <div class="producto-imagen-wrap" data-accion="abrir-producto" data-id="${idNum}" style="cursor:pointer">
+              <img src="${escaparHtml(p.imagenUrl ? resolverImagenBackend(p.imagenUrl) : IMG_PRODUCTO_DEFAULT)}" class="producto-imagen" alt="${escaparHtml(p.nombre)}" data-fallback="producto" />
+            </div>
+            <div class="producto-info">
+              <div class="nombre-producto" data-accion="abrir-producto" data-id="${idNum}" style="cursor:pointer">${p.nombre}</div>
+              <div class="categoria-producto">${p.categoria}</div>
+              ${p.descripcion ? `<div class="desc-producto">${p.descripcion}</div>` : ''}
+              <div class="precio-producto">$${precio.toLocaleString('es-CO')}</div>
+              <div class="stock-producto" style="color:${sinStock ? '#ef4444' : '#94a3b8'}">
+                ${sinStock ? '⚠ Sin stock' : `Stock: ${stock} uds`}
+              </div>
+            </div>
+            <button class="boton-agregar-carrito" data-accion="agregar-carrito" data-id="${idNum}" ${sinStock ? 'disabled' : ''}>
+              ${sinStock ? 'Sin stock' : '+ Agregar'}
+            </button>
+          </div>`;
+        })
+        .join('');
+    }
+
+    renderizarPaginacion({
+      total,
+      porPagina: PRODUCTOS_POR_PAGINA,
+      paginaActual: paginaProductos,
+      etiqueta: total === 1 ? 'producto' : 'productos',
+      onCambiar: (nuevaPagina) => {
+        paginaProductos = nuevaPagina;
+        renderizarCatalogo(listaProductosFiltrados, false);
+      },
+    });
   }
 
   function filtrarCatalogo() {
@@ -476,19 +849,30 @@ const backendUrlPublico = (
     const filtrados = productosActuales.filter(
       (p) => p.nombre.toLowerCase().includes(texto) && (!categoria || p.categoria === categoria),
     );
-    renderizarCatalogo(filtrados);
+    renderizarCatalogo(filtrados, true);
   }
 
   function volverAProveedores() {
-    const haySelecciones = Object.values(carrito).some((c) => c > 0);
-    if (haySelecciones) {
-      const confirmar = confirm('⚠️ Tienes productos en el carrito.\n\n¿Deseas vaciar el carrito y volver a los proveedores?');
-      if (!confirmar) return;
-      carrito = {};
-      renderizarCarrito();
+    if (proveedorActual) {
+      guardarCarritoEmpresa(proveedorActual.id, carrito);
     }
+    try {
+      localStorage.removeItem(STORAGE_EMPRESA_ACTIVA_KEY);
+      if (window.location.search.includes('empresa=')) {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('empresa');
+        window.history.replaceState({}, '', url.pathname + url.search);
+      }
+    } catch {}
+    carrito = {};
+    renderizarCarrito();
     productosActuales = [];
     proveedorActual = null;
+    const contactoBar = document.getElementById('empresa-contacto-bar');
+    if (contactoBar) {
+      contactoBar.style.display = 'none';
+      contactoBar.innerHTML = '';
+    }
     if (campoBusqueda) campoBusqueda.value = '';
     renderizarProveedores();
   }
@@ -560,11 +944,15 @@ const backendUrlPublico = (
     const resumen = document.getElementById('resumen-carrito');
     if (!contenido) return;
 
+    if (proveedorActual) {
+      guardarCarritoEmpresa(proveedorActual.id, carrito);
+    }
+
     const ids = Object.keys(carrito).filter((id) => carrito[id] > 0);
 
     if (btnVolver && proveedorActual) {
-      btnVolver.style.opacity = ids.length > 0 ? '0.6' : '1';
-      btnVolver.title = ids.length > 0 ? 'Vacía el carrito para volver' : 'Volver a proveedores';
+      btnVolver.style.opacity = '1';
+      btnVolver.title = 'Volver a proveedores (tu carrito se guarda automáticamente)';
     }
 
     // el carrito solo existe visualmente cuando hay al menos un producto: al agregar el
@@ -588,23 +976,33 @@ const backendUrlPublico = (
         const total = Number(p.precio) * cantidad;
         subtotal += total;
 
+        const imgCarrito = p.imagenUrl ? resolverImagenBackend(p.imagenUrl) : IMG_PRODUCTO_DEFAULT;
         return `
         <div class="item-carrito">
-          ${
-            p.imagenUrl
-              ? `<img src="${escaparHtml(resolverImagenBackend(p.imagenUrl))}" alt="${escaparHtml(p.nombre)}" data-fallback="cart-product" style="width:40px;height:40px;object-fit:contain;border-radius:6px;border:1px solid #e2e8f0;flex-shrink:0">`
-              : `<div style="width:40px;height:40px;border-radius:6px;background:#f1f5f9;display:flex;align-items:center;justify-content:center;font-weight:700;color:#94a3b8;flex-shrink:0">${(p.nombre || 'P').charAt(0).toUpperCase()}</div>`
-          }
-          <div style="flex:1;min-width:0">
-            <div class="nombre-item-carrito">${p.nombre}</div>
-            <div style="font-size:0.72rem;color:#94a3b8">$${Number(p.precio).toLocaleString('es-CO')} c/u</div>
+          <div class="item-carrito-top">
+            <img src="${escaparHtml(imgCarrito)}" alt="${escaparHtml(p.nombre)}" class="item-carrito-thumb" data-fallback="cart-product" />
+            <div class="item-carrito-meta">
+              <div class="nombre-item-carrito" title="${escaparHtml(p.nombre)}">${escaparHtml(p.nombre)}</div>
+              <div class="precio-unit-carrito">$${Number(p.precio).toLocaleString('es-CO')} c/u</div>
+            </div>
+            <button type="button" class="boton-eliminar-item" data-accion="eliminar-item" data-id="${idNum}" title="Quitar del carrito" aria-label="Quitar ${escaparHtml(p.nombre)} del carrito">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="3 6 5 6 21 6"></polyline>
+                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+                <path d="M10 11v6"></path>
+                <path d="M14 11v6"></path>
+                <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
+              </svg>
+            </button>
           </div>
-          <div class="controles-cantidad">
-            <button class="boton-cantidad" data-accion="restar-item" data-id="${idNum}">−</button>
-            <input class="valor-cantidad" type="number" min="1" max="${p.stock}" value="${cantidad}" data-accion="input-cantidad" data-id="${idNum}" />
-            <button class="boton-cantidad" data-accion="sumar-item" data-id="${idNum}">+</button>
+          <div class="item-carrito-bottom">
+            <div class="controles-cantidad">
+              <button type="button" class="boton-cantidad" data-accion="restar-item" data-id="${idNum}" aria-label="Restar unidad">−</button>
+              <input class="valor-cantidad" type="number" min="1" max="${p.stock}" value="${cantidad}" data-accion="input-cantidad" data-id="${idNum}" />
+              <button type="button" class="boton-cantidad" data-accion="sumar-item" data-id="${idNum}" aria-label="Sumar unidad">+</button>
+            </div>
+            <div class="precio-item-carrito">$${total.toLocaleString('es-CO')}</div>
           </div>
-          <div class="precio-item-carrito">$${total.toLocaleString('es-CO')}</div>
         </div>`;
       })
       .join('');
@@ -669,9 +1067,11 @@ const backendUrlPublico = (
     if (producto.imagenUrl) {
       mostrarImagenModal(0);
     } else {
-      imgEl.style.display = 'none';
-      placeholderEl.style.display = 'flex';
-      placeholderEl.textContent = (producto.nombre || 'P').charAt(0).toUpperCase();
+      imgEl.dataset.fallbackApplied = '1';
+      imgEl.src = IMG_PRODUCTO_DEFAULT;
+      imgEl.alt = producto.nombre;
+      imgEl.style.display = 'block';
+      placeholderEl.style.display = 'none';
     }
     document.getElementById('mp-imagen-anterior').hidden = true;
     document.getElementById('mp-imagen-siguiente').hidden = true;
@@ -755,12 +1155,19 @@ const backendUrlPublico = (
     }
   });
 
-  // fallback de imagen rota: logo/producto -> placeholder con inicial; portada -> degradado de fondo
+  // fallback de imagen rota: producto -> imagen por defecto; logo -> inicial; portada -> degradado de fondo
   grilla.addEventListener(
     'error',
     (evento) => {
       const img = evento.target;
       if (!img.dataset?.fallback) return;
+      if (img.dataset.fallback === 'producto') {
+        if (img.dataset.fallbackApplied === '1') return;
+        img.dataset.fallbackApplied = '1';
+        img.src = IMG_PRODUCTO_DEFAULT;
+        img.style.display = 'block';
+        return;
+      }
       img.style.display = 'none';
       if (img.dataset.fallback === 'portada') return;
       const placeholder = img.nextElementSibling;
@@ -775,6 +1182,11 @@ const backendUrlPublico = (
     const id = el.dataset.id;
     if (el.dataset.accion === 'restar-item') cambiarCantidad(id, -1);
     if (el.dataset.accion === 'sumar-item') cambiarCantidad(id, 1);
+    if (el.dataset.accion === 'eliminar-item') {
+      delete carrito[Number(id)];
+      renderizarCarrito();
+      mostrarToast('Producto eliminado del carrito');
+    }
   });
 
   document.getElementById('contenido-carrito').addEventListener('change', (evento) => {
@@ -789,6 +1201,10 @@ const backendUrlPublico = (
   btnVolver?.addEventListener('click', volverAProveedores);
   campoBusqueda?.addEventListener('input', () => (proveedorActual ? filtrarCatalogo() : filtrarEmpresas()));
   selectorCategoria?.addEventListener('change', filtrarCatalogo);
+  btnEmpGrid?.addEventListener('click', () => cambiarVistaEmpresas('cuadricula'));
+  btnEmpList?.addEventListener('click', () => cambiarVistaEmpresas('lista'));
+  btnVistaTarjetas?.addEventListener('click', () => cambiarVistaProductos('tarjetas'));
+  btnVistaCuadricula?.addEventListener('click', () => cambiarVistaProductos('cuadricula'));
 
   document.getElementById('mp-cerrar')?.addEventListener('click', cerrarModalProducto);
   document.getElementById('mp-imagen-anterior')?.addEventListener('click', () => mostrarImagenModal(indiceImagenModalActual - 1, -1));
@@ -844,10 +1260,25 @@ const backendUrlPublico = (
     document.dispatchEvent(new CustomEvent('georuta:iniciar-checkout', { detail: { carrito, productosActuales, proveedorActual } }));
   });
 
-  // el checkout avisa cuando el pedido quedo creado: se vacia el carrito
+  // el checkout avisa cuando el pedido quedo creado: se vacia el carrito de esa empresa
   document.addEventListener('georuta:pedido-creado', () => {
     carrito = {};
+    if (proveedorActual) {
+      guardarCarritoEmpresa(proveedorActual.id, {});
+    }
     renderizarCarrito();
+  });
+
+  // Navegación con teclado dentro de la galería del modal de producto
+  document.addEventListener('keydown', (e) => {
+    if (!productoModalActual) return;
+    if (e.key === 'Escape') cerrarModalProducto();
+    if (e.key === 'ArrowLeft' && imagenesModalActuales.length > 1) {
+      mostrarImagenModal(indiceImagenModalActual - 1, -1);
+    }
+    if (e.key === 'ArrowRight' && imagenesModalActuales.length > 1) {
+      mostrarImagenModal(indiceImagenModalActual + 1, 1);
+    }
   });
 
   // busqueda desde la topbar del layout (evento emitido en ClienteLayout.astro)
@@ -880,9 +1311,32 @@ const backendUrlPublico = (
   });
   movimientoReducido.addEventListener('change', reiniciarTemporizadorCarrusel);
 
-  // estado inicial
+  // estado inicial: prioridad 1 = ?empresa=ID en la URL (ej. desde Inicio);
+  // prioridad 2 = empresa activa con carrito guardado en localStorage
+  const empresaQuery = new URLSearchParams(window.location.search).get('empresa');
+  const empresaGuardada = (() => {
+    try {
+      return localStorage.getItem(STORAGE_EMPRESA_ACTIVA_KEY);
+    } catch {
+      return null;
+    }
+  })();
+
+  if (
+    empresaQuery &&
+    proveedoresData.some((p) => String(p.id) === String(empresaQuery))
+  ) {
+    verProductosProveedor(Number(empresaQuery));
+  } else if (
+    empresaGuardada &&
+    contarItemsEmpresa(empresaGuardada) > 0 &&
+    proveedoresData.some((p) => String(p.id) === String(empresaGuardada))
+  ) {
+    verProductosProveedor(Number(empresaGuardada));
+  } else {
     renderizarProveedores();
-  renderizarCarrito();
+    renderizarCarrito();
+  }
 </script>
 
 <style is:global>
@@ -1203,6 +1657,56 @@ const backendUrlPublico = (
     box-shadow: 0 0 0 4px rgba(var(--primary-600-rgb), 0.12);
   }
 
+  .catalogo-empresa-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.35rem;
+  }
+
+  .empresa-contacto-bar {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.45rem 0.8rem;
+    border-radius: 12px;
+    background: #ffffff;
+    border: 1px solid #d1e7dd;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    font-size: 0.84rem;
+    color: #0f172a;
+  }
+
+  .emp-tel-txt {
+    color: #334155;
+  }
+
+  .emp-tel-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.32rem 0.65rem;
+    border-radius: 8px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    text-decoration: none;
+  }
+
+  .emp-tel-btn--call {
+    background: #eff6ff;
+    color: #1d4ed8;
+    border: 1px solid #bfdbfe;
+  }
+
+  .emp-tel-btn--wa {
+    background: #ecfdf5;
+    color: #047857;
+    border: 1px solid #a7f3d0;
+  }
+
   .boton-volver {
     display: inline-flex;
     align-items: center;
@@ -1438,6 +1942,294 @@ const backendUrlPublico = (
 
   .grilla-productos.con-productos { grid-template-columns: repeat(auto-fill, minmax(min(100%, 275px), 1fr)); }
 
+  /* ── Selector de vista (Tarjetas / Cuadrícula estilo Admin Productos) ── */
+  .cat-view-toggle {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px;
+    border-radius: 999px;
+    background: var(--secondary-100);
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .cat-view-toggle button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 40px;
+    padding: 0 14px;
+    border-radius: 999px;
+    border: none;
+    background: transparent;
+    color: var(--secondary-600);
+    font: inherit;
+    font-size: 0.82rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+  }
+
+  .cat-view-toggle button svg {
+    width: 15px;
+    height: 15px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+  }
+
+  .cat-view-toggle button.is-active {
+    background: var(--white);
+    color: var(--primary-700);
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+  }
+
+  /* ── Modo Cuadrícula compacta (réplica visual del panel de productos Admin) ── */
+  .grilla-productos.con-productos.modo-cuadricula {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.1rem;
+  }
+
+  .dos-columnas.con-carrito .grilla-productos.con-productos.modo-cuadricula {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tarjeta-producto-grid {
+    background: var(--white);
+    border: 1px solid #e5e8ec;
+    border-radius: 16px;
+    padding: 18px;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.045);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    animation: catalogo-entrada 320ms both;
+    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+  }
+
+  .tarjeta-producto-grid:hover {
+    transform: translateY(-2px);
+    border-color: var(--primary-200);
+    box-shadow: 0 12px 26px rgba(30, 58, 138, 0.09);
+  }
+
+  .pgc-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .pgc-id {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .pgc-thumb {
+    width: 56px;
+    height: 56px;
+    border-radius: 12px;
+    background: #f1f5f9;
+    overflow: hidden;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    border: 1px solid #e2e8f0;
+  }
+
+  .pgc-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .pgc-thumb-placeholder {
+    width: 100%;
+    height: 100%;
+    border-radius: 0;
+    font-size: 1.25rem;
+  }
+
+  .pgc-titles {
+    min-width: 0;
+  }
+
+  .pgc-titles h3 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 0.96rem;
+    font-weight: 700;
+    color: var(--secondary-900);
+    line-height: 1.25;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .pgc-titles span {
+    display: block;
+    margin-top: 2px;
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--secondary-500);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .pgc-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  .pgc-status .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+  }
+
+  .pgc-status.is-ok {
+    background: #ecfdf5;
+    color: #047857;
+  }
+
+  .pgc-status.is-ok .dot {
+    background: #10b981;
+  }
+
+  .pgc-status.is-zero {
+    background: #fee2e2;
+    color: #b91c1c;
+  }
+
+  .pgc-status.is-zero .dot {
+    background: #ef4444;
+  }
+
+  .pgc-desc {
+    margin: 0;
+    font-size: 0.81rem;
+    color: var(--secondary-500);
+    line-height: 1.45;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .pgc-metrics {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    border-radius: 12px;
+    background: rgba(241, 245, 249, 0.78);
+    margin-top: auto;
+  }
+
+  .pgc-metrics .lbl {
+    display: block;
+    font-size: 0.64rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: var(--secondary-500);
+  }
+
+  .pgc-metrics .price {
+    font-family: var(--font-display);
+    font-size: 1.12rem;
+    font-weight: 800;
+    color: var(--secondary-900);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pgc-metrics .stock {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--primary-700);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pgc-metrics .stock.is-zero {
+    color: #dc2626;
+  }
+
+  .pgc-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .pgc-btn-detail {
+    padding: 8px 12px;
+    border-radius: 10px;
+    border: 1px solid #cbd5e1;
+    background: var(--white);
+    color: var(--secondary-700);
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+  }
+
+  .pgc-btn-detail:hover {
+    background: #f8fafc;
+    border-color: var(--primary-300);
+    color: var(--primary-700);
+  }
+
+  .pgc-btn-add {
+    padding: 8px 12px;
+    border-radius: 10px;
+    border: none;
+    background: linear-gradient(115deg, var(--primary-800), var(--primary-600));
+    color: var(--white);
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform 0.16s ease, filter 0.16s ease, background-color 0.16s ease;
+  }
+
+  .pgc-btn-add:hover:not(:disabled) {
+    filter: brightness(1.06);
+    transform: translateY(-1px);
+  }
+
+  .pgc-btn-add.agregado {
+    background: var(--green-500);
+  }
+
+  .pgc-btn-add:disabled {
+    background: var(--secondary-200);
+    color: var(--secondary-400);
+    cursor: default;
+  }
+
+  @media (max-width: 1080px) {
+    .grilla-productos.con-productos.modo-cuadricula {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 640px) {
+    .grilla-productos.con-productos.modo-cuadricula,
+    .dos-columnas.con-carrito .grilla-productos.con-productos.modo-cuadricula {
+      grid-template-columns: 1fr;
+    }
+  }
+
   .producto-imagen-wrap {
     position: relative;
     display: flex;
@@ -1569,9 +2361,54 @@ const backendUrlPublico = (
   }
 
   .titulo-carrito { margin-bottom: 1rem; color: var(--secondary-900); font-size: 1rem; font-weight: 700; }
-  .item-carrito { display: flex; align-items: center; gap: 0.65rem; padding: 0.75rem 0; border-bottom: 1px solid var(--secondary-100); }
-  .nombre-item-carrito { flex: 1; color: var(--secondary-800); font-size: 0.8rem; font-weight: 700; }
-  .controles-cantidad { display: flex; align-items: center; gap: 0.3rem; }
+  .item-carrito {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    padding: 0.85rem 0;
+    border-bottom: 1px solid var(--secondary-100);
+  }
+  .item-carrito-top {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.7rem;
+  }
+  .item-carrito-thumb {
+    width: 44px;
+    height: 44px;
+    object-fit: cover;
+    border-radius: 10px;
+    border: 1px solid #e2e8f0;
+    background: #f8fafc;
+    flex-shrink: 0;
+  }
+  .item-carrito-meta {
+    flex: 1;
+    min-width: 0;
+  }
+  .nombre-item-carrito {
+    color: var(--secondary-800);
+    font-size: 0.88rem;
+    font-weight: 700;
+    line-height: 1.3;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .precio-unit-carrito {
+    margin-top: 2px;
+    font-size: 0.74rem;
+    color: #64748b;
+  }
+  .item-carrito-bottom {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding-left: 54px;
+  }
+  .controles-cantidad { display: flex; align-items: center; gap: 0.35rem; }
 
   .boton-cantidad {
     display: flex;
@@ -1592,6 +2429,27 @@ const backendUrlPublico = (
   .boton-cantidad:hover { border-color: var(--primary-200); background: var(--primary-50); color: var(--primary-700); }
   .valor-cantidad { width: 38px; padding: 0.25rem; border: 1px solid var(--secondary-200); border-radius: 999px; outline: none; text-align: center; font-size: 0.8rem; font-weight: 700; }
   .precio-item-carrito { width: 62px; color: var(--secondary-800); font-size: 0.8rem; font-weight: 700; text-align: right; }
+  .boton-eliminar-item {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border: 1px solid #fecaca;
+    border-radius: 8px;
+    background: #fef2f2;
+    color: #dc2626;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease, transform 160ms ease;
+  }
+  .boton-eliminar-item svg { width: 14px; height: 14px; }
+  .boton-eliminar-item:hover {
+    background: #dc2626;
+    border-color: #dc2626;
+    color: #ffffff;
+    transform: scale(1.06);
+  }
   .separador-carrito { margin: 1rem 0; border: 0; border-top: 1px solid var(--secondary-100); }
   .fila-total { display: flex; justify-content: space-between; margin-bottom: 0.55rem; }
   .etiqueta-total { color: var(--secondary-500); font-size: 0.84rem; }
@@ -1811,5 +2669,906 @@ const backendUrlPublico = (
   @keyframes empresas-marca-entrada-movil {
     from { opacity: 0; transform: scale(0.92); }
     to { opacity: 1; transform: scale(1); }
+  }
+
+  /* ══════════════════════════════════════════════════════════
+     REDISEÑO CATÁLOGO (Alineado con Landing + Carrito Sidebar Fijo #9, #10, #11)
+     ══════════════════════════════════════════════════════════ */
+  .zona-contenido:has(#dos-columnas[data-vista="empresas"]) {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    padding: clamp(20px, 2.5vw, 34px) clamp(18px, 3.5vw, 52px) 64px;
+  }
+
+  #dos-columnas[data-vista="empresas"] {
+    display: block;
+    height: auto;
+  }
+
+  #dos-columnas[data-vista="empresas"] > .catalogo-vista {
+    display: block;
+  }
+
+  #dos-columnas[data-vista="empresas"] .catalogo-intro,
+  #dos-columnas[data-vista="empresas"] .barra-busqueda {
+    display: flex;
+  }
+
+  #dos-columnas[data-vista="empresas"] #grilla-productos {
+    display: grid;
+  }
+
+  /* ── Ocultar filtro de categorías cuando se listan empresas ── */
+  #dos-columnas[data-vista="empresas"] .selector-categoria {
+    display: none;
+  }
+
+  /* ── Pasarela profesional neutra con cuadro tipo museo (Empresas destacadas) ── */
+  #dos-columnas[data-vista="empresas"] .empresas-carrusel {
+    height: auto;
+    min-height: 0;
+    padding: 0;
+    margin-bottom: 18px;
+    border: 1px solid #d5dce6;
+    border-radius: 20px;
+    box-shadow: 0 10px 26px rgba(15, 23, 42, 0.06);
+    background: linear-gradient(125deg, #eef2f6 0%, #e4e9f0 100%);
+  }
+
+  #dos-columnas[data-vista="empresas"] .empresas-carrusel-contenido {
+    position: relative;
+    inset: auto;
+  }
+
+  #dos-columnas[data-vista="empresas"] .empresas-slide {
+    position: relative;
+    inset: auto;
+    display: block;
+    padding: 0;
+    background: linear-gradient(125deg, #eef2f6 0%, #e4e9f0 100%);
+  }
+
+  #dos-columnas[data-vista="empresas"] .empresas-carrusel-controles {
+    bottom: 12px;
+    left: 28px;
+    right: 24px;
+  }
+
+  #dos-columnas[data-vista="empresas"] .empresas-slide::after {
+    display: none;
+  }
+
+  .empresas-slide-grid {
+    position: relative;
+    z-index: 3;
+    display: grid;
+    grid-template-columns: minmax(320px, 46%) minmax(0, 54%);
+    align-items: stretch;
+    min-height: 224px;
+    width: 100%;
+  }
+
+  #dos-columnas[data-vista="empresas"] .empresas-slide-texto {
+    width: 100%;
+    max-width: none;
+    padding: 22px 24px 48px 28px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+
+  .empresas-slide-meta-top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+
+  #dos-columnas[data-vista="empresas"] .empresas-slide-etiqueta {
+    margin-bottom: 0;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: rgba(29, 78, 216, 0.08);
+    border: 1px solid rgba(29, 78, 216, 0.18);
+    color: var(--cli-brand-dark, #0037b0);
+    font-size: 0.66rem;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+  }
+
+  .empresas-slide-contador {
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: #ffffff;
+    border: 1px solid #dbe4f5;
+    color: #475569;
+    font-size: 0.7rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  #dos-columnas[data-vista="empresas"] .empresas-slide-texto h2 {
+    max-width: 24ch;
+    margin: 0 0 6px;
+    font-family: var(--cli-font-display);
+    font-size: clamp(1.35rem, 2.2vw, 1.85rem);
+    font-weight: 800;
+    letter-spacing: -0.025em;
+    line-height: 1.12;
+    color: var(--cli-ink, #0d1c2e);
+  }
+
+  #dos-columnas[data-vista="empresas"] .empresas-slide-texto p {
+    max-width: 60ch;
+    margin: 0 0 10px;
+    font-size: 0.86rem;
+    line-height: 1.48;
+    color: var(--cli-muted, #475569);
+    -webkit-line-clamp: 2;
+  }
+
+  .empresas-slide-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+
+  .empresas-slide-chips span {
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.92);
+    border: 1px solid #dce4f5;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: #334155;
+  }
+
+  .empresas-slide-acciones {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+
+  #dos-columnas[data-vista="empresas"] .empresas-slide-accion {
+    min-height: 36px;
+    padding: 7px 16px;
+    font-size: 0.84rem;
+    border-radius: 10px;
+  }
+
+  .empresas-slide-verificada {
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: #047857;
+  }
+
+  .empresas-slide-carrito-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    background: #006948;
+    color: #ffffff;
+    font-size: 0.74rem;
+    font-weight: 700;
+  }
+
+  .empresas-slide-visual {
+    position: relative;
+    display: flex;
+    align-items: stretch;
+    justify-content: center;
+    cursor: pointer;
+    overflow: hidden;
+    clip-path: polygon(8% 0, 100% 0, 100% 100%, 0% 100%);
+    background: #dde3ec;
+  }
+
+  .empresas-slide-escena {
+    position: relative;
+    width: 100%;
+    min-height: 224px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px 32px 46px 54px;
+  }
+
+  /* Cuadro minimalista tipo museo / galería */
+  .empresas-slide-museo {
+    position: relative;
+    width: min(360px, 88%);
+    height: 152px;
+    border-radius: 12px;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    padding: 14px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    box-shadow:
+      0 0 0 6px rgba(255, 255, 255, 0.52),
+      0 14px 30px rgba(15, 23, 42, 0.1);
+    transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+  }
+
+  .empresas-slide-visual:hover .empresas-slide-museo {
+    transform: translateY(-3px);
+    border-color: #94a3b8;
+    box-shadow:
+      0 0 0 6px rgba(255, 255, 255, 0.7),
+      0 18px 36px rgba(15, 23, 42, 0.14);
+  }
+
+  .empresas-slide-hero-img {
+    display: block;
+    transition: transform 0.3s ease;
+  }
+
+  .empresas-slide-hero-img.es-logo {
+    width: 100%;
+    height: 100%;
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+  }
+
+  .empresas-slide-hero-img.es-portada {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .empresas-slide-visual:hover .empresas-slide-hero-img.es-logo {
+    transform: scale(1.03);
+  }
+
+  .empresas-slide-visual:hover .empresas-slide-hero-img.es-portada {
+    transform: scale(1.04);
+  }
+
+  .empresas-slide-museo .empresas-slide-logo-placeholder {
+    width: 84px;
+    height: 84px;
+    border-radius: 20px;
+    background: #334155;
+    color: #ffffff;
+    font-family: var(--cli-font-display);
+    font-size: 2.4rem;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* ── Modo Lista para Empresas ── */
+  .grilla-productos.empresas-modo-lista {
+    grid-template-columns: 1fr !important;
+    gap: 12px !important;
+  }
+
+  .tarjeta-proveedor-lista {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    padding: 16px 20px;
+    border-radius: 18px;
+    background: #ffffff;
+    border: 1px solid var(--cli-border, #dce4f5);
+    box-shadow: var(--cli-shadow-xs);
+    cursor: pointer;
+    animation: catalogo-entrada 280ms both;
+    transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .tarjeta-proveedor-lista:hover {
+    transform: translateY(-2px);
+    border-color: var(--cli-brand, #1d4ed8);
+    box-shadow: var(--cli-shadow-md);
+  }
+
+  .emp-lista-logo {
+    width: 68px;
+    height: 68px;
+    border-radius: 16px;
+    background: #f8faff;
+    border: 1px solid #e2e8f0;
+    overflow: hidden;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 6px;
+  }
+
+  .emp-lista-logo img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+  }
+
+  .emp-lista-logo .logo-placeholder-cat {
+    border-radius: 10px;
+    font-size: 1.45rem;
+  }
+
+  .emp-lista-info {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .emp-lista-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 4px;
+  }
+
+  .emp-lista-head h3 {
+    margin: 0;
+    font-family: var(--cli-font-display);
+    font-size: 1.08rem;
+    font-weight: 800;
+    color: var(--cli-ink, #0d1c2e);
+  }
+
+  .emp-lista-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 700;
+  }
+
+  .emp-lista-badge-ok {
+    background: #ecfdf5;
+    color: #047857;
+  }
+
+  .emp-lista-badge-ok span {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: #10b981;
+  }
+
+  .emp-lista-badge-cart {
+    background: #006948;
+    color: #ffffff;
+  }
+
+  .emp-lista-info p {
+    margin: 0;
+    font-size: 0.88rem;
+    color: var(--cli-muted, #526075);
+    line-height: 1.45;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .emp-lista-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 18px;
+    border-radius: 12px;
+    border: 1px solid #c4d1ec;
+    background: #eff4ff;
+    color: var(--cli-brand-dark, #0037b0);
+    font: inherit;
+    font-size: 0.86rem;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+  }
+
+  .tarjeta-proveedor-lista:hover .emp-lista-btn,
+  .emp-lista-btn:hover {
+    background: var(--cli-brand, #1d4ed8);
+    border-color: var(--cli-brand, #1d4ed8);
+    color: #ffffff;
+  }
+
+  /* ── Paginación (Empresas y Productos) ── */
+  .paginacion-catalogo {
+    margin-top: 24px;
+    padding: 14px 18px;
+    border-radius: 16px;
+    background: #ffffff;
+    border: 1px solid var(--cli-border, #dce4f5);
+    box-shadow: var(--cli-shadow-xs);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .paginacion-catalogo[hidden] {
+    display: none;
+  }
+
+  .pag-resumen {
+    font-size: 0.84rem;
+    color: var(--cli-muted, #526075);
+  }
+
+  .pag-resumen strong {
+    color: var(--cli-ink, #0d1c2e);
+    font-weight: 700;
+  }
+
+  .pag-controles {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .pag-btn {
+    min-width: 36px;
+    height: 36px;
+    padding: 0 11px;
+    border-radius: 10px;
+    border: 1px solid #dce4f5;
+    background: #f8faff;
+    color: #334155;
+    font: inherit;
+    font-size: 0.82rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+  }
+
+  .pag-btn:hover:not(:disabled):not(.is-active) {
+    background: #eff4ff;
+    border-color: var(--cli-brand, #1d4ed8);
+    color: var(--cli-brand-dark, #0037b0);
+  }
+
+  .pag-btn.is-active {
+    background: var(--cli-brand, #1d4ed8);
+    border-color: var(--cli-brand, #1d4ed8);
+    color: #ffffff;
+    box-shadow: 0 4px 12px rgba(29, 78, 216, 0.25);
+  }
+
+  .pag-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .pag-ellipsis {
+    padding: 0 4px;
+    color: #94a3b8;
+    font-weight: 700;
+  }
+
+  @media (max-width: 860px) {
+    .empresas-slide-grid {
+      grid-template-columns: 1fr;
+    }
+
+    #dos-columnas[data-vista="empresas"] .empresas-slide-texto {
+      padding: 18px 20px 14px;
+    }
+
+    .empresas-slide-visual {
+      clip-path: none;
+      border-left: none;
+      border-top: 1px solid rgba(255, 255, 255, 0.8);
+    }
+
+    .empresas-slide-escena {
+      min-height: 140px;
+      padding: 14px 20px 44px;
+    }
+
+    .empresas-slide-hero-img.es-logo {
+      height: 104px;
+    }
+
+    .tarjeta-proveedor-lista {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+
+    .emp-lista-btn {
+      width: 100%;
+      justify-content: center;
+    }
+  }
+
+  .catalogo-intro {
+    align-items: flex-end;
+    margin: 0 0 20px;
+  }
+
+  .catalogo-eyebrow {
+    color: var(--cli-brand, #1d4ed8);
+    font-family: var(--cli-font-display);
+    font-size: 0.78rem;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+  }
+
+  .catalogo-intro h1 {
+    font-family: var(--cli-font-display);
+    font-size: clamp(2rem, 3.6vw, 3rem);
+    font-weight: 800;
+    letter-spacing: -0.035em;
+    line-height: 1.08;
+    color: var(--cli-ink, #0d1c2e);
+    margin: 6px 0;
+  }
+
+  .catalogo-intro p {
+    color: var(--cli-muted, #526075);
+    font-size: 0.98rem;
+  }
+
+  .catalogo-cantidad {
+    background: #e6eeff;
+    border: 1px solid #c4d1ec;
+    color: var(--cli-brand-dark, #0037b0);
+    font-size: 0.86rem;
+    font-weight: 700;
+    padding: 7px 15px;
+  }
+
+  .barra-busqueda {
+    background: #ffffff;
+    border: 1px solid var(--cli-border, #dce4f5);
+    border-radius: 16px;
+    padding: 8px;
+    box-shadow: var(--cli-shadow-xs);
+    margin-bottom: 24px;
+  }
+
+  .barra-busqueda .campo-busqueda,
+  .barra-busqueda .selector-categoria {
+    min-height: 44px;
+    border-radius: 12px;
+    background: #f4f7ff;
+    font-size: 0.94rem;
+  }
+
+  .barra-busqueda .campo-busqueda:focus,
+  .barra-busqueda .selector-categoria:focus {
+    background: #ffffff;
+    border-color: var(--cli-brand, #1d4ed8);
+    box-shadow: 0 0 0 4px rgba(29, 78, 216, 0.1);
+  }
+
+  .catalogo-empresa-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.35rem;
+  }
+
+  .empresa-contacto-bar {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.45rem 0.8rem;
+    border-radius: 12px;
+    background: #ffffff;
+    border: 1px solid #d1e7dd;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    font-size: 0.84rem;
+    color: #0f172a;
+  }
+
+  .emp-tel-txt {
+    color: #334155;
+  }
+
+  .emp-tel-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.32rem 0.65rem;
+    border-radius: 8px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    text-decoration: none;
+  }
+
+  .emp-tel-btn--call {
+    background: #eff6ff;
+    color: #1d4ed8;
+    border: 1px solid #bfdbfe;
+  }
+
+  .emp-tel-btn--wa {
+    background: #ecfdf5;
+    color: #047857;
+    border: 1px solid #a7f3d0;
+  }
+
+  .boton-volver {
+    background: #ffffff;
+    border: 1px solid var(--cli-border-strong, #c4d1ec);
+    color: var(--cli-ink, #0d1c2e);
+    padding: 10px 18px;
+    font-size: 0.92rem;
+    margin-bottom: 18px;
+  }
+
+  .boton-volver:hover {
+    background: #eff4ff;
+    border-color: var(--cli-brand, #1d4ed8);
+    color: var(--cli-brand-dark, #0037b0);
+  }
+
+  .grilla-productos,
+  .grilla-productos:not(.con-productos),
+  .grilla-productos.con-productos {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 285px), 1fr));
+    justify-content: stretch;
+    gap: 22px;
+  }
+
+  /* Tarjetas de empresa y producto más ricas y con profundidad (#9) */
+  .tarjeta-proveedor,
+  .tarjeta-producto {
+    border: 1px solid var(--cli-border, #dce4f5);
+    border-radius: 22px;
+    background: #ffffff;
+    box-shadow: var(--cli-shadow-xs);
+    transition: transform 0.28s cubic-bezier(0.2, 0.7, 0.2, 1), box-shadow 0.28s ease, border-color 0.22s ease;
+  }
+
+  .tarjeta-proveedor:hover,
+  .tarjeta-producto:hover {
+    border-color: var(--cli-brand, #1d4ed8);
+    box-shadow: var(--cli-shadow-md);
+    transform: translateY(-5px);
+  }
+
+  .producto-imagen-wrap {
+    height: 245px;
+    background: linear-gradient(145deg, #f4f7ff 0%, #eaf1ff 100%);
+    border-bottom: 1px solid #eef2ff;
+  }
+
+  .producto-imagen {
+    padding: 1.15rem;
+    transition: transform 0.45s cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+
+  .tarjeta-producto:hover .producto-imagen {
+    transform: scale(1.07);
+  }
+
+  .producto-info {
+    padding: 18px 20px 10px;
+    gap: 6px;
+  }
+
+  .categoria-producto {
+    display: inline-flex;
+    align-self: flex-start;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: #e6eeff;
+    color: var(--cli-brand-dark, #0037b0);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+  }
+
+  .nombre-producto {
+    font-family: var(--cli-font-display);
+    font-size: 1.12rem;
+    font-weight: 800;
+    color: var(--cli-ink, #0d1c2e);
+    line-height: 1.3;
+    margin-top: 2px;
+  }
+
+  .desc-producto {
+    font-size: 0.9rem;
+    color: var(--cli-muted, #526075);
+    line-height: 1.5;
+  }
+
+  .precio-producto {
+    font-family: var(--cli-font-display);
+    font-size: 1.5rem;
+    font-weight: 800;
+    color: var(--cli-brand-dark, #0037b0);
+    margin-top: 6px;
+  }
+
+  .stock-producto {
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--cli-live, #006e2d);
+  }
+
+  .boton-ver-catalogo {
+    border: 1px solid #c4d1ec;
+    background: #eff4ff;
+    color: var(--cli-brand-dark, #0037b0);
+    border-radius: 12px;
+    font-size: 0.92rem;
+  }
+
+  .boton-ver-catalogo:hover,
+  .tarjeta-proveedor:hover .boton-ver-catalogo {
+    background: var(--cli-brand, #1d4ed8);
+    border-color: var(--cli-brand, #1d4ed8);
+    color: #ffffff;
+  }
+
+  .boton-agregar-carrito,
+  .boton-confirmar-pedido,
+  .modal-producto-btn-agregar {
+    border-radius: 12px;
+    background: linear-gradient(135deg, var(--cli-brand-dark, #0037b0), var(--cli-brand, #1d4ed8));
+    color: #ffffff;
+    min-height: 46px;
+    font-size: 0.94rem;
+  }
+
+  .boton-agregar-carrito:hover:not(:disabled),
+  .boton-confirmar-pedido:hover,
+  .modal-producto-btn-agregar:hover {
+    box-shadow: 0 10px 24px rgba(29, 78, 216, 0.3);
+    filter: brightness(1.06);
+    transform: translateY(-2px);
+  }
+
+  .empresas-slide-accion {
+    background: var(--cli-brand, #1d4ed8);
+    color: #ffffff;
+    border: none;
+    border-radius: 12px;
+    font-size: 0.92rem;
+    box-shadow: 0 8px 20px rgba(29, 78, 216, 0.25);
+  }
+
+  .empresas-slide-accion:hover {
+    background: var(--cli-brand-dark, #0037b0);
+  }
+
+  /* ── CARRITO SIDEBAR FIJO Y ANIMADO AL LADO DERECHO (#11) ── */
+  .dos-columnas,
+  .dos-columnas.con-carrito {
+    display: block;
+  }
+
+  .catalogo-vista {
+    transition: padding-right 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .dos-columnas.con-carrito .catalogo-vista {
+    padding-right: 392px;
+  }
+
+  .columna-carrito {
+    display: none;
+  }
+
+  .dos-columnas.con-carrito .columna-carrito {
+    display: block;
+    position: fixed;
+    top: 74px;
+    right: 0;
+    bottom: 0;
+    width: 372px;
+    z-index: 90;
+    animation: cliCartSlideIn 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+
+  .panel-carrito {
+    position: static;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    padding: 24px 22px;
+    border: none;
+    border-left: 1px solid var(--cli-border, #dce4f5);
+    border-radius: 0;
+    background: rgba(255, 255, 255, 0.98);
+    backdrop-filter: blur(16px);
+    box-shadow: -12px 0 36px rgba(13, 28, 46, 0.1);
+  }
+
+  .titulo-carrito {
+    font-family: var(--cli-font-display);
+    font-size: 1.35rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: var(--cli-ink, #0d1c2e);
+    padding-bottom: 14px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid var(--cli-border, #dce4f5);
+    flex-shrink: 0;
+  }
+
+  #contenido-carrito {
+    flex: 1;
+    overflow-y: auto;
+    padding-right: 4px;
+  }
+
+  #resumen-carrito {
+    flex-shrink: 0;
+    padding-top: 8px;
+  }
+
+  .nombre-item-carrito {
+    font-size: 0.9rem;
+  }
+
+  .precio-item-carrito {
+    width: auto;
+    font-size: 0.94rem;
+    font-weight: 800;
+    color: var(--cli-ink, #0d1c2e);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .etiqueta-total,
+  .valor-total {
+    font-size: 0.94rem;
+  }
+
+  .valor-total.grande {
+    font-family: var(--cli-font-display);
+    color: var(--cli-brand-dark, #0037b0);
+    font-weight: 800;
+    font-size: 1.45rem;
+  }
+
+  /* Refuerzo de modal centrado en el viewport (#10) */
+  .modal-producto-overlay {
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 2500 !important;
+  }
+
+  @media (max-width: 1024px) {
+    .dos-columnas.con-carrito .catalogo-vista {
+      padding-right: 0;
+      padding-bottom: 24px;
+    }
+
+    .dos-columnas.con-carrito .columna-carrito {
+      position: static;
+      width: 100%;
+      margin-top: 24px;
+      animation: cliFadeOnly 0.25s ease;
+    }
+
+    .panel-carrito {
+      height: auto;
+      border: 1px solid var(--cli-border, #dce4f5);
+      border-radius: 22px;
+      box-shadow: var(--cli-shadow-md);
+    }
   }
 </style>

@@ -1,7 +1,5 @@
 ---
 // src/components/admin/PagosAdmin.astro
-// panel de pagos del admin — puerto de Views/Admin/Pagos.cshtml + la parte de pagos de
-
 export interface PagoAdmin {
   id: number;
   idPedido: number;
@@ -36,221 +34,1198 @@ interface Props {
 
 const { pagosIniciales, metricasIniciales: m, serieDiariaInicial } = Astro.props;
 
-// formatea moneda igual que el resto del panel admin (es-CO, sin decimales)
-const fmt = (n: number) => '$' + Math.round(Number(n)).toLocaleString('es-CO');
-
-// mes actual en español — reemplaza el DateTime.Now con CultureInfo("es-ES") del original
+const fmt = (n: number) => '$' + Math.round(Number(n || 0)).toLocaleString('es-CO');
 const mesActual = new Date().toLocaleDateString('es-CO', { month: 'long' });
 
-// si no hay ningun pago todavia, se muestra el mensaje vacio en vez del resumen
-const totalPagos = m.totalAprobados + m.totalRechazados + m.pagosPendientes;
+// Rango de fechas real de la serie diaria (ej. "14 Nov – 27 Nov")
+const mesesCortos = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+function formatearDiaMes(iso: string): string {
+  const partes = String(iso || '').split('-');
+  if (partes.length < 3) return iso;
+  const mesIdx = Math.max(0, Math.min(11, Number(partes[1]) - 1));
+  return `${Number(partes[2])} ${mesesCortos[mesIdx]}`;
+}
 
-// ── grafico de barras (ultimos 14 dias) — mismo calculo que renderGraficoIngresos() del
-// original, resuelto aqui en el servidor en vez de con js en el navegador
-const ANCHO = 700;
-const ALTO = 140;
-const PAD_INFERIOR = 24;
-const PAD_SUPERIOR = 10;
-const maxSerie = Math.max(...serieDiariaInicial.map((d) => d.total), 1);
-const anchoBarra = ANCHO / (serieDiariaInicial.length || 1);
-const espacio = anchoBarra * 0.28;
+const rangoFechas =
+  serieDiariaInicial.length >= 2
+    ? `${formatearDiaMes(serieDiariaInicial[0].fecha)} – ${formatearDiaMes(serieDiariaInicial[serieDiariaInicial.length - 1].fecha)}`
+    : serieDiariaInicial.length === 1
+      ? formatearDiaMes(serieDiariaInicial[0].fecha)
+      : 'Últimos 14 días';
 
-const barras = serieDiariaInicial.map((d, i) => {
-  const alturaMax = ALTO - PAD_INFERIOR - PAD_SUPERIOR;
-  const altura = d.total > 0 ? Math.max((d.total / maxSerie) * alturaMax, 3) : 2;
-  const x = i * anchoBarra + espacio / 2;
-  const y = ALTO - PAD_INFERIOR - altura;
-  const anchoRect = anchoBarra - espacio;
-  const esHoy = i === serieDiariaInicial.length - 1;
-  // la fecha llega como "YYYY-MM-DD" desde Pago.model.ObtenerSerieDiaria — la paso a "DD/MM"
-  const [anio, mes, dia] = d.fecha.split('-');
-  return { x, y, anchoRect, altura, esHoy, valor: fmt(d.total), etiqueta: `${dia}/${mes}`, fecha: d.fecha };
+// Cálculo SVG del gráfico de área/línea con datos reales
+const SVG_W = 840;
+const SVG_H = 180;
+const PAD_X = 30;
+const PAD_TOP = 24;
+const BASE_Y = 150;
+const maxValor = Math.max(...serieDiariaInicial.map((d) => Number(d.total || 0)), 1);
+
+const puntosGrafico = serieDiariaInicial.map((d, idx) => {
+  const total = Number(d.total || 0);
+  const count = serieDiariaInicial.length;
+  const x = count > 1 ? PAD_X + (idx * (SVG_W - PAD_X * 2)) / (count - 1) : SVG_W / 2;
+  const y = total > 0 ? BASE_Y - (total / maxValor) * (BASE_Y - PAD_TOP) : BASE_Y;
+  return {
+    x: Math.round(x * 10) / 10,
+    y: Math.round(y * 10) / 10,
+    date: formatearDiaMes(d.fecha),
+    value: fmt(total),
+    rawTotal: total,
+  };
 });
+
+const linePath = puntosGrafico.length
+  ? puntosGrafico.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ')
+  : '';
+
+const areaPath = puntosGrafico.length
+  ? `${linePath} L ${puntosGrafico[puntosGrafico.length - 1].x} ${BASE_Y + 10} L ${puntosGrafico[0].x} ${BASE_Y + 10} Z`
+  : '';
 ---
 
-<div class="encabezado-sec" style="margin-bottom:1rem">
-  <div>
-    <h1 style="font-size:1.3rem;font-weight:800;color:var(--gris-900)">💳 Pagos</h1>
-    <p style="font-size:0.82rem;color:var(--gris-500);margin-top:2px">
-      Ingresos en línea recibidos vía Wompi
-    </p>
-  </div>
-</div>
-
-<!-- metricas -->
-<div class="grilla-metricas">
-  <div class="metrica-card accent-verde">
-    <div class="metrica-label">Saldo total recibido</div>
-    <div class="metrica-valor">{fmt(m.saldoTotal)}</div>
-    <div class="metrica-sub">pagos aprobados</div>
-  </div>
-  <div class="metrica-card accent-azul">
-    <div class="metrica-label">Pagos del mes</div>
-    <div class="metrica-valor">{fmt(m.pagosMes)}</div>
-    <div class="metrica-sub">{mesActual}</div>
-  </div>
-  <div class="metrica-card accent-amber">
-    <div class="metrica-label">Pagos pendientes</div>
-    <div class="metrica-valor">{m.pagosPendientes}</div>
-    <div class="metrica-sub">por confirmar</div>
-  </div>
-  <div class="metrica-card accent-violeta">
-    <div class="metrica-label">Ticket promedio</div>
-    <div class="metrica-valor">{fmt(m.ticketPromedio)}</div>
-    <div class="metrica-sub">por transacción</div>
-  </div>
-</div>
-
-<!-- resumen de pagos -->
-<div class="panel-card" style="margin-top:1rem">
-  <div class="panel-card-header">
-    <span class="titulo-sec">Resumen de pagos con Wompi</span>
-  </div>
-  <div class="panel-card-body">
-    {totalPagos === 0 ? (
-      <p style="color:#94a3b8;font-size:0.85rem;text-align:center;padding:1rem">
-        Aún no se han registrado pagos.
-      </p>
-    ) : (
-      <div style="display:flex;gap:2rem;flex-wrap:wrap">
-        <div style="display:flex;align-items:center;gap:8px">
-          <span class="badge badge-verde" style="font-size:.75rem">✅ {m.totalAprobados}</span>
-          <span style="font-size:.82rem;color:var(--gris-500)">aprobados</span>
-        </div>
-        <div style="display:flex;align-items:center;gap:8px">
-          <span class="badge badge-amber" style="font-size:.75rem">⏳ {m.pagosPendientes}</span>
-          <span style="font-size:.82rem;color:var(--gris-500)">pendientes</span>
-        </div>
-        <div style="display:flex;align-items:center;gap:8px">
-          <span class="badge badge-rojo" style="font-size:.75rem">❌ {m.totalRechazados}</span>
-          <span style="font-size:.82rem;color:var(--gris-500)">rechazados</span>
-        </div>
+<section class="pg-root">
+  <!-- Cabecera de Pagos -->
+  <header class="pg-header">
+    <div class="pg-header-left">
+      <div class="pg-title-icon">
+        <span class="material-symbols-outlined">credit_card</span>
       </div>
-    )}
-  </div>
-</div>
+      <div>
+        <h1 class="pg-title">Pagos</h1>
+        <p class="pg-subtitle">Ingresos en línea recibidos vía Wompi</p>
+      </div>
+    </div>
 
-<!-- mini grafico de ingresos -->
-<div class="panel-card" style="margin-top:1rem">
-  <div class="panel-card-header">
-    <span class="titulo-sec">Ingresos — últimos 14 días</span>
-  </div>
-  <div class="panel-card-body">
-    <div style="height:140px">
-      {serieDiariaInicial.length === 0 ? (
-        <p style="color:#94a3b8;font-size:0.85rem;text-align:center">Sin datos aún.</p>
+    <div class="pg-header-right">
+      <span class="pg-gateway-pill">
+        <span class="pg-gateway-dot"></span>
+        Pasarela Wompi conectada
+      </span>
+      <button type="button" class="pg-btn-export" id="btn-exportar-pagos">
+        <span class="material-symbols-outlined">download</span>
+        <span>Exportar reporte</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- 4 Tarjetas KPI con barra superior de acento -->
+  <section class="pg-kpi-grid">
+    <article class="pg-kpi-card" style="--pg-delay: 0ms">
+      <div class="pg-kpi-bar pg-kpi-bar--indigo"></div>
+      <div class="pg-kpi-body">
+        <div class="pg-kpi-head">
+          <span class="pg-kpi-label">SALDO TOTAL RECIBIDO</span>
+          <span class="material-symbols-outlined pg-kpi-icon pg-kpi-icon--indigo">account_balance_wallet</span>
+        </div>
+        <div class="pg-kpi-val">{fmt(m.saldoTotal)}</div>
+        <span class="pg-kpi-sub">pagos aprobados</span>
+      </div>
+    </article>
+
+    <article class="pg-kpi-card" style="--pg-delay: 60ms">
+      <div class="pg-kpi-bar pg-kpi-bar--tint"></div>
+      <div class="pg-kpi-body">
+        <div class="pg-kpi-head">
+          <span class="pg-kpi-label">PAGOS DEL MES</span>
+          <span class="material-symbols-outlined pg-kpi-icon pg-kpi-icon--tint">calendar_month</span>
+        </div>
+        <div class="pg-kpi-val">{fmt(m.pagosMes)}</div>
+        <span class="pg-kpi-sub pg-kpi-sub--cap">{mesActual}</span>
+      </div>
+    </article>
+
+    <article class="pg-kpi-card" style="--pg-delay: 120ms">
+      <div class="pg-kpi-bar pg-kpi-bar--slate"></div>
+      <div class="pg-kpi-body">
+        <div class="pg-kpi-head">
+          <span class="pg-kpi-label">PAGOS PENDIENTES</span>
+          <span class="material-symbols-outlined pg-kpi-icon pg-kpi-icon--slate">hourglass_top</span>
+        </div>
+        <div class="pg-kpi-val">{m.pagosPendientes}</div>
+        <span class="pg-kpi-sub">por confirmar</span>
+      </div>
+    </article>
+
+    <article class="pg-kpi-card" style="--pg-delay: 180ms">
+      <div class="pg-kpi-bar pg-kpi-bar--mint"></div>
+      <div class="pg-kpi-body">
+        <div class="pg-kpi-head">
+          <span class="pg-kpi-label">TICKET PROMEDIO</span>
+          <span class="material-symbols-outlined pg-kpi-icon pg-kpi-icon--mint">receipt</span>
+        </div>
+        <div class="pg-kpi-val">{fmt(m.ticketPromedio)}</div>
+        <span class="pg-kpi-sub">por transacción</span>
+      </div>
+    </article>
+  </section>
+
+  <!-- Resumen de pagos con Wompi (Píldoras de filtro) -->
+  <section class="pg-summary-card">
+    <div class="pg-summary-text">
+      <h2 class="pg-section-title">Resumen de pagos con Wompi</h2>
+      <p class="pg-section-sub">Filtra las transacciones recientes por estado de liquidación</p>
+    </div>
+
+    <div class="pg-pills-row" id="wompi-status-pills">
+      <button type="button" class="pg-pill pg-pill--ok" data-filter="aprobado">
+        <span class="material-symbols-outlined pg-icon-fill">check_circle</span>
+        <span>{m.totalAprobados} aprobados</span>
+      </button>
+      <button type="button" class="pg-pill pg-pill--pending" data-filter="pendiente">
+        <span class="material-symbols-outlined">schedule</span>
+        <span>{m.pagosPendientes} pendientes</span>
+      </button>
+      <button type="button" class="pg-pill pg-pill--err" data-filter="rechazado">
+        <span class="material-symbols-outlined">cancel</span>
+        <span>{m.totalRechazados} rechazados</span>
+      </button>
+      <button type="button" class="pg-pill pg-pill--all is-active" data-filter="todos">
+        <span>Ver todos</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- Gráfico de ingresos (14 días) + Tabla de Últimas Transacciones -->
+  <section class="pg-main-card">
+    <div class="pg-chart-header">
+      <div>
+        <h2 class="pg-section-title">Ingresos — últimos 14 días</h2>
+        <p class="pg-section-sub">Tendencia diaria de recaudos aprobados en COP</p>
+      </div>
+
+      <div class="pg-chart-meta">
+        <span class="pg-legend">
+          <span class="pg-legend-dot"></span>
+          <span>Ingresos diarios</span>
+        </span>
+        <span class="pg-date-chip">{rangoFechas}</span>
+      </div>
+    </div>
+
+    <div class="pg-chart-box">
+      {puntosGrafico.length === 0 ? (
+        <div class="pg-chart-empty">
+          <span class="material-symbols-outlined">show_chart</span>
+          <span>Sin datos de ingresos registrados aún.</span>
+        </div>
       ) : (
-        <svg viewBox={`0 0 ${ANCHO} ${ALTO}`} style="width:100%;height:100%" preserveAspectRatio="none">
-          {barras.map((b) => (
-            <g>
-              <rect
-                x={b.x} y={b.y} width={b.anchoRect} height={b.altura} rx="3"
-                fill={b.esHoy ? 'var(--violeta-600)' : 'var(--azul-500)'}
-                opacity={b.altura > 2 ? '0.9' : '0.25'}
-              >
-                <title>{b.fecha}: {b.valor}</title>
-              </rect>
-              <text
-                x={b.x + b.anchoRect / 2} y={ALTO - 6} text-anchor="middle"
-                font-size="9" fill="var(--gris-400)" font-family="var(--mono)"
-              >
-                {b.etiqueta}
-              </text>
-            </g>
-          ))}
-        </svg>
+        <>
+          <div class="pg-chart-tooltip" id="chart-tooltip">
+            <span class="pg-tooltip-date" id="tooltip-date"></span>
+            <span class="pg-tooltip-val" id="tooltip-value"></span>
+          </div>
+          <svg
+            class="pg-chart-svg"
+            id="revenue-chart"
+            viewBox={`0 0 ${SVG_W} ${SVG_H}`}
+            preserveAspectRatio="none"
+          >
+            <defs>
+              <linearGradient id="pgAreaGrad" x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0%" stop-color="#4f46e5" stop-opacity="0.22"></stop>
+                <stop offset="100%" stop-color="#4f46e5" stop-opacity="0"></stop>
+              </linearGradient>
+            </defs>
+            <path d={areaPath} fill="url(#pgAreaGrad)"></path>
+            <path
+              d={linePath}
+              fill="none"
+              stroke="#4f46e5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="3"
+            ></path>
+            <g id="chart-points"></g>
+          </svg>
+        </>
       )}
     </div>
-  </div>
-</div>
 
-<!-- tabla de pagos recientes -->
-<div class="panel-card" style="margin-top:1rem">
-  <div class="panel-card-header" style="flex-wrap:wrap;gap:10px">
-    <span class="titulo-sec">Pagos recientes</span>
-    <div class="barra-filtros">
-      <input class="input-busqueda" id="buscar-pago" placeholder="Cliente o #pedido..." />
-      <select class="input-busqueda" id="filtro-pasarela" style="width:160px">
-        <option value="wompi">Wompi</option>
-      </select>
-      <select class="input-busqueda" id="filtro-estado-pago" style="width:150px">
-        <option value="">Todos los estados</option>
-        <option value="aprobado">Aprobado</option>
-        <option value="pendiente">Pendiente</option>
-        <option value="rechazado">Rechazado</option>
-      </select>
+    <!-- Últimas transacciones -->
+    <div class="pg-tx-section">
+      <div class="pg-tx-header">
+        <h3 class="pg-section-title">Últimas transacciones</h3>
+        <div class="pg-tx-controls">
+          <div class="pg-search-wrap">
+            <span class="material-symbols-outlined pg-search-icon">search</span>
+            <input
+              type="text"
+              class="pg-search-input"
+              id="buscar-pago"
+              placeholder="Buscar cliente, #pedido o referencia..."
+              autocomplete="off"
+            />
+          </div>
+          <span class="pg-tx-count" id="tx-count-label">
+            Mostrando {pagosIniciales.length} {pagosIniciales.length === 1 ? 'transacción' : 'transacciones'}
+          </span>
+        </div>
+      </div>
+
+      <div class="pg-table-wrap">
+        <table class="pg-table">
+          <thead>
+            <tr>
+              <th>Referencia</th>
+              <th>Cliente</th>
+              <th>Método</th>
+              <th>Fecha</th>
+              <th>Estado</th>
+              <th class="pg-th-right">Monto</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-pagos"></tbody>
+        </table>
+      </div>
+      <div class="adm-pagination" id="pag-pagos-admin" role="navigation" aria-label="Paginación de pagos" hidden></div>
     </div>
-  </div>
-  <div class="panel-card-body" style="padding:0">
-    <table class="tabla-admin">
-      <thead>
-        <tr>
-          <th>Pedido</th>
-          <th>Cliente</th>
-          <th>Pasarela</th>
-          <th>Referencia</th>
-          <th>Monto</th>
-          <th>Estado</th>
-          <th>Fecha</th>
-        </tr>
-      </thead>
-      <tbody id="tbody-pagos"></tbody>
-    </table>
-  </div>
-</div>
+  </section>
 
-<script define:vars={{ pagosIniciales }}>
-  // los pagos ya vienen resueltos por ssr; este script solo filtra en memoria,
-  // no vuelve a pedirle nada al backend (esta vista es de solo lectura)
-  const pagos = pagosIniciales;
+  <!-- Toast -->
+  <div class="pg-toast" id="pg-toast" role="status" aria-live="polite">
+    <span class="material-symbols-outlined pg-toast-icon" id="pg-toast-icon">check_circle</span>
+    <span id="pg-toast-msg">Reporte exportado</span>
+  </div>
+</section>
 
-  const badgeEstadoPago = {
-    aprobado: { clase: 'badge-verde', icono: '✅', texto: 'Aprobado' },
-    pendiente: { clase: 'badge-amber', icono: '⏳', texto: 'Pendiente' },
-    rechazado: { clase: 'badge-rojo', icono: '❌', texto: 'Rechazado' },
-    contra_entrega: { clase: 'badge-slate', icono: '💵', texto: 'Contra entrega' },
+<script define:vars={{ pagosIniciales, puntosGrafico }}>
+  const pagos = pagosIniciales ?? [];
+  const chartData = puntosGrafico ?? [];
+  let estadoActivo = 'todos';
+  let toastTimer = null;
+
+  function escapar(texto) {
+    return String(texto ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function fmtMonto(n) {
+    return '$' + Math.round(Number(n || 0)).toLocaleString('es-CO');
+  }
+
+  function formatearFechaTx(iso) {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return String(iso);
+    return d.toLocaleDateString('es-CO', {
+      day: '2-digit',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  }
+
+  function mostrarToast(msg, esError = false) {
+    const toast = document.getElementById('pg-toast');
+    const txt = document.getElementById('pg-toast-msg');
+    const icon = document.getElementById('pg-toast-icon');
+    if (!toast || !txt || !icon) return;
+    txt.textContent = msg;
+    icon.textContent = esError ? 'error' : 'check_circle';
+    toast.classList.toggle('is-error', esError);
+    toast.classList.add('is-visible');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove('is-visible'), 2600);
+  }
+
+  // ─── Puntos interactivos del gráfico SVG ───
+  const pointsGroup = document.getElementById('chart-points');
+  const tooltip = document.getElementById('chart-tooltip');
+  const tooltipDate = document.getElementById('tooltip-date');
+  const tooltipValue = document.getElementById('tooltip-value');
+
+  if (pointsGroup && tooltip && tooltipDate && tooltipValue && chartData.length) {
+    chartData.forEach((pt) => {
+      const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      circle.setAttribute('cx', String(pt.x));
+      circle.setAttribute('cy', String(pt.y));
+      circle.setAttribute('r', '5');
+      circle.setAttribute('fill', '#ffffff');
+      circle.setAttribute('stroke', '#4f46e5');
+      circle.setAttribute('stroke-width', '2.5');
+      circle.style.cursor = 'pointer';
+      circle.style.transition = 'r 0.15s ease';
+
+      circle.addEventListener('mouseenter', () => {
+        circle.setAttribute('r', '7');
+        tooltipDate.textContent = pt.date;
+        tooltipValue.textContent = pt.value;
+        const leftPct = (pt.x / 840) * 100;
+        const topPct = (pt.y / 180) * 100;
+        tooltip.style.left = `clamp(8px, calc(${leftPct}% - 42px), calc(100% - 110px))`;
+        tooltip.style.top = `max(6px, calc(${topPct}% - 54px))`;
+        tooltip.classList.add('is-visible');
+      });
+
+      circle.addEventListener('mouseleave', () => {
+        circle.setAttribute('r', '5');
+        tooltip.classList.remove('is-visible');
+      });
+
+      pointsGroup.appendChild(circle);
+    });
+  }
+
+  // ─── Tabla y filtros ───
+  const mapaEstados = {
+    aprobado: { clase: 'pg-badge--ok', texto: 'Aprobado' },
+    pendiente: { clase: 'pg-badge--pending', texto: 'Pendiente' },
+    rechazado: { clase: 'pg-badge--err', texto: 'Rechazado' },
+    contra_entrega: { clase: 'pg-badge--slate', texto: 'Contra entrega' },
   };
 
-  const fmtMonto = (n) => '$' + Number(n).toLocaleString('es-CO');
+  function obtenerFiltrados() {
+    const q = (document.getElementById('buscar-pago')?.value ?? '').toLowerCase().trim();
+    return pagos.filter((p) => {
+      const matchEstado = estadoActivo === 'todos' || p.estadoPago === estadoActivo;
+      const matchQuery =
+        !q ||
+        String(p.cliente ?? '').toLowerCase().includes(q) ||
+        String(p.idPedido ?? '').includes(q) ||
+        String(p.referencia ?? '').toLowerCase().includes(q) ||
+        String(p.metodoPago ?? '').toLowerCase().includes(q);
+      return matchEstado && matchQuery;
+    });
+  }
 
-  function renderPagos(lista) {
-    const tbody = document.getElementById('tbody-pagos');
-    if (!tbody) return;
-    if (!lista.length) {
-      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#94a3b8;padding:2rem">Aún no se han registrado pagos.</td></tr>`;
+  let paginaPagos = 1;
+  const PAGOS_POR_PAGINA = 10;
+
+  function renderPaginacionPagos(total, totalPaginas) {
+    const pagEl = document.getElementById('pag-pagos-admin');
+    if (!pagEl) return;
+    if (total <= 0 || totalPaginas <= 1) {
+      pagEl.hidden = true;
+      pagEl.innerHTML = '';
       return;
     }
-    tbody.innerHTML = lista
+    const inicio = (paginaPagos - 1) * PAGOS_POR_PAGINA + 1;
+    const fin = Math.min(total, paginaPagos * PAGOS_POR_PAGINA);
+    const paginas = [];
+    for (let i = 1; i <= totalPaginas; i++) {
+      if (i === 1 || i === totalPaginas || Math.abs(i - paginaPagos) <= 1) paginas.push(i);
+      else if (paginas[paginas.length - 1] !== '...') paginas.push('...');
+    }
+    pagEl.hidden = false;
+    pagEl.innerHTML = `
+      <span class="adm-pag-info">Mostrando <strong>${inicio}–${fin}</strong> de <strong>${total}</strong> transacciones</span>
+      <div class="adm-pag-controls">
+        <button type="button" class="adm-pag-btn" data-pag="${paginaPagos - 1}" ${paginaPagos <= 1 ? 'disabled' : ''}>← Anterior</button>
+        ${paginas.map((n) => n === '...' ? '<span class="adm-pag-ellipsis">…</span>' : `<button type="button" class="adm-pag-btn ${n === paginaPagos ? 'is-active' : ''}" data-pag="${n}">${n}</button>`).join('')}
+        <button type="button" class="adm-pag-btn" data-pag="${paginaPagos + 1}" ${paginaPagos >= totalPaginas ? 'disabled' : ''}>Siguiente →</button>
+      </div>`;
+    pagEl.querySelectorAll('button[data-pag]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const dest = Number(btn.getAttribute('data-pag'));
+        if (!Number.isFinite(dest) || dest < 1 || dest > totalPaginas || dest === paginaPagos) return;
+        paginaPagos = dest;
+        renderPagos(false);
+        document.querySelector('.pg-tx-section')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
+    });
+  }
+
+  function renderPagos(reiniciarPagina = false) {
+    if (reiniciarPagina) paginaPagos = 1;
+    const tbody = document.getElementById('tbody-pagos');
+    const countLabel = document.getElementById('tx-count-label');
+    if (!tbody) return;
+
+    const lista = obtenerFiltrados();
+
+    if (countLabel) {
+      countLabel.textContent = `Mostrando ${lista.length} ${lista.length === 1 ? 'transacción' : 'transacciones'}`;
+    }
+
+    if (!lista.length) {
+      renderPaginacionPagos(0, 0);
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="6" class="pg-empty-cell">
+            <div class="pg-empty-state">
+              <span class="material-symbols-outlined">receipt_long</span>
+              <span>No hay transacciones para el filtro seleccionado.</span>
+            </div>
+          </td>
+        </tr>`;
+      return;
+    }
+
+    const total = lista.length;
+    const totalPaginas = Math.max(1, Math.ceil(total / PAGOS_POR_PAGINA));
+    if (paginaPagos > totalPaginas) paginaPagos = totalPaginas;
+    const inicio = (paginaPagos - 1) * PAGOS_POR_PAGINA;
+    const visibles = lista.slice(inicio, inicio + PAGOS_POR_PAGINA);
+
+    tbody.innerHTML = visibles
       .map((p) => {
-        const est = badgeEstadoPago[p.estadoPago] || { clase: 'badge-slate', icono: '📋', texto: p.estadoPago };
-        const fechaTxt = p.fecha ? new Date(p.fecha).toLocaleString('es-CO') : '—';
-        return `<tr>
-          <td class="celda-mono">#PED-${p.idPedido}</td>
-          <td style="font-weight:600">${p.cliente}</td>
-          <td style="font-size:.82rem">💳 Wompi</td>
-          <td style="font-size:.78rem;color:var(--gris-500)">${p.referencia || '—'}</td>
-          <td style="font-weight:700">${fmtMonto(p.monto)}</td>
-          <td><span class="badge ${est.clase}">${est.icono} ${est.texto}</span></td>
-          <td style="font-size:.75rem;color:#94a3b8">${fechaTxt}</td>
+        const est = mapaEstados[p.estadoPago] ?? { clase: 'pg-badge--slate', texto: p.estadoPago || 'Registrado' };
+        const refPrincipal = p.referencia ? escapar(p.referencia) : `#PED-${p.idPedido}`;
+        const subRef = p.referencia ? `Pedido #PED-${p.idPedido}` : 'Wompi';
+        const metodo = p.metodoPago && p.metodoPago !== '—' ? p.metodoPago : (p.pasarela || 'Wompi');
+
+        return `
+        <tr class="pg-tx-row">
+          <td>
+            <div class="pg-ref-cell">
+              <span class="pg-ref-code">${refPrincipal}</span>
+              <span class="pg-ref-sub">${escapar(subRef)}</span>
+            </div>
+          </td>
+          <td class="pg-client-cell">${escapar(p.cliente || 'Cliente')}</td>
+          <td class="pg-method-cell">${escapar(metodo)}</td>
+          <td class="pg-date-cell">${escapar(formatearFechaTx(p.fecha))}</td>
+          <td>
+            <span class="pg-badge ${est.clase}">${escapar(est.texto)}</span>
+          </td>
+          <td class="pg-amount-cell">${fmtMonto(p.monto)}</td>
         </tr>`;
       })
       .join('');
+    renderPaginacionPagos(total, totalPaginas);
   }
 
-  function filtrarPagos() {
-    const texto = document.getElementById('buscar-pago')?.value.toLowerCase() ?? '';
-    const estado = document.getElementById('filtro-estado-pago')?.value ?? '';
-    renderPagos(
-      pagos.filter(
-        (p) =>
-          (p.cliente.toLowerCase().includes(texto) || String(p.idPedido).includes(texto)) &&
-          (!estado || p.estadoPago === estado),
-      ),
+  // ─── Exportar reporte CSV ───
+  function exportarReporteCSV() {
+    const lista = obtenerFiltrados();
+    if (!lista.length) {
+      mostrarToast('No hay transacciones para exportar', true);
+      return;
+    }
+
+    const cabeceras = ['Pedido', 'Referencia', 'Cliente', 'Pasarela', 'Método', 'Estado', 'Fecha', 'Monto (COP)'];
+    const filas = lista.map((p) =>
+      [
+        `#PED-${p.idPedido}`,
+        p.referencia || '—',
+        p.cliente || '',
+        p.pasarela || 'Wompi',
+        p.metodoPago || 'Wompi',
+        p.estadoPago || '',
+        p.fecha ? new Date(p.fecha).toLocaleString('es-CO') : '—',
+        Math.round(Number(p.monto || 0)),
+      ]
+        .map((v) => `"${String(v).replace(/"/g, '""')}"`)
+        .join(','),
     );
+
+    const csv = '\uFEFF' + [cabeceras.join(','), ...filas].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `georuta_pagos_${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    mostrarToast(`Reporte exportado (${lista.length} transacciones)`);
   }
 
-  document.getElementById('buscar-pago')?.addEventListener('input', filtrarPagos);
-  document.getElementById('filtro-estado-pago')?.addEventListener('change', filtrarPagos);
+  // ─── Listeners ───
+  document.querySelectorAll('#wompi-status-pills .pg-pill').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      estadoActivo = btn.getAttribute('data-filter') || 'todos';
+      document.querySelectorAll('#wompi-status-pills .pg-pill').forEach((el) => el.classList.remove('is-active'));
+      btn.classList.add('is-active');
+      renderPagos();
+    });
+  });
 
-  renderPagos(pagos); // render inicial (la pasarela activa es Wompi)
+  document.getElementById('buscar-pago')?.addEventListener('input', renderPagos);
+  document.getElementById('btn-exportar-pagos')?.addEventListener('click', exportarReporteCSV);
+
+  // Animación de entrada de KPIs
+  requestAnimationFrame(() => {
+    document.querySelectorAll('.pg-kpi-card').forEach((card) => card.classList.add('is-ready'));
+  });
+
+  renderPagos();
 </script>
+
+<style is:global>
+  .pg-root {
+    display: flex;
+    flex-direction: column;
+    gap: 1.4rem;
+    padding-bottom: 2rem;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    color: #181c1f;
+  }
+
+  /* ─── Header ─── */
+  .pg-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  .pg-header-left {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+  }
+
+  .pg-title-icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    background: #e2dfff;
+    color: #3525cd;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 2px 6px rgba(53, 37, 205, 0.1);
+    flex-shrink: 0;
+  }
+
+  .pg-title-icon .material-symbols-outlined {
+    font-size: 22px;
+    font-variation-settings: 'FILL' 1;
+  }
+
+  .pg-title {
+    margin: 0;
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+    font-size: 21px;
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: -0.015em;
+    color: #181c1f;
+  }
+
+  .pg-subtitle {
+    margin: 2px 0 0;
+    font-size: 12.5px;
+    color: #464555;
+  }
+
+  .pg-header-right {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+  }
+
+  .pg-gateway-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.45rem 0.9rem;
+    border-radius: 999px;
+    background: #ffffff;
+    border: 1px solid rgba(199, 196, 216, 0.45);
+    box-shadow: 0 1px 4px rgba(24, 28, 31, 0.04);
+    font-size: 12px;
+    font-weight: 600;
+    color: #464555;
+  }
+
+  .pg-gateway-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #005338;
+    animation: pgPulse 2s infinite;
+  }
+
+  @keyframes pgPulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+  }
+
+  .pg-btn-export {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.56rem 1rem;
+    border-radius: 10px;
+    border: none;
+    background: #4f46e5;
+    color: #ffffff;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgba(79, 70, 229, 0.22);
+    transition: background 0.18s, transform 0.15s;
+  }
+
+  .pg-btn-export:hover {
+    background: #3525cd;
+    transform: translateY(-1px);
+  }
+
+  .pg-btn-export:active {
+    transform: translateY(0);
+  }
+
+  .pg-btn-export .material-symbols-outlined {
+    font-size: 18px;
+  }
+
+  /* ─── 4 KPI Cards ─── */
+  .pg-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1.15rem;
+  }
+
+  .pg-kpi-card {
+    background: #ffffff;
+    border: 1px solid rgba(199, 196, 216, 0.42);
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 1px 4px rgba(24, 28, 31, 0.04);
+    opacity: 0;
+    transform: translateY(10px);
+    transition: opacity 0.45s ease var(--pg-delay, 0ms), transform 0.45s ease var(--pg-delay, 0ms), box-shadow 0.2s ease;
+  }
+
+  .pg-kpi-card.is-ready {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  .pg-kpi-card:hover {
+    box-shadow: 0 8px 22px rgba(53, 37, 205, 0.08);
+    transform: translateY(-2px);
+  }
+
+  .pg-kpi-bar {
+    height: 3px;
+    width: 100%;
+  }
+
+  .pg-kpi-bar--indigo { background: #4f46e5; }
+  .pg-kpi-bar--tint { background: #4d44e3; }
+  .pg-kpi-bar--slate { background: #4d5f80; }
+  .pg-kpi-bar--mint { background: #005338; }
+
+  .pg-kpi-body {
+    padding: 1.25rem 1.3rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+  }
+
+  .pg-kpi-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .pg-kpi-label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: #464555;
+    text-transform: uppercase;
+  }
+
+  .pg-kpi-icon {
+    font-size: 18px;
+  }
+
+  .pg-kpi-icon--indigo { color: #3525cd; }
+  .pg-kpi-icon--tint { color: #4d44e3; }
+  .pg-kpi-icon--slate { color: #4d5f80; }
+  .pg-kpi-icon--mint { color: #005338; }
+
+  .pg-kpi-val {
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+    font-size: clamp(1.45rem, 2vw, 1.75rem);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: #181c1f;
+    font-variant-numeric: tabular-nums;
+    margin-top: 0.25rem;
+  }
+
+  .pg-kpi-sub {
+    font-size: 12px;
+    color: #464555;
+  }
+
+  .pg-kpi-sub--cap {
+    text-transform: capitalize;
+  }
+
+  /* ─── Summary Card ─── */
+  .pg-summary-card {
+    background: #ffffff;
+    border: 1px solid rgba(199, 196, 216, 0.42);
+    border-radius: 14px;
+    padding: 1.25rem 1.4rem;
+    box-shadow: 0 1px 4px rgba(24, 28, 31, 0.04);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  .pg-section-title {
+    margin: 0;
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+    font-size: 16px;
+    font-weight: 700;
+    color: #181c1f;
+  }
+
+  .pg-section-sub {
+    margin: 0.2rem 0 0;
+    font-size: 12.5px;
+    color: #464555;
+  }
+
+  .pg-pills-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.55rem;
+  }
+
+  .pg-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.48rem 0.95rem;
+    border-radius: 999px;
+    border: 2px solid transparent;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+  }
+
+  .pg-pill:hover {
+    transform: translateY(-1px);
+  }
+
+  .pg-pill .material-symbols-outlined {
+    font-size: 18px;
+  }
+
+  .pg-icon-fill {
+    font-variation-settings: 'FILL' 1;
+  }
+
+  .pg-pill--ok {
+    background: #6ffbbe;
+    color: #002113;
+  }
+
+  .pg-pill--ok.is-active {
+    border-color: #005338;
+    box-shadow: 0 4px 12px rgba(0, 83, 56, 0.18);
+  }
+
+  .pg-pill--pending {
+    background: #c6d7fe;
+    color: #364767;
+  }
+
+  .pg-pill--pending.is-active {
+    border-color: #4d5f80;
+    box-shadow: 0 4px 12px rgba(77, 95, 128, 0.18);
+  }
+
+  .pg-pill--err {
+    background: #ffdad6;
+    color: #93000a;
+  }
+
+  .pg-pill--err.is-active {
+    border-color: #ba1a1a;
+    box-shadow: 0 4px 12px rgba(186, 26, 26, 0.18);
+  }
+
+  .pg-pill--all {
+    background: #f1f4f8;
+    color: #464555;
+    font-size: 12.5px;
+  }
+
+  .pg-pill--all.is-active {
+    background: #e2dfff;
+    color: #3525cd;
+    border-color: rgba(53, 37, 205, 0.35);
+  }
+
+  /* ─── Main Card (Chart + Table) ─── */
+  .pg-main-card {
+    background: #ffffff;
+    border: 1px solid rgba(199, 196, 216, 0.42);
+    border-radius: 14px;
+    padding: 1.4rem;
+    box-shadow: 0 1px 4px rgba(24, 28, 31, 0.04);
+    display: flex;
+    flex-direction: column;
+    gap: 1.35rem;
+  }
+
+  .pg-chart-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.85rem;
+  }
+
+  .pg-chart-meta {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    flex-wrap: wrap;
+  }
+
+  .pg-legend {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 12px;
+    font-weight: 500;
+    color: #464555;
+  }
+
+  .pg-legend-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #4f46e5;
+  }
+
+  .pg-date-chip {
+    padding: 0.3rem 0.7rem;
+    border-radius: 8px;
+    background: #f1f4f8;
+    font-size: 12px;
+    font-weight: 600;
+    color: #181c1f;
+  }
+
+  .pg-chart-box {
+    position: relative;
+    width: 100%;
+    height: 220px;
+    background: rgba(241, 244, 248, 0.65);
+    border-radius: 12px;
+    padding: 1rem;
+    box-sizing: border-box;
+  }
+
+  .pg-chart-svg {
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+
+  .pg-chart-empty {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    color: #777587;
+    font-size: 13.5px;
+  }
+
+  .pg-chart-empty .material-symbols-outlined {
+    font-size: 30px;
+    color: #c7c4d8;
+  }
+
+  .pg-chart-tooltip {
+    position: absolute;
+    z-index: 20;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+    background: #2d3134;
+    color: #eef1f5;
+    padding: 0.42rem 0.65rem;
+    border-radius: 9px;
+    box-shadow: 0 8px 18px rgba(0, 0, 0, 0.18);
+    display: flex;
+    flex-direction: column;
+    min-width: 84px;
+  }
+
+  .pg-chart-tooltip.is-visible {
+    opacity: 1;
+  }
+
+  .pg-tooltip-date {
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: #c3c0ff;
+  }
+
+  .pg-tooltip-val {
+    font-size: 13.5px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ─── Transactions Table ─── */
+  .pg-tx-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+    padding-top: 0.25rem;
+  }
+
+  .pg-tx-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .pg-tx-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .pg-search-wrap {
+    position: relative;
+    width: 260px;
+  }
+
+  .pg-search-icon {
+    position: absolute;
+    left: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 18px;
+    color: #464555;
+    pointer-events: none;
+  }
+
+  .pg-search-input {
+    width: 100%;
+    box-sizing: border-box;
+    background: #f1f4f8;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    padding: 0.48rem 0.8rem 0.48rem 2.2rem;
+    font-size: 13px;
+    color: #181c1f;
+    outline: none;
+    transition: background 0.2s, border-color 0.2s;
+  }
+
+  .pg-search-input:focus {
+    background: #ffffff;
+    border-color: rgba(79, 70, 229, 0.45);
+  }
+
+  .pg-tx-count {
+    font-size: 12px;
+    font-weight: 500;
+    color: #464555;
+    white-space: nowrap;
+  }
+
+  .pg-table-wrap {
+    overflow-x: auto;
+    border-radius: 12px;
+    border: 1px solid rgba(199, 196, 216, 0.35);
+  }
+
+  .pg-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+  }
+
+  .pg-table thead tr {
+    background: #f1f4f8;
+    color: #464555;
+  }
+
+  .pg-table th {
+    padding: 0.72rem 1rem;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .pg-th-right {
+    text-align: right;
+  }
+
+  .pg-tx-row {
+    background: #ffffff;
+    border-top: 1px solid rgba(224, 227, 231, 0.65);
+    transition: background 0.15s ease;
+  }
+
+  .pg-tx-row:hover {
+    background: #f7fafe;
+  }
+
+  .pg-table td {
+    padding: 0.9rem 1rem;
+    vertical-align: middle;
+    font-size: 13.5px;
+  }
+
+  .pg-ref-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  .pg-ref-code {
+    font-weight: 700;
+    color: #3525cd;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pg-ref-sub {
+    font-size: 11.5px;
+    color: #777587;
+  }
+
+  .pg-client-cell {
+    font-weight: 500;
+    color: #181c1f;
+  }
+
+  .pg-method-cell,
+  .pg-date-cell {
+    font-size: 12.5px;
+    color: #464555;
+    white-space: nowrap;
+  }
+
+  .pg-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.25rem 0.65rem;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .pg-badge--ok {
+    background: #6ffbbe;
+    color: #002113;
+  }
+
+  .pg-badge--pending {
+    background: #c6d7fe;
+    color: #364767;
+  }
+
+  .pg-badge--err {
+    background: #ffdad6;
+    color: #93000a;
+  }
+
+  .pg-badge--slate {
+    background: #ebeef2;
+    color: #464555;
+  }
+
+  .pg-amount-cell {
+    text-align: right;
+    font-weight: 700;
+    color: #181c1f;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .pg-empty-cell {
+    text-align: center;
+    padding: 2.25rem 1rem !important;
+    color: #777587;
+  }
+
+  .pg-empty-state {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .pg-empty-state .material-symbols-outlined {
+    font-size: 30px;
+    color: #c7c4d8;
+  }
+
+  /* ─── Toast ─── */
+  .pg-toast {
+    position: fixed;
+    right: 24px;
+    bottom: 24px;
+    z-index: 1200;
+    background: #2d3134;
+    color: #eef1f5;
+    padding: 0.78rem 1.05rem;
+    border-radius: 12px;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.18);
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    font-size: 13.5px;
+    font-weight: 600;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(10px);
+    transition: opacity 0.25s ease, transform 0.25s ease;
+  }
+
+  .pg-toast.is-visible {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  .pg-toast-icon {
+    font-size: 20px;
+    color: #4edea3;
+  }
+
+  .pg-toast.is-error .pg-toast-icon {
+    color: #ffdad6;
+  }
+
+  /* ─── Responsive ─── */
+  @media (max-width: 1080px) {
+    .pg-kpi-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 640px) {
+    .pg-kpi-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .pg-search-wrap {
+      width: 100%;
+    }
+
+    .pg-tx-controls {
+      width: 100%;
+    }
+  }
+</style>

@@ -17,3 +17,13 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     headers: { 'Content-Type': 'application/json' },
   });
 };
+
+export const DELETE: APIRoute = async ({ cookies }) => {
+  const token = obtenerToken(cookies);
+  const respuesta = await llamarBackend('/cliente/perfil/foto', { metodo: 'DELETE', token });
+
+  return new Response(JSON.stringify(respuesta.datos), {
+    status: respuesta.status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+};

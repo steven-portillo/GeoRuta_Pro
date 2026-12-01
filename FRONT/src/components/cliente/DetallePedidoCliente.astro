@@ -3,6 +3,12 @@
 // port de Views/Cliente/DetallePedido.cshtml + DetallePedido.css + DetallePedido.js del proyecto c#.
 // todo lo estatico se pinta en el servidor; el script del final solo maneja pestañas, mapas y websocket.
 
+interface RepartidorAsignado {
+  nombre: string;
+  telefono: string;
+  imagenUrl: string;
+}
+
 interface Cabecera {
   id: number;
   fecha: string;
@@ -13,6 +19,7 @@ interface Cabecera {
   estado: string;
   empresa: string;
   empresaLogo: string;
+  empresaTelefono?: string;
   alias?: string;
   direccion: string;
   latitud: number | string | null;
@@ -21,6 +28,7 @@ interface Cabecera {
   pasarela: string;
   fechaPago: string;
   codigoEntrega: string;
+  repartidor?: RepartidorAsignado | null;
 }
 
 interface Item {
@@ -115,22 +123,66 @@ const subtotal = items.reduce((suma, item) => suma + Number(item.subtotal), 0);
 const envio = Math.max(Number(cabecera.total) - subtotal, 0);
 
 // ── pago ──
+const estadoPagoNorm = cabecera.pagoConfirmado
+  ? 'aprobado'
+  : cabecera.estadoPago === 'contra_entrega'
+    ? (cancelado ? 'cancelado' : 'pendiente')
+    : (cabecera.estadoPago || 'pendiente').toLowerCase();
+
 const CLASE_PAGO: Record<string, string> = {
   aprobado: 'aprobado',
   pendiente: 'pendiente',
   rechazado: 'rechazado',
-  contra_entrega: 'contra',
+  fallido: 'rechazado',
+  cancelado: 'rechazado',
 };
 const ICONO_PAGO: Record<string, string> = {
   aprobado: '✅',
   pendiente: '⏳',
   rechazado: '❌',
-  contra_entrega: '💵',
+  fallido: '❌',
+  cancelado: '❌',
 };
-const clasePago = CLASE_PAGO[cabecera.estadoPago] ?? 'pendiente';
-const iconoPago = ICONO_PAGO[cabecera.estadoPago] ?? '⏳';
-const textoEstadoPago = cabecera.estadoPago.replace('_', ' ');
-const textoMetodoPago = cabecera.metodoPago === 'online' ? '💳 Online' : '💵 Contra entrega';
+const ETIQUETA_PAGO: Record<string, string> = {
+  aprobado: 'Aprobado',
+  pendiente: 'Pendiente',
+  rechazado: 'Rechazado',
+  fallido: 'Fallido',
+  cancelado: 'Cancelado',
+};
+const clasePago = CLASE_PAGO[estadoPagoNorm] ?? 'pendiente';
+const iconoPago = ICONO_PAGO[estadoPagoNorm] ?? '⏳';
+const textoEstadoPago = ETIQUETA_PAGO[estadoPagoNorm] ?? 'Pendiente';
+const textoMetodoPago = cabecera.metodoPago === 'online' ? 'Online' : 'Contra entrega';
+
+// ── repartidor asignado ──
+const repartidor = cabecera.repartidor ?? null;
+const repartidorTelLimpio = (repartidor?.telefono ?? '').replace(/[^\d+]/g, '');
+const repartidorDigitos = repartidorTelLimpio.replace(/\D/g, '');
+const repartidorWaNumero =
+  repartidorDigitos.length === 10
+    ? `57${repartidorDigitos}`
+    : repartidorDigitos;
+const repartidorWaUrl = repartidorWaNumero
+  ? `https://wa.me/${repartidorWaNumero}?text=${encodeURIComponent(`Hola ${repartidor?.nombre || ''}, te escribo por mi pedido #${cabecera.id} de GeoRuta.`)}`
+  : '';
+const repartidorIniciales = (repartidor?.nombre || 'R')
+  .split(/\s+/)
+  .filter(Boolean)
+  .slice(0, 2)
+  .map((s) => s[0])
+  .join('')
+  .toUpperCase();
+
+// ── empresa contacto ──
+const empresaTelefono = (cabecera.empresaTelefono ?? '').trim();
+const empresaTelLimpio = empresaTelefono.replace(/[^\d+]/g, '');
+const empresaDigitos = empresaTelLimpio.replace(/\D/g, '');
+const empresaWaNumero = empresaDigitos.length === 10 ? `57${empresaDigitos}` : empresaDigitos;
+const empresaWaUrl = empresaWaNumero
+  ? `https://wa.me/${empresaWaNumero}?text=${encodeURIComponent(`Hola ${cabecera.empresa}, te escribo por mi pedido #${cabecera.id} en GeoRuta.`)}`
+  : '';
+const pedidoFinalizado = entregado || cancelado;
 
 // ── rastreo ──
 const latitud = cabecera.latitud === null || cabecera.latitud === '' ? NaN : Number(cabecera.latitud);
@@ -177,15 +229,22 @@ const datosCliente = {
     <a href="/cliente/pedidos" class="dp-btn-volver">← Mis pedidos</a>
     <div class="dp-titulo">Pedido <span>#PED-{cabecera.id}</span></div>
     <div class="dp-badge-top">
+      {entregado && (
+        <a href="/cliente/resenas?tab=pendientes" class="dp-btn-calificar">
+          ⭐ Calificar pedido
+        </a>
+      )}
       <span class={`badge-estado badge-${uiEstado.clase}`}>{uiEstado.icono} {cabecera.estado}</span>
     </div>
   </div>
 
-  <!-- ── pestañas principales ── -->
-  <div class="dp-tabs-bar">
-    <button type="button" class="dp-tab-btn dp-tab-activo" data-tab="pedido">📦 Mi pedido</button>
-    <button type="button" class="dp-tab-btn" data-tab="rastreo">{textoTabRastreo}</button>
-  </div>
+  <!-- ── pestañas principales (Rastreo en vivo solo cuando está En tránsito) ── -->
+  {enTransito && (
+    <div class="dp-tabs-bar">
+      <button type="button" class="dp-tab-btn dp-tab-activo" data-tab="pedido">📦 Mi pedido</button>
+      <button type="button" class="dp-tab-btn" data-tab="rastreo">{textoTabRastreo}</button>
+    </div>
+  )}
 
   <!-- ════════ panel: mi pedido ════════ -->
   <div id="dp-panel-pedido">
@@ -252,16 +311,15 @@ const datosCliente = {
                                     class="item-galeria-img"
                                     data-fallback="item"
                                   />
-                                  <span class="item-galeria-placeholder" style="display:none">
-                                    {item.nombre.charAt(0).toUpperCase()}
-                                  </span>
                                 </div>
                               ))
                             ) : (
                               <div class="item-galeria-slide">
-                                <span class="item-galeria-placeholder">
-                                  {item.nombre.charAt(0).toUpperCase()}
-                                </span>
+                                <img
+                                  src="/img/producto-default.svg"
+                                  alt={item.nombre}
+                                  class="item-galeria-img"
+                                />
                               </div>
                             )}
                           </div>
@@ -308,6 +366,82 @@ const datosCliente = {
             <li><span>Total</span><span>{fmt(cabecera.total)}</span></li>
           </ul>
         </div>
+
+        {repartidor && (
+          <div class="dp-card dp-repartidor-card">
+            <div class="dp-card-titulo">Repartidor asignado</div>
+            <div class="dp-rep-head">
+              <div class="dp-rep-avatar">
+                {repartidor.imagenUrl ? (
+                  <img src={repartidor.imagenUrl} alt={repartidor.nombre} />
+                ) : (
+                  <span>{repartidorIniciales}</span>
+                )}
+              </div>
+              <div class="dp-rep-meta">
+                <div class="dp-rep-nombre">{repartidor.nombre}</div>
+                <div class="dp-rep-tel">
+                  {pedidoFinalizado
+                    ? 'Teléfono oculto por privacidad al finalizar'
+                    : repartidor.telefono
+                      ? repartidor.telefono
+                      : 'Teléfono no registrado'}
+                </div>
+              </div>
+            </div>
+            {!pedidoFinalizado && repartidor.telefono && (
+              <div class="dp-rep-acciones">
+                <a href={`tel:${repartidorTelLimpio}`} class="dp-rep-btn dp-rep-btn--llamar">
+                  📞 Llamar
+                </a>
+                {repartidorWaUrl && (
+                  <a
+                    href={repartidorWaUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="dp-rep-btn dp-rep-btn--wa"
+                  >
+                    💬 WhatsApp
+                  </a>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {empresaTelefono && (
+          <div class="dp-card dp-repartidor-card">
+            <div class="dp-card-titulo">Contacto de la empresa</div>
+            <div class="dp-rep-head">
+              <div class="dp-rep-avatar">
+                {cabecera.empresaLogo ? (
+                  <img src={cabecera.empresaLogo} alt={cabecera.empresa} />
+                ) : (
+                  <span>🏪</span>
+                )}
+              </div>
+              <div class="dp-rep-meta">
+                <div class="dp-rep-nombre">{cabecera.empresa}</div>
+                <div class="dp-rep-tel">{empresaTelefono}</div>
+              </div>
+            </div>
+            <div class="dp-rep-acciones">
+              <a href={`tel:${empresaTelLimpio}`} class="dp-rep-btn dp-rep-btn--llamar">
+                📞 Llamar
+              </a>
+              {empresaWaUrl && (
+                <a
+                  href={empresaWaUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="dp-rep-btn dp-rep-btn--wa"
+                >
+                  💬 WhatsApp
+                </a>
+              )}
+            </div>
+          </div>
+        )}
 
         <div class="dp-card">
           <div class="dp-card-titulo">Pago</div>
@@ -359,7 +493,8 @@ const datosCliente = {
     </div>
   </div>
 
-  <!-- ════════ panel: rastreo en vivo ════════ -->
+  <!-- ════════ panel: rastreo en vivo (solo cuando está En tránsito) ════════ -->
+  {enTransito && (
   <div id="dp-panel-rastreo" hidden>
     <div class="dp-rastreo-layout">
       <!-- mapa grande -->
@@ -405,6 +540,7 @@ const datosCliente = {
       </div>
     </div>
   </div>
+  )}
 </div>
 
 <script is:inline>
@@ -428,8 +564,10 @@ const datosCliente = {
     function cambiarTab(tab) {
       var esPedido = tab === 'pedido';
 
-      document.getElementById('dp-panel-pedido').hidden = !esPedido;
-      document.getElementById('dp-panel-rastreo').hidden = esPedido;
+      var panelPedido = document.getElementById('dp-panel-pedido');
+      var panelRastreo = document.getElementById('dp-panel-rastreo');
+      if (panelPedido) panelPedido.hidden = !esPedido;
+      if (panelRastreo) panelRastreo.hidden = esPedido;
 
       raiz.querySelectorAll('.dp-tab-btn').forEach(function (boton) {
         boton.classList.toggle('dp-tab-activo', boton.dataset.tab === tab);
@@ -572,15 +710,22 @@ const datosCliente = {
     // el socket solo se abre si el pedido esta en camino
     if (datos.enTransito) conectarSocket();
 
-    // ══════════════════ imagenes rotas -> placeholder con inicial ══════════════════
+    // ══════════════════ imagenes rotas -> imagen por defecto en productos / inicial en empresa ══════════════════
     raiz.addEventListener(
       'error',
       function (evento) {
         var img = evento.target;
         if (!img.dataset || !img.dataset.fallback) return;
+        if (img.dataset.fallback === 'item') {
+          if (img.dataset.fallbackApplied === '1') return;
+          img.dataset.fallbackApplied = '1';
+          img.src = '/img/producto-default.svg';
+          img.style.display = 'block';
+          return;
+        }
         img.style.display = 'none';
         var placeholder = img.nextElementSibling;
-        if (placeholder) placeholder.style.display = img.dataset.fallback === 'item' ? 'inline-flex' : 'flex';
+        if (placeholder) placeholder.style.display = 'flex';
       },
       true
     );
@@ -638,6 +783,30 @@ const datosCliente = {
 
   .dp-badge-top {
     margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .dp-btn-calificar {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0.45rem 0.95rem;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #047857, #10b981);
+    color: #ffffff;
+    font-size: 0.8rem;
+    font-weight: 700;
+    text-decoration: none;
+    box-shadow: 0 4px 12px rgba(4, 120, 87, 0.24);
+    transition: transform 0.16s ease, filter 0.16s ease;
+  }
+
+  .dp-btn-calificar:hover {
+    filter: brightness(1.06);
+    transform: translateY(-1px);
   }
 
   /* ── pestañas principales ── */
@@ -1242,6 +1411,92 @@ const datosCliente = {
   .dp-codigo-entrega-ayuda {
     color: #334155;
     font-size: 0.75rem;
+  }
+
+  /* ── repartidor asignado ── */
+  .dp-rep-head {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 0.85rem;
+  }
+
+  .dp-rep-avatar {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: #ecfdf5;
+    border: 1px solid #a7f3d0;
+    color: #006948;
+    font-weight: 800;
+    font-size: 0.9rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+
+  .dp-rep-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .dp-rep-meta {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .dp-rep-nombre {
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: #0f172a;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .dp-rep-tel {
+    font-size: 0.85rem;
+    color: #475569;
+    margin-top: 2px;
+  }
+
+  .dp-rep-acciones {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.55rem;
+  }
+
+  .dp-rep-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    padding: 0.58rem 0.75rem;
+    border-radius: 10px;
+    font-size: 0.84rem;
+    font-weight: 700;
+    text-decoration: none;
+    transition: transform 0.14s ease, filter 0.16s ease;
+  }
+
+  .dp-rep-btn:hover {
+    transform: translateY(-1px);
+    filter: brightness(0.96);
+  }
+
+  .dp-rep-btn--llamar {
+    background: #eff6ff;
+    color: #1d4ed8;
+    border: 1px solid #bfdbfe;
+  }
+
+  .dp-rep-btn--wa {
+    background: #ecfdf5;
+    color: #047857;
+    border: 1px solid #a7f3d0;
   }
 
   /* ── responsive ── */

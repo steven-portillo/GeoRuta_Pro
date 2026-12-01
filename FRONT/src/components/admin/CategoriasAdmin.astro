@@ -1,10 +1,13 @@
 ---
 // src/components/admin/CategoriasAdmin.astro
-// puerto de Views/Admin/Categorias.cshtml + la parte de categorias de Script_Admin.js
+// Gestión de categorías de Administrador con paleta índigo/slate/menta de referencia:
+// selector visual de ícono y color (persistido en localStorage sin tocar backend),
+// buscador en vivo y CRUD real (POST /api/auth/admin/categorias, PATCH renombrar, DELETE eliminar).
 
 export interface CategoriaAdmin {
   id_categoria: number;
   nombre: string;
+  activo?: number | boolean;
 }
 
 interface Props {
@@ -14,80 +17,248 @@ interface Props {
 const { categoriasIniciales } = Astro.props;
 ---
 
-<div class="encabezado-sec">
-  <span class="titulo-sec">Gestión de categorías</span>
-</div>
+<div class="cat-page-stack">
+  <!-- ══ 1. CABECERA ══ -->
+  <section class="cat-top-bar">
+    <div class="cat-title-block">
+      <span class="cat-eyebrow">CATÁLOGO / ORGANIZACIÓN</span>
+      <h1>Gestión de categorías</h1>
+    </div>
+    <div class="cat-sync-pill">
+      <span class="material-symbols-outlined">bolt</span>
+      <span>Sincronizado con inventario</span>
+    </div>
+  </section>
 
-<div class="grid-categorias">
-  <!-- panel izquierdo: nueva categoria -->
-  <div class="panel-card panel-card-body">
-    <div class="titulo-panel-izq">Nueva categoría</div>
+  <!-- ══ 2. GRILLA PRINCIPAL (4 COLS + 8 COLS) ══ -->
+  <section class="cat-main-grid">
+    <!-- Panel izquierdo: Nueva categoría -->
+    <div class="cat-card cat-create-card">
+      <div class="cat-card-head">
+        <h2>Nueva categoría</h2>
+        <span class="cat-add-ico" aria-hidden="true">
+          <span class="material-symbols-outlined">add_circle</span>
+        </span>
+      </div>
 
-    <div id="msg-nueva-cat" style="display:none;margin-bottom:0.75rem"></div>
+      <div id="msg-nueva-cat" style="display:none"></div>
 
-    <label class="form-label">Nombre</label>
-    <input class="form-input" id="input-nueva-cat" placeholder="Ej: Bebidas, Aseo, Lácteos..." maxlength="100" />
+      <div class="cat-form">
+        <div class="cat-field">
+          <label for="input-nueva-cat">NOMBRE</label>
+          <input
+            id="input-nueva-cat"
+            type="text"
+            maxlength="100"
+            autocomplete="off"
+            placeholder="Ej: Bebidas, Aseo, Lácteos..."
+          />
+        </div>
 
-    <button class="btn-primario" id="btn-crear-cat" style="margin-top:0.85rem;width:100%">
-      <svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" /></svg>
-      Agregar categoría
-    </button>
-  </div>
+        <div class="cat-field">
+          <span class="cat-field-lbl">ICONO</span>
+          <div class="cat-icon-picker" id="cat-icon-picker">
+            <button type="button" class="cat-icon-pill is-selected" data-icon="category" aria-label="Categoría">
+              <span class="material-symbols-outlined">category</span>
+            </button>
+            <button type="button" class="cat-icon-pill" data-icon="local_drink" aria-label="Bebidas">
+              <span class="material-symbols-outlined">local_drink</span>
+            </button>
+            <button type="button" class="cat-icon-pill" data-icon="cleaning_services" aria-label="Aseo">
+              <span class="material-symbols-outlined">cleaning_services</span>
+            </button>
+            <button type="button" class="cat-icon-pill" data-icon="bakery_dining" aria-label="Panadería">
+              <span class="material-symbols-outlined">bakery_dining</span>
+            </button>
+            <button type="button" class="cat-icon-pill" data-icon="icecream" aria-label="Lácteos">
+              <span class="material-symbols-outlined">icecream</span>
+            </button>
+            <button type="button" class="cat-icon-pill" data-icon="inventory_2" aria-label="Inventario">
+              <span class="material-symbols-outlined">inventory_2</span>
+            </button>
+          </div>
+        </div>
 
-  <!-- panel derecho: lista -->
-  <div class="panel-card">
-    <div class="cabecera-lista-cat">
-      <span style="font-weight:700;font-size:0.9rem;color:var(--slate-800)">Mis categorías</span>
-      <span style="font-size:0.78rem;color:var(--slate-400)" id="total-categorias">
-        {categoriasIniciales.length} categoría{categoriasIniciales.length !== 1 ? 's' : ''}
-      </span>
+        <div class="cat-field">
+          <span class="cat-field-lbl">COLOR DE ETIQUETA</span>
+          <div class="cat-color-picker" id="cat-color-picker">
+            <button type="button" class="cat-color-pill mint is-selected" data-tone="mint" aria-label="Color menta">
+              <span class="material-symbols-outlined">check</span>
+            </button>
+            <button type="button" class="cat-color-pill indigo" data-tone="indigo" aria-label="Color índigo">
+              <span class="material-symbols-outlined">check</span>
+            </button>
+            <button type="button" class="cat-color-pill slate" data-tone="slate" aria-label="Color azul">
+              <span class="material-symbols-outlined">check</span>
+            </button>
+            <button type="button" class="cat-color-pill coral" data-tone="coral" aria-label="Color coral">
+              <span class="material-symbols-outlined">check</span>
+            </button>
+          </div>
+        </div>
+
+        <button type="button" class="cat-btn-create" id="btn-crear-cat">
+          <span class="material-symbols-outlined">add</span>
+          <span>Agregar categoría</span>
+        </button>
+      </div>
     </div>
 
-    <div id="lista-categorias" style="padding:0.5rem 0">
-      {categoriasIniciales.length === 0 && (
-        <p style="text-align:center;color:#94a3b8;padding:2rem">No hay categorías aún.</p>
-      )}
+    <!-- Panel derecho: Mis categorías -->
+    <div class="cat-card cat-list-card">
+      <div class="cat-list-head">
+        <div class="cat-list-title-wrap">
+          <h2>Mis categorías</h2>
+          <span class="cat-count-pill" id="total-categorias">
+            {categoriasIniciales.length} categoría{categoriasIniciales.length !== 1 ? 's' : ''}
+          </span>
+        </div>
+
+        <div class="cat-search-box">
+          <span class="material-symbols-outlined">search</span>
+          <input type="text" id="buscar-categoria" placeholder="Buscar categoría..." autocomplete="off" />
+        </div>
+      </div>
+
+      <!-- Pestañas Activas / Inactivas -->
+      <div class="cat-tabs-bar" role="tablist">
+        <button type="button" class="cat-tab-btn is-active" id="tab-cat-activas" data-tab="activas">
+          <span class="material-symbols-outlined">check_circle</span>
+          <span>Activas</span>
+          <span class="cat-tab-count" id="count-cat-activas">0</span>
+        </button>
+        <button type="button" class="cat-tab-btn" id="tab-cat-inactivas" data-tab="inactivas">
+          <span class="material-symbols-outlined">block</span>
+          <span>Inactivas</span>
+          <span class="cat-tab-count cat-tab-count--muted" id="count-cat-inactivas">0</span>
+        </button>
+      </div>
+
+      <div class="cat-list-body" id="lista-categorias">
+        {categoriasIniciales.length === 0 && (
+          <div class="cat-empty-box">
+            <div class="cat-empty-ico">
+              <span class="material-symbols-outlined">category</span>
+            </div>
+            <strong>No hay categorías aún</strong>
+            <p>Crea una nueva categoría en el panel izquierdo para organizar tu catálogo.</p>
+          </div>
+        )}
+      </div>
+
+      <div class="cat-tip-bar">
+        <span class="material-symbols-outlined">lightbulb</span>
+        <span>Consejo rápido: Agrupa tus productos por categoría para acelerar la gestión y búsqueda en el catálogo.</span>
+      </div>
     </div>
-  </div>
+  </section>
 </div>
 
-<!-- modal renombrar -->
-<div class="modal-overlay" id="modal-renombrar" style="display:none">
-  <div class="modal-box" style="max-width:400px">
-    <div class="modal-header">
-      <h2 class="modal-titulo">Renombrar categoría</h2>
-      <button class="modal-cerrar" id="btn-cerrar-renombrar">
-        <svg viewBox="0 0 24 24">
-          <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" />
-        </svg>
+<!-- ══ MODAL RENOMBRAR CATEGORÍA ══ -->
+<div class="modal-overlay cat-modal-overlay" id="modal-renombrar" style="display:none">
+  <div class="modal-box cat-modal-box" style="max-width:420px">
+    <div class="cat-modal-head">
+      <h2>Renombrar categoría</h2>
+      <button class="cat-modal-close" id="btn-cerrar-renombrar" type="button" aria-label="Cerrar">
+        <span class="material-symbols-outlined">close</span>
       </button>
     </div>
-    <div class="modal-body">
+    <div class="cat-modal-body">
       <input type="hidden" id="renombrar-id" />
-      <div id="msg-renombrar" style="display:none;margin-bottom:0.75rem"></div>
-      <label class="form-label">Nuevo nombre</label>
-      <input class="form-input" id="renombrar-nombre" maxlength="100" placeholder="Nombre de la categoría" />
+      <div id="msg-renombrar" style="display:none"></div>
+      <div class="cat-field">
+        <label for="renombrar-nombre">NUEVO NOMBRE</label>
+        <input id="renombrar-nombre" type="text" maxlength="100" placeholder="Nombre de la categoría" />
+      </div>
     </div>
-    <div class="modal-footer">
-      <button class="btn-secundario" id="btn-cancelar-renombrar">Cancelar</button>
-      <button class="btn-primario" id="btn-confirmar-renombrar">Guardar</button>
+    <div class="cat-modal-foot">
+      <button class="cat-btn-cancel" id="btn-cancelar-renombrar" type="button">Cancelar</button>
+      <button class="cat-btn-save" id="btn-confirmar-renombrar" type="button">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ MODAL CONFIRMAR ACTIVAR / DESACTIVAR CATEGORÍA ══ -->
+<div class="modal-overlay cat-modal-overlay" id="modal-estado-cat" style="display:none">
+  <div class="modal-box cat-modal-box" style="max-width:440px">
+    <div class="cat-modal-head">
+      <h2 id="estado-cat-titulo">Desactivar categoría</h2>
+      <button class="cat-modal-close" id="btn-cerrar-estado-cat" type="button" aria-label="Cerrar">
+        <span class="material-symbols-outlined">close</span>
+      </button>
+    </div>
+    <div class="cat-modal-body">
+      <input type="hidden" id="estado-cat-id" />
+      <input type="hidden" id="estado-cat-nuevo" />
+      <div id="msg-estado-cat" style="display:none"></div>
+      <p class="cat-confirm-desc" id="estado-cat-desc"></p>
+    </div>
+    <div class="cat-modal-foot">
+      <button class="cat-btn-cancel" id="btn-cancelar-estado-cat" type="button">Cancelar</button>
+      <button class="cat-btn-save" id="btn-confirmar-estado-cat" type="button">Confirmar</button>
     </div>
   </div>
 </div>
 
 <script define:vars={{ categoriasIniciales }}>
   let categorias = categoriasIniciales;
+  let tabActual = 'activas';
+  let iconoSeleccionado = 'category';
+  let tonoSeleccionado = 'mint';
+  const META_KEY = 'georuta-admin-cat-visuals';
 
-  const iconoCategoria = `
-    <svg viewBox="0 0 24 24">
-      <path d="M12 2l-5.5 9h11L12 2zm0 3.84L13.93 9h-3.87L12
-      5.84zM17.5 13c-2.49 0-4.5 2.01-4.5 4.5S15.01 22 17.5
-      22s4.5-2.01 4.5-4.5S19.99 13 17.5 13zm0 7a2.5 2.5 0
-      010-5 2.5 2.5 0 010 5zM3 21.5h8v-8H3v8zm2-6h4v4H5v-4z"/></svg>`;
-
-  function escaparComillas(texto) {
-    return texto.replace(/'/g, "\\'");
+  function esCatActiva(c) {
+    return c.activo === undefined ? true : Boolean(Number(c.activo));
   }
+
+  function leerEstilosLocales() {
+    try {
+      return JSON.parse(localStorage.getItem(META_KEY) || '{}');
+    } catch {
+      return {};
+    }
+  }
+
+  function guardarEstiloLocal(nombre, icon, tone) {
+    try {
+      const mapa = leerEstilosLocales();
+      mapa[String(nombre).toLowerCase()] = { icon, tone };
+      localStorage.setItem(META_KEY, JSON.stringify(mapa));
+    } catch {}
+  }
+
+  function obtenerEstiloCategoria(nombre, index) {
+    const mapa = leerEstilosLocales();
+    const guardado = mapa[String(nombre).toLowerCase()];
+    if (guardado) return guardado;
+    const tonos = ['mint', 'indigo', 'slate', 'coral'];
+    return { icon: 'category', tone: tonos[index % tonos.length] };
+  }
+
+  function escaparHtml(texto) {
+    return String(texto)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  // Selectores de icono y color
+  document.querySelectorAll('.cat-icon-pill').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.cat-icon-pill').forEach((b) => b.classList.remove('is-selected'));
+      btn.classList.add('is-selected');
+      iconoSeleccionado = btn.getAttribute('data-icon') || 'category';
+    });
+  });
+
+  document.querySelectorAll('.cat-color-pill').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.cat-color-pill').forEach((b) => b.classList.remove('is-selected'));
+      btn.classList.add('is-selected');
+      tonoSeleccionado = btn.getAttribute('data-tone') || 'mint';
+    });
+  });
 
   // ============================================================
   // render de la lista
@@ -95,27 +266,90 @@ const { categoriasIniciales } = Astro.props;
   function renderLista() {
     const lista = document.getElementById('lista-categorias');
     const total = document.getElementById('total-categorias');
+    const countActivasEl = document.getElementById('count-cat-activas');
+    const countInactivasEl = document.getElementById('count-cat-inactivas');
+    const q = document.getElementById('buscar-categoria')?.value.trim().toLowerCase() ?? '';
     if (!lista) return;
 
+    const activas = categorias.filter(esCatActiva);
+    const inactivas = categorias.filter((c) => !esCatActiva(c));
+
+    if (countActivasEl) countActivasEl.textContent = String(activas.length);
+    if (countInactivasEl) countInactivasEl.textContent = String(inactivas.length);
     if (total) total.textContent = `${categorias.length} categoría${categorias.length !== 1 ? 's' : ''}`;
 
-    if (!categorias.length) {
-      lista.innerHTML = `<p style="text-align:center;color:#94a3b8;padding:2rem">No hay categorías aún.</p>`;
+    const baseTab = tabActual === 'activas' ? activas : inactivas;
+    const filtradas = baseTab.filter((c) => !q || c.nombre.toLowerCase().includes(q));
+
+    if (!filtradas.length) {
+      const tituloVacio = q
+        ? 'No se encontraron categorías'
+        : tabActual === 'activas'
+          ? 'No hay categorías activas'
+          : 'No hay categorías inactivas';
+      const descVacio = q
+        ? 'Prueba con otro término de búsqueda.'
+        : tabActual === 'activas'
+          ? 'Crea una nueva categoría en el panel izquierdo para organizar tu catálogo.'
+          : 'Las categorías que desactives aparecerán aquí y podrás reactivarlas cuando quieras.';
+      lista.innerHTML = `
+        <div class="cat-empty-box">
+          <div class="cat-empty-ico"><span class="material-symbols-outlined">category</span></div>
+          <strong>${tituloVacio}</strong>
+          <p>${descVacio}</p>
+        </div>`;
       return;
     }
 
-    lista.innerHTML = categorias
-      .map(
-        (c) => `
-      <div class="cat-item" id="cat-item-${c.id_categoria}">
-        <div class="cat-icono">${iconoCategoria}</div>
-        <span class="cat-nombre">${c.nombre}</span>
-        <div class="cat-acciones">
-          <button class="btn-secundario btn-cat-sm" data-accion="renombrar" data-id="${c.id_categoria}" data-nombre="${escaparComillas(c.nombre)}">Renombrar</button>
-          <button class="btn-peligro btn-cat-sm" data-accion="eliminar" data-id="${c.id_categoria}" data-nombre="${escaparComillas(c.nombre)}">Eliminar</button>
-        </div>
-      </div>`,
-      )
+    lista.innerHTML = filtradas
+      .map((c, idx) => {
+        const estilo = obtenerEstiloCategoria(c.nombre, idx);
+        const nombreSafe = escaparHtml(c.nombre);
+        const activa = esCatActiva(c);
+        return `
+          <div class="cat-row${activa ? '' : ' is-inactive'}" id="cat-item-${c.id_categoria}">
+            <div class="cat-row-left">
+              <div class="cat-row-ico ${estilo.tone}">
+                <span class="material-symbols-outlined">${estilo.icon}</span>
+              </div>
+              <div class="cat-row-meta">
+                <span class="cat-row-name">${nombreSafe}</span>
+                <span class="cat-row-sub">Categoría de catálogo</span>
+              </div>
+            </div>
+            <div class="cat-row-right">
+              <span class="cat-active-pill${activa ? '' : ' is-inactive'}">
+                <span class="dot"></span>
+                <span>${activa ? 'ACTIVA' : 'INACTIVA'}</span>
+              </span>
+              <div class="cat-row-actions">
+                <button
+                  type="button"
+                  class="cat-act-btn edit"
+                  data-accion="renombrar"
+                  data-id="${c.id_categoria}"
+                  data-nombre="${nombreSafe}"
+                  title="Renombrar categoría"
+                  aria-label="Renombrar ${nombreSafe}"
+                >
+                  <span class="material-symbols-outlined">edit</span>
+                </button>
+                <button
+                  type="button"
+                  class="cat-act-btn ${activa ? 'delete' : 'activate'}"
+                  data-accion="toggle-estado"
+                  data-id="${c.id_categoria}"
+                  data-nombre="${nombreSafe}"
+                  data-activo="${activa ? '1' : '0'}"
+                  title="${activa ? 'Desactivar categoría' : 'Activar categoría'}"
+                  aria-label="${activa ? 'Desactivar' : 'Activar'} ${nombreSafe}"
+                >
+                  <span class="material-symbols-outlined">${activa ? 'block' : 'check_circle'}</span>
+                </button>
+              </div>
+            </div>
+          </div>`;
+      })
       .join('');
   }
 
@@ -124,15 +358,11 @@ const { categoriasIniciales } = Astro.props;
   // ============================================================
   async function refrescarCategorias() {
     const res = await fetch('/api/auth/admin/categorias');
-    if (!res.ok) {
-      throw new Error(`No se pudieron cargar las categorías (${res.status})`);
-    }
-
+    if (!res.ok) throw new Error(`No se pudieron cargar las categorías (${res.status})`);
     const data = await res.json();
     if (!data.success || !Array.isArray(data.data)) {
       throw new Error(data.message ?? 'El backend devolvió una lista de categorías no válida');
     }
-
     categorias = data.data;
     renderLista();
   }
@@ -143,15 +373,17 @@ const { categoriasIniciales } = Astro.props;
     el.textContent = texto;
     el.className = ok ? 'admin-msg-ok' : 'admin-msg-err';
     el.style.display = 'block';
-    setTimeout(() => {
-      el.style.display = 'none';
-    }, 4000);
+    setTimeout(() => { el.style.display = 'none'; }, 4000);
   }
 
   async function crearCategoria() {
     const input = document.getElementById('input-nueva-cat');
     const nombre = input?.value.trim() ?? '';
-    if (!nombre) return mostrarMensaje('msg-nueva-cat', 'Escribe un nombre.', false);
+    if (!nombre) {
+      mostrarMensaje('msg-nueva-cat', 'Escribe un nombre.', false);
+      input?.focus();
+      return;
+    }
 
     try {
       const res = await fetch('/api/auth/admin/categorias', {
@@ -161,18 +393,10 @@ const { categoriasIniciales } = Astro.props;
       });
       const data = await res.json();
       if (res.ok && data.success) {
+        guardarEstiloLocal(nombre, iconoSeleccionado, tonoSeleccionado);
         mostrarMensaje('msg-nueva-cat', '✓ ' + (data.message ?? 'Categoría creada'), true);
         input.value = '';
-        try {
-          await refrescarCategorias();
-        } catch (error) {
-          console.error('La categoría se creó, pero no se pudo actualizar la lista:', error);
-          mostrarMensaje(
-            'msg-nueva-cat',
-            'La categoría se creó, pero no se pudo actualizar la lista. Recarga la página.',
-            false,
-          );
-        }
+        await refrescarCategorias();
       } else {
         mostrarMensaje('msg-nueva-cat', '✗ ' + (data.message ?? 'Error'), false);
       }
@@ -181,20 +405,60 @@ const { categoriasIniciales } = Astro.props;
     }
   }
 
-  async function eliminarCategoria(id, nombre) {
-    if (!confirm(`¿Eliminar "${nombre}"?`)) return;
+  function abrirModalEstadoCat(id, nombre, estaActiva) {
+    const nuevoEstado = estaActiva ? 0 : 1;
+    document.getElementById('estado-cat-id').value = String(id);
+    document.getElementById('estado-cat-nuevo').value = String(nuevoEstado);
+    document.getElementById('estado-cat-titulo').textContent = estaActiva
+      ? 'Desactivar categoría'
+      : 'Activar categoría';
+    document.getElementById('estado-cat-desc').innerHTML = estaActiva
+      ? `¿Deseas desactivar la categoría <strong>${escaparHtml(nombre)}</strong>? Pasará a la pestaña de inactivas y podrás reactivarla después.`
+      : `¿Deseas activar nuevamente la categoría <strong>${escaparHtml(nombre)}</strong>? Volverá a estar disponible en tu catálogo.`;
+    const btnConf = document.getElementById('btn-confirmar-estado-cat');
+    if (btnConf) {
+      btnConf.textContent = estaActiva ? 'Sí, desactivar' : 'Sí, activar';
+      btnConf.className = estaActiva ? 'cat-btn-danger' : 'cat-btn-save';
+    }
+    const msg = document.getElementById('msg-estado-cat');
+    if (msg) msg.style.display = 'none';
+    document.getElementById('modal-estado-cat').style.display = 'flex';
+  }
+
+  function cerrarModalEstadoCat() {
+    document.getElementById('modal-estado-cat').style.display = 'none';
+  }
+
+  async function confirmarEstadoCat() {
+    const id = Number(document.getElementById('estado-cat-id')?.value);
+    const estado = Number(document.getElementById('estado-cat-nuevo')?.value);
+    const btn = document.getElementById('btn-confirmar-estado-cat');
+    const orig = btn?.textContent ?? 'Confirmar';
+    if (btn) {
+      btn.textContent = 'Actualizando...';
+      btn.disabled = true;
+    }
+
     try {
-      const res = await fetch(`/api/auth/admin/categorias/eliminar?id=${id}`, {
-        method: 'DELETE',
+      const res = await fetch('/api/auth/admin/categorias/estado', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, estado }),
       });
       const data = await res.json();
       if (res.ok && data.success) {
+        cerrarModalEstadoCat();
         await refrescarCategorias();
       } else {
-        alert('⚠️ ' + (data.message ?? 'No se pudo eliminar'));
+        mostrarMensaje('msg-estado-cat', '⚠️ ' + (data.message ?? 'No se pudo actualizar el estado'), false);
       }
     } catch {
-      alert('Error de conexión.');
+      mostrarMensaje('msg-estado-cat', '✗ Error de conexión.', false);
+    } finally {
+      if (btn) {
+        btn.textContent = orig;
+        btn.disabled = false;
+      }
     }
   }
 
@@ -203,7 +467,7 @@ const { categoriasIniciales } = Astro.props;
     document.getElementById('renombrar-nombre').value = nombreActual;
     document.getElementById('msg-renombrar').style.display = 'none';
     document.getElementById('modal-renombrar').style.display = 'flex';
-    setTimeout(() => document.getElementById('renombrar-nombre')?.focus(), 100);
+    setTimeout(() => document.getElementById('renombrar-nombre')?.focus(), 80);
   }
 
   function cerrarModalRenombrar() {
@@ -233,19 +497,42 @@ const { categoriasIniciales } = Astro.props;
     }
   }
 
-  // ============================================================
   // listeners
-  // ============================================================
   document.getElementById('btn-crear-cat')?.addEventListener('click', crearCategoria);
   document.getElementById('input-nueva-cat')?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') crearCategoria();
   });
+  document.getElementById('buscar-categoria')?.addEventListener('input', renderLista);
 
   document.getElementById('btn-cerrar-renombrar')?.addEventListener('click', cerrarModalRenombrar);
   document.getElementById('btn-cancelar-renombrar')?.addEventListener('click', cerrarModalRenombrar);
   document.getElementById('btn-confirmar-renombrar')?.addEventListener('click', confirmarRenombrar);
+  document.getElementById('modal-renombrar')?.addEventListener('click', function (e) {
+    if (e.target === this) cerrarModalRenombrar();
+  });
   document.getElementById('renombrar-nombre')?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') confirmarRenombrar();
+  });
+
+  document.getElementById('tab-cat-activas')?.addEventListener('click', () => {
+    tabActual = 'activas';
+    document.getElementById('tab-cat-activas')?.classList.add('is-active');
+    document.getElementById('tab-cat-inactivas')?.classList.remove('is-active');
+    renderLista();
+  });
+
+  document.getElementById('tab-cat-inactivas')?.addEventListener('click', () => {
+    tabActual = 'inactivas';
+    document.getElementById('tab-cat-inactivas')?.classList.add('is-active');
+    document.getElementById('tab-cat-activas')?.classList.remove('is-active');
+    renderLista();
+  });
+
+  document.getElementById('btn-cerrar-estado-cat')?.addEventListener('click', cerrarModalEstadoCat);
+  document.getElementById('btn-cancelar-estado-cat')?.addEventListener('click', cerrarModalEstadoCat);
+  document.getElementById('btn-confirmar-estado-cat')?.addEventListener('click', confirmarEstadoCat);
+  document.getElementById('modal-estado-cat')?.addEventListener('click', function (e) {
+    if (e.target === this) cerrarModalEstadoCat();
   });
 
   document.getElementById('lista-categorias')?.addEventListener('click', (e) => {
@@ -254,44 +541,543 @@ const { categoriasIniciales } = Astro.props;
     const id = Number(boton.dataset.id);
     const nombre = boton.dataset.nombre ?? '';
     if (boton.dataset.accion === 'renombrar') abrirModalRenombrar(id, nombre);
-    if (boton.dataset.accion === 'eliminar') eliminarCategoria(id, nombre);
+    if (boton.dataset.accion === 'toggle-estado') {
+      abrirModalEstadoCat(id, nombre, boton.dataset.activo === '1');
+    }
   });
 
   renderLista();
 </script>
+
 <style>
-  .grid-categorias {
+  .cat-tabs-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px;
+    border-radius: 12px;
+    background: #f1f4f8;
+    margin-bottom: 14px;
+  }
+
+  .cat-tab-btn {
+    flex: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px 12px;
+    border: none;
+    border-radius: 9px;
+    background: transparent;
+    color: #464555;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.16s, color 0.16s, box-shadow 0.16s;
+  }
+
+  .cat-tab-btn .material-symbols-outlined { font-size: 17px; }
+
+  .cat-tab-btn.is-active {
+    background: #ffffff;
+    color: #3525cd;
+    box-shadow: 0 2px 6px rgba(24, 28, 31, 0.07);
+  }
+
+  .cat-tab-count {
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: #e2dfff;
+    color: #3525cd;
+    font-size: 11px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .cat-tab-count--muted {
+    background: #e5e8ec;
+    color: #464555;
+  }
+
+  .cat-row.is-inactive {
+    opacity: 0.85;
+  }
+
+  .cat-active-pill.is-inactive {
+    background: #ffdad6;
+    color: #93000a;
+  }
+
+  .cat-active-pill.is-inactive .dot {
+    background: #ba1a1a;
+  }
+
+  .cat-act-btn.activate {
+    background: #e6fbf1;
+    color: #005338;
+  }
+
+  .cat-act-btn.activate:hover {
+    background: #6ffbbe;
+  }
+
+  .cat-confirm-desc {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.55;
+    color: #464555;
+  }
+
+  .cat-btn-danger {
+    padding: 9px 18px;
+    border: none;
+    border-radius: 10px;
+    background: #ba1a1a;
+    color: #ffffff;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .cat-btn-danger:hover { background: #93000a; }
+  .cat-btn-danger:disabled { opacity: 0.65; cursor: not-allowed; }
+
+  .cat-page-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    width: 100%;
+  }
+
+  /* ── 1. Cabecera ── */
+  .cat-top-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    padding-top: 4px;
+  }
+
+  .cat-eyebrow {
+    display: block;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: #464555;
+    text-transform: uppercase;
+  }
+
+  .cat-title-block h1 {
+    font-family: var(--adm-font-display);
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    color: #181c1f;
+    margin: 2px 0 0;
+  }
+
+  .cat-sync-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: #f1f4f8;
+    color: #464555;
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .cat-sync-pill .material-symbols-outlined { font-size: 16px; color: #3525cd; }
+
+  /* ── 2. Grilla 4 + 8 ── */
+  .cat-main-grid {
     display: grid;
-    grid-template-columns: 340px 1fr;
-    gap: 1.5rem;
+    grid-template-columns: minmax(290px, 4fr) minmax(0, 8fr);
+    gap: 20px;
     align-items: start;
   }
 
-  .titulo-panel-izq {
-    font-weight: 700;
-    font-size: 0.9rem;
-    color: var(--slate-800);
-    margin-bottom: 1rem;
-    padding-bottom: 0.75rem;
-    border-bottom: 1px solid var(--slate-100);
+  .cat-card {
+    background: #ffffff;
+    border: 1px solid #e5e8ec;
+    border-radius: 14px;
+    padding: 22px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
   }
 
-  .cabecera-lista-cat {
-    padding: 1rem 1.25rem;
-    border-bottom: 1px solid var(--slate-100);
+  .cat-card-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
   }
 
-  .btn-cat-sm {
-    font-size: 0.75rem;
-    padding: 0.3rem 0.7rem;
+  .cat-card-head h2,
+  .cat-list-title-wrap h2 {
+    font-family: var(--adm-font-display);
+    font-size: 16px;
+    font-weight: 700;
+    color: #181c1f;
+    margin: 0;
   }
 
-  @media (max-width: 768px) {
-    .grid-categorias {
-      grid-template-columns: 1fr;
-    }
+  .cat-add-ico {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    background: #e2dfff;
+    color: #0f0069;
+    display: grid;
+    place-items: center;
+  }
+
+  .cat-add-ico .material-symbols-outlined { font-size: 19px; }
+
+  .cat-form { display: flex; flex-direction: column; gap: 16px; }
+
+  .cat-field { display: flex; flex-direction: column; gap: 6px; }
+  .cat-field label,
+  .cat-field-lbl {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: #464555;
+    text-transform: uppercase;
+  }
+
+  .cat-field input {
+    width: 100%;
+    height: 42px;
+    padding: 0 14px;
+    border-radius: 10px;
+    border: 1px solid transparent;
+    background: #f1f4f8;
+    color: #181c1f;
+    font-size: 13.5px;
+    font-family: inherit;
+    transition: background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+  }
+
+  .cat-field input:focus {
+    outline: none;
+    background: #ffffff;
+    border-color: #4f46e5;
+    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+  }
+
+  /* Icon picker */
+  .cat-icon-picker { display: flex; flex-wrap: wrap; gap: 7px; }
+  .cat-icon-pill {
+    width: 38px;
+    height: 38px;
+    border-radius: 9px;
+    border: none;
+    background: #f1f4f8;
+    color: #464555;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    transition: transform 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+  }
+  .cat-icon-pill .material-symbols-outlined { font-size: 19px; }
+  .cat-icon-pill:hover { background: #e5e8ec; transform: scale(1.06); }
+  .cat-icon-pill.is-selected {
+    background: #4f46e5;
+    color: #ffffff;
+    box-shadow: 0 4px 10px rgba(79, 70, 229, 0.28);
+  }
+
+  /* Color picker */
+  .cat-color-picker { display: flex; align-items: center; gap: 10px; }
+  .cat-color-pill {
+    width: 32px;
+    height: 32px;
+    border-radius: 999px;
+    border: none;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+  .cat-color-pill .material-symbols-outlined { font-size: 16px; opacity: 0; transition: opacity 0.15s ease; }
+  .cat-color-pill.is-selected { transform: scale(1.12); box-shadow: 0 4px 10px rgba(15, 23, 42, 0.15); }
+  .cat-color-pill.is-selected .material-symbols-outlined { opacity: 1; }
+  .cat-color-pill.mint { background: #6ffbbe; color: #002113; }
+  .cat-color-pill.indigo { background: #e2dfff; color: #0f0069; }
+  .cat-color-pill.slate { background: #d7e2ff; color: #071b39; }
+  .cat-color-pill.coral { background: #ffdad6; color: #93000a; }
+
+  .cat-btn-create {
+    width: 100%;
+    height: 42px;
+    border: none;
+    border-radius: 10px;
+    background: #4f46e5;
+    color: #ffffff;
+    font-size: 13.5px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(79, 70, 229, 0.25);
+    transition: background-color 0.18s ease, transform 0.16s ease;
+  }
+
+  .cat-btn-create:hover { background: #3525cd; transform: translateY(-1px); }
+  .cat-btn-create .material-symbols-outlined { font-size: 18px; }
+
+  /* Lista derecha */
+  .cat-list-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .cat-list-title-wrap { display: flex; align-items: center; gap: 10px; }
+  .cat-count-pill {
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #f1f4f8;
+    color: #464555;
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .cat-search-box {
+    position: relative;
+    width: 240px;
+    max-width: 100%;
+  }
+
+  .cat-search-box .material-symbols-outlined {
+    position: absolute;
+    left: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 18px;
+    color: #777587;
+    pointer-events: none;
+  }
+
+  .cat-search-box input {
+    width: 100%;
+    height: 36px;
+    padding: 0 12px 0 34px;
+    border-radius: 9px;
+    border: 1px solid transparent;
+    background: #f1f4f8;
+    color: #181c1f;
+    font-size: 13px;
+    font-family: inherit;
+  }
+
+  .cat-search-box input:focus {
+    outline: none;
+    background: #ffffff;
+    border-color: #4f46e5;
+  }
+
+  .cat-list-body { display: flex; flex-direction: column; gap: 8px; }
+
+  .cat-list-body :global(.cat-row) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 13px 15px;
+    border-radius: 12px;
+    background: rgba(241, 244, 248, 0.6);
+    transition: background-color 0.18s ease;
+  }
+
+  .cat-list-body :global(.cat-row:hover) { background: #f1f4f8; }
+  .cat-list-body :global(.cat-row-left) { display: flex; align-items: center; gap: 12px; min-width: 0; }
+
+  .cat-list-body :global(.cat-row-ico) {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+
+  .cat-list-body :global(.cat-row-ico.mint) { background: #6ffbbe; color: #002113; }
+  .cat-list-body :global(.cat-row-ico.indigo) { background: #e2dfff; color: #0f0069; }
+  .cat-list-body :global(.cat-row-ico.slate) { background: #d7e2ff; color: #071b39; }
+  .cat-list-body :global(.cat-row-ico.coral) { background: #ffdad6; color: #93000a; }
+  .cat-list-body :global(.cat-row-ico .material-symbols-outlined) { font-size: 20px; }
+
+  .cat-list-body :global(.cat-row-meta) { display: flex; flex-direction: column; min-width: 0; }
+  .cat-list-body :global(.cat-row-name) { font-size: 14px; font-weight: 700; color: #181c1f; }
+  .cat-list-body :global(.cat-row-sub) { font-size: 12px; color: #464555; }
+
+  .cat-list-body :global(.cat-row-right) { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+
+  .cat-list-body :global(.cat-active-pill) {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #6ffbbe;
+    color: #002113;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+  }
+
+  .cat-list-body :global(.cat-active-pill .dot) {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: #005338;
+  }
+
+  .cat-list-body :global(.cat-row-actions) {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .cat-list-body :global(.cat-act-btn) {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    border: none;
+    background: #ffffff;
+    color: #464555;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+    transition: background-color 0.15s ease, color 0.15s ease;
+  }
+
+  .cat-list-body :global(.cat-act-btn .material-symbols-outlined) { font-size: 17px; }
+  .cat-list-body :global(.cat-act-btn.edit:hover) { color: #3525cd; background: #e2dfff; }
+  .cat-list-body :global(.cat-act-btn.delete:hover) { color: #93000a; background: #ffdad6; }
+
+  .cat-list-body :global(.cat-empty-box) {
+    text-align: center;
+    padding: 32px 16px;
+    border-radius: 12px;
+    background: rgba(241, 244, 248, 0.65);
+  }
+  .cat-list-body :global(.cat-empty-ico) {
+    width: 48px;
+    height: 48px;
+    border-radius: 999px;
+    background: #e2dfff;
+    color: #0f0069;
+    display: grid;
+    place-items: center;
+    margin: 0 auto 10px;
+  }
+  .cat-list-body :global(.cat-empty-box strong) { display: block; font-size: 15px; color: #181c1f; }
+  .cat-list-body :global(.cat-empty-box p) { font-size: 12.5px; color: #464555; margin: 4px 0 0; }
+
+  .cat-tip-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: #f1f4f8;
+    font-size: 12px;
+    color: #464555;
+  }
+  .cat-tip-bar .material-symbols-outlined { font-size: 18px; color: #3525cd; flex-shrink: 0; }
+
+  /* Modal renombrar */
+  .cat-modal-overlay {
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 2600 !important;
+    background: rgba(24, 28, 31, 0.48);
+    backdrop-filter: blur(5px);
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+
+  .cat-modal-box {
+    width: 100%;
+    background: #ffffff;
+    border-radius: 16px;
+    border: 1px solid #e5e8ec;
+    box-shadow: 0 24px 60px rgba(24, 28, 31, 0.22);
+    overflow: hidden;
+  }
+
+  .cat-modal-head {
+    padding: 16px 20px;
+    border-bottom: 1px solid #f1f4f8;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .cat-modal-head h2 { font-family: var(--adm-font-display); font-size: 17px; color: #181c1f; margin: 0; }
+
+  .cat-modal-close {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    border: none;
+    background: #f1f4f8;
+    color: #464555;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+  }
+
+  .cat-modal-body { padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
+  .cat-modal-foot {
+    padding: 14px 20px;
+    border-top: 1px solid #f1f4f8;
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  .cat-btn-cancel {
+    padding: 8px 14px;
+    border-radius: 9px;
+    border: 1px solid #e5e8ec;
+    background: #f1f4f8;
+    color: #464555;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .cat-btn-save {
+    padding: 8px 16px;
+    border-radius: 9px;
+    border: none;
+    background: #4f46e5;
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .cat-btn-save:hover { background: #3525cd; }
+
+  @media (max-width: 960px) {
+    .cat-main-grid { grid-template-columns: 1fr; }
+    .cat-search-box { width: 100%; }
   }
 </style>

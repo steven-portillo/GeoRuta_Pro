@@ -1,4 +1,5 @@
 ---
+// src/components/admin/RepartidoresAdmin.astro
 export interface RepartidorAdmin {
   id: number;
   nombre: string;
@@ -29,8 +30,6 @@ interface Props {
 
 const { repartidoresIniciales, token } = Astro.props;
 
-// se resuelve aqui (frontmatter, corre en el servidor) y no dentro del script
-// define:vars, porque ahi import.meta.env si se reemplaza en build time
 const backendUrlPublico = (
   import.meta.env.API_DENO ||
   import.meta.env.PUBLIC_API_DENO ||
@@ -40,161 +39,327 @@ const backendUrlPublico = (
 ).replace(/\/+$/, '');
 ---
 
-<!-- leaflet: mapa de ubicacion en tiempo real dentro del modal "ver repartidor" -->
+<!-- Leaflet: mapa de ubicación en tiempo real dentro del modal "Ver repartidor" -->
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
-<div class="encabezado-sec">
-  <span class="titulo-sec">Repartidores</span>
-  <button class="btn-primario" id="btn-abrir-modal-rep">
-    <svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" /></svg>
-    Agregar repartidor
-  </button>
-</div>
+<section class="rep-root">
+  <!-- Top Action & Filter Bar -->
+  <header class="rep-header">
+    <div class="rep-header-left">
+      <div class="rep-eyebrow-row">
+        <span class="rep-eyebrow">GESTIÓN DE FLOTA</span>
+        <span class="rep-eyebrow-sep">/</span>
+        <span class="rep-eyebrow-sub">GeoRuta</span>
+      </div>
+      <h1 class="rep-title">Repartidores</h1>
+    </div>
 
-<div class="grilla-metricas">
-  <div class="metrica-card">
-    <div class="metrica-label">Disponibles</div>
-    <div class="metrica-valor" id="m-rep-disponibles">—</div>
-    <div class="metrica-sub up">Listos para asignar</div>
-  </div>
-  <div class="metrica-card accent-azul">
-    <div class="metrica-label">En entrega</div>
-    <div class="metrica-valor" id="m-rep-entrega">—</div>
-    <div class="metrica-sub">Con pedido activo</div>
-  </div>
-  <div class="metrica-card accent-amber">
-    <div class="metrica-label">Total repartidores</div>
-    <div class="metrica-valor" id="m-rep-total">—</div>
-    <div class="metrica-sub">En tu empresa</div>
-  </div>
-</div>
+    <div class="rep-controls">
+      <div class="rep-search-wrap">
+        <span class="material-symbols-outlined rep-search-icon">search</span>
+        <input
+          type="text"
+          class="rep-search-input"
+          id="driver-search"
+          placeholder="Buscar repartidor o correo..."
+          autocomplete="off"
+        />
+      </div>
 
-<div class="grilla-repartidores" id="grilla-repartidores">
-  <p style="color:#94a3b8;padding:2rem">Cargando repartidores...</p>
-</div>
+      <div class="rep-filter-group" role="group" aria-label="Filtrar por estado">
+        <button type="button" class="rep-filter-pill is-active" data-filter="all">Todos</button>
+        <button type="button" class="rep-filter-pill" data-filter="disponible">Disponibles</button>
+        <button type="button" class="rep-filter-pill" data-filter="en-entrega">En entrega</button>
+        <button type="button" class="rep-filter-pill" data-filter="inactivo">Inactivos</button>
+      </div>
 
-<!-- ── modal agregar repartidor ── -->
-<div class="modal-overlay" id="modal-repartidor" style="display:none">
-  <div class="modal-box">
-    <div class="modal-header">
-      <h2 class="modal-titulo">Agregar repartidor</h2>
-      <button class="modal-cerrar" id="btn-cerrar-modal-rep">
-        <svg viewBox="0 0 24 24">
-          <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" />
-        </svg>
+      <button type="button" class="rep-btn-primary" id="btn-abrir-modal-rep">
+        <span class="material-symbols-outlined">add</span>
+        <span>Agregar repartidor</span>
       </button>
     </div>
-    <div class="modal-body">
-      <div class="form-fila">
-        <div class="form-grupo">
-          <label class="form-label">Nombre</label>
-          <input class="form-input" id="rep-nombre" placeholder="Nombre" />
+  </header>
+
+  <!-- 3 KPI Cards -->
+  <div class="rep-kpi-grid">
+    <!-- KPI 1: Disponibles -->
+    <button type="button" class="rep-kpi-card rep-kpi-card--btn" data-kpi-filter="disponible">
+      <div class="rep-kpi-bar rep-kpi-bar--mint"></div>
+      <div class="rep-kpi-top">
+        <div class="rep-kpi-info">
+          <span class="rep-kpi-label">DISPONIBLES</span>
+          <span class="rep-kpi-val" id="m-rep-disponibles">—</span>
         </div>
-        <div class="form-grupo">
-          <label class="form-label">Apellido</label>
-          <input class="form-input" id="rep-apellido" placeholder="Apellido" />
+        <div class="rep-kpi-icon rep-kpi-icon--mint">
+          <span class="material-symbols-outlined rep-fill">check_circle</span>
         </div>
       </div>
-      <div class="form-grupo">
-        <label class="form-label">Teléfono</label>
-        <input class="form-input" id="rep-tel" placeholder="+57 300 000 0000" />
+      <div class="rep-kpi-foot">
+        <span class="rep-kpi-sub rep-kpi-sub--mint">Listos para asignar</span>
+        <svg class="rep-spark rep-spark--mint" viewBox="0 0 64 24" fill="none" aria-hidden="true">
+          <path d="M2 18 L14 14 L26 16 L38 8 L50 10 L62 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
       </div>
-      <div class="form-grupo">
-        <label class="form-label">Correo electrónico</label>
-        <input class="form-input" id="rep-email" type="email" placeholder="correo@ejemplo.com" />
+    </button>
+
+    <!-- KPI 2: En Entrega -->
+    <button type="button" class="rep-kpi-card rep-kpi-card--btn" data-kpi-filter="en-entrega">
+      <div class="rep-kpi-bar rep-kpi-bar--indigo"></div>
+      <div class="rep-kpi-top">
+        <div class="rep-kpi-info">
+          <span class="rep-kpi-label">EN ENTREGA</span>
+          <span class="rep-kpi-val" id="m-rep-entrega">—</span>
+        </div>
+        <div class="rep-kpi-icon rep-kpi-icon--indigo">
+          <span class="material-symbols-outlined rep-fill">local_shipping</span>
+        </div>
       </div>
-      <div class="form-grupo">
-        <label class="form-label">Contraseña</label>
-        <input class="form-input" id="rep-password" type="password" placeholder="Mínimo 6 caracteres" />
+      <div class="rep-kpi-foot">
+        <span class="rep-kpi-sub">Con pedido activo</span>
+        <svg class="rep-spark rep-spark--indigo" viewBox="0 0 64 24" fill="none" aria-hidden="true">
+          <path d="M2 14 L16 18 L28 10 L42 12 L52 6 L62 8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
       </div>
+    </button>
+
+    <!-- KPI 3: Total Repartidores -->
+    <button type="button" class="rep-kpi-card rep-kpi-card--btn" data-kpi-filter="all">
+      <div class="rep-kpi-bar rep-kpi-bar--slate"></div>
+      <div class="rep-kpi-top">
+        <div class="rep-kpi-info">
+          <span class="rep-kpi-label">TOTAL REPARTIDORES</span>
+          <span class="rep-kpi-val" id="m-rep-total">—</span>
+        </div>
+        <div class="rep-kpi-icon rep-kpi-icon--slate">
+          <span class="material-symbols-outlined rep-fill">groups</span>
+        </div>
+      </div>
+      <div class="rep-kpi-foot">
+        <span class="rep-kpi-sub">En tu empresa</span>
+        <span class="rep-kpi-pill" id="m-rep-activos-pct">100% activos</span>
+      </div>
+    </button>
+  </div>
+
+  <!-- Grilla de Repartidores -->
+  <div class="rep-cards-grid" id="grilla-repartidores">
+    <div class="rep-empty-card">
+      <span class="material-symbols-outlined">local_shipping</span>
+      <p>Cargando repartidores...</p>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="rep-toast" id="rep-toast" role="status" aria-live="polite">
+    <span class="material-symbols-outlined rep-toast-icon" id="rep-toast-icon">check_circle</span>
+    <span id="rep-toast-msg">Acción completada</span>
+  </div>
+</section>
+
+<!-- ── Modal Agregar Repartidor ── -->
+<div class="rep-modal-overlay" id="modal-repartidor" style="display:none">
+  <div class="rep-modal-box rep-modal-box--sm">
+    <div class="rep-modal-header">
+      <div class="rep-modal-title-wrap">
+        <span class="rep-modal-badge">
+          <span class="material-symbols-outlined">person_add</span>
+        </span>
+        <h2 class="rep-modal-title">Agregar repartidor</h2>
+      </div>
+      <button type="button" class="rep-modal-close" id="btn-cerrar-modal-rep" aria-label="Cerrar">
+        <span class="material-symbols-outlined">close</span>
+      </button>
+    </div>
+
+    <div class="rep-modal-body">
+      <div class="rep-form-row">
+        <div class="rep-form-group">
+          <label class="rep-form-label" for="rep-nombre">Nombre</label>
+          <input class="rep-form-input" id="rep-nombre" placeholder="Nombre" />
+        </div>
+        <div class="rep-form-group">
+          <label class="rep-form-label" for="rep-apellido">Apellido</label>
+          <input class="rep-form-input" id="rep-apellido" placeholder="Apellido" />
+        </div>
+      </div>
+
+      <div class="rep-form-group">
+        <label class="rep-form-label" for="rep-tel">Teléfono</label>
+        <input class="rep-form-input" id="rep-tel" placeholder="+57 300 000 0000" />
+      </div>
+
+      <div class="rep-form-group">
+        <label class="rep-form-label" for="rep-email">Correo electrónico</label>
+        <input class="rep-form-input" id="rep-email" type="email" placeholder="correo@ejemplo.com" />
+      </div>
+
+      <div class="rep-form-group">
+        <label class="rep-form-label" for="rep-password">Contraseña</label>
+        <input class="rep-form-input" id="rep-password" type="password" placeholder="Mínimo 8 caracteres" />
+      </div>
+
       <div id="msg-rep-form" style="display:none"></div>
     </div>
-    <div class="modal-footer">
-      <button class="btn-secundario" id="btn-cancelar-modal-rep">Cancelar</button>
-      <button class="btn-primario" id="btn-guardar-rep">Guardar</button>
+
+    <div class="rep-modal-footer">
+      <button type="button" class="rep-btn-ghost" id="btn-cancelar-modal-rep">Cancelar</button>
+      <button type="button" class="rep-btn-primary" id="btn-guardar-rep">
+        <span class="material-symbols-outlined">save</span>
+        <span>Guardar</span>
+      </button>
     </div>
   </div>
 </div>
 
-<!-- ── modal ver repartidor (pedidos + ubicacion en tiempo real) ── -->
-<div class="modal-overlay" id="modal-ver-rep" style="display:none">
-  <div class="modal-box" style="max-width:700px;max-height:90vh;overflow-y:auto">
-    <div class="modal-header">
-      <h2 class="modal-titulo" id="ver-rep-titulo">Repartidor</h2>
-      <button class="modal-cerrar" id="btn-cerrar-ver-rep">
-        <svg viewBox="0 0 24 24">
-          <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" />
-        </svg>
+<!-- ── Modal Ver Repartidor (Pedidos + Ubicación en tiempo real) ── -->
+<div class="rep-modal-overlay" id="modal-ver-rep" style="display:none">
+  <div class="rep-modal-box rep-modal-box--lg">
+    <div class="rep-modal-header">
+      <div class="rep-modal-title-wrap">
+        <span class="rep-modal-badge rep-modal-badge--slate">
+          <span class="material-symbols-outlined">badge</span>
+        </span>
+        <h2 class="rep-modal-title" id="ver-rep-titulo">Repartidor</h2>
+      </div>
+      <button type="button" class="rep-modal-close" id="btn-cerrar-ver-rep" aria-label="Cerrar">
+        <span class="material-symbols-outlined">close</span>
       </button>
     </div>
-    <div class="modal-body" style="gap:1rem">
+
+    <div class="rep-modal-body">
       <div id="ver-rep-info" class="ver-rep-info"></div>
 
       <div class="rep-tabs">
-        <button class="rep-tab rep-tab-activo" id="tab-pedidos-rep" data-tab="pedidos">📦 Pedidos asignados</button>
-        <button class="rep-tab" id="tab-mapa-rep" data-tab="mapa">📍 Ubicación en tiempo real</button>
+        <button type="button" class="rep-tab rep-tab-activo" id="tab-pedidos-rep" data-tab="pedidos">
+          <span class="material-symbols-outlined">inventory_2</span>
+          <span>Pedidos asignados</span>
+        </button>
+        <button type="button" class="rep-tab" id="tab-mapa-rep" data-tab="mapa">
+          <span class="material-symbols-outlined">location_on</span>
+          <span>Ubicación en tiempo real</span>
+        </button>
       </div>
 
       <div id="panel-pedidos-rep">
-        <table class="tabla-admin" id="tabla-pedidos-rep">
-          <thead>
-            <tr>
-              <th>Pedido</th>
-              <th>Cliente</th>
-              <th>Total</th>
-              <th>Estado</th>
-              <th>Fecha</th>
-            </tr>
-          </thead>
-          <tbody id="tbody-pedidos-rep-modal">
-            <tr>
-              <td colspan="5" style="text-align:center;color:#94a3b8;padding:1.5rem">Cargando...</td>
-            </tr>
-          </tbody>
-        </table>
+        <div class="rep-table-scroll">
+          <table class="rep-table" id="tabla-pedidos-rep">
+            <thead>
+              <tr>
+                <th>Pedido</th>
+                <th>Cliente</th>
+                <th>Total</th>
+                <th>Estado</th>
+                <th>Fecha</th>
+              </tr>
+            </thead>
+            <tbody id="tbody-pedidos-rep-modal">
+              <tr>
+                <td colspan="5" class="rep-empty-td">Cargando...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
 
       <div id="panel-mapa-rep" style="display:none">
-        <div id="rep-estado-senal" class="rep-senal rep-senal-inactiva">⚪ Sin pedido activo en tránsito</div>
+        <div id="rep-estado-senal" class="rep-senal rep-senal-inactiva">Sin pedido activo en tránsito</div>
         <div id="mapa-ubicacion-rep" class="mapa-ubicacion-rep"></div>
         <div id="rep-ultima-pos" class="rep-ultima-pos"></div>
       </div>
     </div>
-    <div class="modal-footer">
-      <button class="btn-secundario" id="btn-cerrar-ver-rep-footer">Cerrar</button>
+
+    <div class="rep-modal-footer">
+      <button type="button" class="rep-btn-ghost" id="btn-cerrar-ver-rep-footer">Cerrar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Modal Confirmar Activar / Desactivar Repartidor ── -->
+<div class="rep-modal-overlay" id="modal-estado-rep" style="display:none">
+  <div class="rep-modal-box rep-modal-box--sm">
+    <div class="rep-modal-header">
+      <div class="rep-modal-title-wrap">
+        <span class="rep-modal-badge" id="estado-rep-badge">
+          <span class="material-symbols-outlined" id="estado-rep-ico">person_off</span>
+        </span>
+        <h2 class="rep-modal-title" id="estado-rep-titulo">Desactivar repartidor</h2>
+      </div>
+      <button type="button" class="rep-modal-close" id="btn-cerrar-estado-rep" aria-label="Cerrar">
+        <span class="material-symbols-outlined">close</span>
+      </button>
+    </div>
+    <div class="rep-modal-body">
+      <input type="hidden" id="estado-rep-id" />
+      <input type="hidden" id="estado-rep-nuevo" />
+      <p class="rep-confirm-desc" id="estado-rep-desc"></p>
+      <div id="msg-estado-rep" style="display:none"></div>
+    </div>
+    <div class="rep-modal-footer">
+      <button type="button" class="rep-btn-ghost" id="btn-cancelar-estado-rep">Cancelar</button>
+      <button type="button" class="rep-btn-primary" id="btn-confirmar-estado-rep">Confirmar</button>
     </div>
   </div>
 </div>
 
 <script define:vars={{ repartidoresIniciales, token, backendUrlPublico }}>
-  let repartidores = repartidoresIniciales.map((r) => ({
+  let repartidores = (repartidoresIniciales ?? []).map((r) => ({
     ...r,
+    activo: r.activo === undefined ? true : Boolean(Number(r.activo)),
     enTransito: Number(r.enTransito ?? 0),
     totalAsignados: Number(r.totalAsignados ?? 0),
   }));
+
+  let filtroEstado = 'all';
   let repSeleccionado = null;
   let mapaUbicacionRep = null;
   let marcadorRepartidorAdmin = null;
   let socketRastreo = null;
+  let toastTimer = null;
 
   const badgeEstado = {
-    Pendiente: { clase: 'badge-amber', icono: '⏳' },
-    'En preparacion': { clase: 'badge-azul', icono: '📦' },
-    'En transito': { clase: 'badge-azul', icono: '🚚' },
-    'En tránsito': { clase: 'badge-azul', icono: '🚚' },
-    Entregado: { clase: 'badge-verde', icono: '✅' },
-    Cancelado: { clase: 'badge-slate', icono: '❌' },
+    Pendiente: { clase: 'rep-pill-warn', texto: 'Pendiente' },
+    'En preparacion': { clase: 'rep-pill-indigo', texto: 'En preparación' },
+    'En transito': { clase: 'rep-pill-indigo', texto: 'En tránsito' },
+    'En tránsito': { clase: 'rep-pill-indigo', texto: 'En tránsito' },
+    Entregado: { clase: 'rep-pill-mint', texto: 'Entregado' },
+    Cancelado: { clase: 'rep-pill-err', texto: 'Cancelado' },
   };
 
-  const fmt = (n) => '$' + Number(n).toLocaleString('es-CO');
+  function escapar(texto) {
+    return String(texto ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  const fmt = (n) => '$' + Math.round(Number(n || 0)).toLocaleString('es-CO');
+
+  function mostrarToast(msg, esError = false) {
+    const toast = document.getElementById('rep-toast');
+    const txt = document.getElementById('rep-toast-msg');
+    const icon = document.getElementById('rep-toast-icon');
+    if (!toast || !txt || !icon) return;
+    txt.textContent = msg;
+    icon.textContent = esError ? 'error' : 'check_circle';
+    toast.classList.toggle('is-error', esError);
+    toast.classList.add('is-visible');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove('is-visible'), 2700);
+  }
 
   // ============================================================
-  // lista + metricas
+  // Métricas + Lista
   // ============================================================
   function actualizarMetricas() {
-    const disponibles = repartidores.filter((r) => Number(r.enTransito ?? 0) === 0).length;
-    const enEntrega = repartidores.filter((r) => Number(r.enTransito ?? 0) > 0).length;
+    const activosList = repartidores.filter((r) => r.activo);
+    const disponibles = activosList.filter((r) => Number(r.enTransito ?? 0) === 0).length;
+    const enEntrega = activosList.filter((r) => Number(r.enTransito ?? 0) > 0).length;
+    const activosCount = activosList.length;
+    const pctActivos = repartidores.length ? Math.round((activosCount / repartidores.length) * 100) : 0;
+
     const setM = (id, valor) => {
       const el = document.getElementById(id);
       if (el) el.textContent = String(valor);
@@ -203,6 +368,7 @@ const backendUrlPublico = (
     setM('m-rep-disponibles', disponibles);
     setM('m-rep-entrega', enEntrega);
     setM('m-rep-total', repartidores.length);
+    setM('m-rep-activos-pct', `${pctActivos}% activos`);
   }
 
   async function refrescarRepartidores() {
@@ -210,7 +376,6 @@ const backendUrlPublico = (
     if (!res.ok) {
       throw new Error(`No se pudieron actualizar los repartidores (${res.status})`);
     }
-
     const data = await res.json();
     if (!data.success || !Array.isArray(data.data)) {
       throw new Error(data.message ?? 'El backend devolvió una lista de repartidores no válida');
@@ -218,6 +383,7 @@ const backendUrlPublico = (
 
     repartidores = data.data.map((r) => ({
       ...r,
+      activo: r.activo === undefined ? true : Boolean(Number(r.activo)),
       enTransito: Number(r.enTransito ?? 0),
       totalAsignados: Number(r.totalAsignados ?? 0),
     }));
@@ -230,47 +396,140 @@ const backendUrlPublico = (
     const grilla = document.getElementById('grilla-repartidores');
     if (!grilla) return;
 
-    if (!repartidores.length) {
-      grilla.innerHTML = `<p style="color:#94a3b8;padding:2rem;grid-column:1/-1;text-align:center">No hay repartidores registrados.</p>`;
+    const query = (document.getElementById('driver-search')?.value ?? '').trim().toLowerCase();
+
+    const filtrados = repartidores.filter((r) => {
+      const estado = !r.activo ? 'inactivo' : r.enTransito > 0 ? 'en-entrega' : 'disponible';
+      const matchEstado = filtroEstado === 'all' || estado === filtroEstado;
+      const texto = `${r.nombre ?? ''} ${r.apellido ?? ''} ${r.email ?? ''} ${r.telefono ?? ''}`.toLowerCase();
+      const matchQuery = !query || texto.includes(query);
+      return matchEstado && matchQuery;
+    });
+
+    if (!filtrados.length) {
+      grilla.innerHTML = `
+        <div class="rep-empty-card">
+          <div class="rep-empty-icon">
+            <span class="material-symbols-outlined">search_off</span>
+          </div>
+          <h3>No se encontraron repartidores</h3>
+          <p>${repartidores.length ? 'Intenta ajustar el filtro de estado o el término de búsqueda.' : 'Aún no tienes repartidores registrados en tu empresa.'}</p>
+        </div>`;
       return;
     }
 
-    grilla.innerHTML = repartidores
-      .map((r) => {
-        const ini = `${r.nombre[0]}${r.apellido?.[0] || ''}`.toUpperCase();
-        const avatarHtml = r.imagenUrl
-          ? `<img src="${r.imagenUrl}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;display:block">`
-          : ini;
-        const estadoBadge = r.enTransito > 0
-          ? '<span class="badge badge-azul">🚚 En entrega</span>'
-          : '<span class="badge badge-verde">✅ Disponible</span>';
+    const maxPedidos = Math.max(...repartidores.map((x) => Number(x.totalAsignados ?? 0)), 1);
 
-        return `<div class="rep-card">
-          <div class="rep-avatar" style="overflow:hidden">${avatarHtml}</div>
-          <div class="rep-info">
-            <div class="rep-nombre">${r.nombre} ${r.apellido || ''}</div>
-            <div class="rep-tel">${r.telefono || r.email}</div>
-            <div style="display:flex;align-items:center;gap:8px;margin-top:6px">
-              ${estadoBadge}
-              <span style="font-size:.72rem;color:var(--gris-500)">${r.totalAsignados} pedido(s) total</span>
+    grilla.innerHTML = filtrados
+      .map((r) => {
+        const nombreCompleto = `${r.nombre ?? ''} ${r.apellido ?? ''}`.trim() || 'Repartidor';
+        const ini = `${r.nombre?.[0] ?? 'R'}${r.apellido?.[0] ?? ''}`.toUpperCase();
+        const enRuta = r.enTransito > 0;
+
+        const avatarInner = r.imagenUrl
+          ? `<img src="${escapar(r.imagenUrl)}" alt="${escapar(nombreCompleto)}" />`
+          : `<span>${escapar(ini)}</span>`;
+
+        const avatarClass = enRuta ? 'rep-avatar rep-avatar--slate' : 'rep-avatar rep-avatar--indigo';
+        const dotClass = enRuta ? 'rep-status-dot rep-status-dot--indigo' : 'rep-status-dot rep-status-dot--mint';
+
+        const statusBadge = !r.activo
+          ? `<span class="rep-badge rep-badge--err"><span class="rep-badge-dot"></span>Inactivo</span>`
+          : enRuta
+            ? `<span class="rep-badge rep-badge--indigo"><span class="rep-badge-dot"></span>En entrega</span>`
+            : `<span class="rep-badge rep-badge--mint"><span class="rep-badge-dot"></span>Disponible</span>`;
+
+        const completados = Math.max(0, r.totalAsignados - r.enTransito);
+        const porcentajeActividad =
+          r.totalAsignados > 0
+            ? Math.round((completados / r.totalAsignados) * 100)
+            : 100;
+        const barWidth = Math.max(10, Math.min(100, porcentajeActividad));
+        const barClass = enRuta ? 'rep-bar-fill rep-bar-fill--indigo' : 'rep-bar-fill rep-bar-fill--mint';
+        const pctClass = enRuta ? 'rep-pct rep-pct--indigo' : 'rep-pct rep-pct--mint';
+
+        const contacto = r.email || r.telefono || 'Sin contacto';
+
+        return `
+        <article class="rep-driver-card${r.activo ? '' : ' is-inactive'}">
+          <div class="rep-card-head">
+            <div class="rep-card-id">
+              <div class="rep-avatar-wrap">
+                <div class="${avatarClass}">${avatarInner}</div>
+                <span class="${!r.activo ? 'rep-status-dot rep-status-dot--err' : dotClass}" title="${!r.activo ? 'Inactivo' : enRuta ? 'En entrega' : 'Disponible'}"></span>
+              </div>
+              <div class="rep-id-text">
+                <div class="rep-name-row">
+                  <h2 class="rep-driver-name">${escapar(nombreCompleto)}</h2>
+                  ${statusBadge}
+                </div>
+                <p class="rep-driver-contact">${escapar(contacto)}</p>
+              </div>
+            </div>
+            ${
+              !r.activo
+                ? `<span class="rep-inactive-tag">Cuenta desactivada</span>`
+                : r.enTransito > 0
+                  ? `<span class="rep-active-tag">${r.enTransito} en ruta</span>`
+                  : `<span class="rep-ready-tag"><span class="material-symbols-outlined">verified</span>Listo</span>`
+            }
+          </div>
+
+          <div class="rep-metrics-box">
+            <div class="rep-metric-col">
+              <span class="rep-metric-cap">HISTORIAL</span>
+              <div class="rep-metric-line">
+                <span class="rep-metric-big">${r.totalAsignados}</span>
+                <span class="rep-metric-unit">pedidos total</span>
+              </div>
+            </div>
+            <div class="rep-metric-col rep-metric-col--bar">
+              <div class="rep-bar-head">
+                <span class="rep-metric-cap">ENTREGAS COMPLETADAS</span>
+                <span class="${pctClass}">${porcentajeActividad}%</span>
+              </div>
+              <div class="rep-bar-track">
+                <div class="${barClass}" style="width:${barWidth}%"></div>
+              </div>
             </div>
           </div>
-          <div class="rep-acciones">
-            <button class="btn-primario" style="font-size:.75rem;padding:.35rem .75rem" data-accion="ver" data-id="${r.id}">Ver</button>
+
+          <div class="rep-card-actions">
+            <button
+              type="button"
+              class="rep-btn-toggle ${r.activo ? 'is-deactivate' : 'is-activate'}"
+              data-accion="toggle-estado"
+              data-id="${r.id}"
+            >
+              <span class="material-symbols-outlined">${r.activo ? 'person_off' : 'person_check'}</span>
+              <span>${r.activo ? 'Desactivar' : 'Activar'}</span>
+            </button>
+            <button type="button" class="rep-btn-secondary" data-accion="ver" data-id="${r.id}">
+              <span class="material-symbols-outlined">visibility</span>
+              <span>Ver</span>
+            </button>
+            ${
+              r.activo
+                ? `<a href="/admin/pedidos" class="rep-btn-assign">
+                    <span class="material-symbols-outlined">assignment_add</span>
+                    <span>Asignar pedido</span>
+                  </a>`
+                : ''
+            }
           </div>
-        </div>`;
+        </article>`;
       })
       .join('');
   }
 
   // ============================================================
-  // modal agregar repartidor
+  // Modal Agregar Repartidor
   // ============================================================
   function mostrarMensaje(texto, ok) {
     const el = document.getElementById('msg-rep-form');
     if (!el) return;
     el.textContent = texto;
-    el.className = ok ? 'admin-msg-ok' : 'admin-msg-err';
+    el.className = ok ? 'rep-msg rep-msg--ok' : 'rep-msg rep-msg--err';
     el.style.display = 'block';
   }
 
@@ -282,6 +541,7 @@ const backendUrlPublico = (
     const msg = document.getElementById('msg-rep-form');
     if (msg) msg.style.display = 'none';
     document.getElementById('modal-repartidor').style.display = 'flex';
+    setTimeout(() => document.getElementById('rep-nombre')?.focus(), 40);
   }
 
   function cerrarModalRepartidor() {
@@ -300,9 +560,10 @@ const backendUrlPublico = (
     if (!email || !email.includes('@')) return mostrarMensaje('Correo inválido.', false);
     if (!password || password.length < 8) return mostrarMensaje('La contraseña debe tener mínimo 8 caracteres.', false);
 
-    const original = btn.textContent;
-    btn.textContent = 'Guardando...';
+    const original = btn.innerHTML;
+    btn.innerHTML = '<span>Guardando...</span>';
     btn.disabled = true;
+
     try {
       const res = await fetch('/api/auth/admin/repartidores', {
         method: 'POST',
@@ -311,52 +572,55 @@ const backendUrlPublico = (
       });
       const data = await res.json();
       if (data.success) {
-        mostrarMensaje('✅ ' + data.message, true);
+        mostrarMensaje('✓ ' + (data.message ?? 'Repartidor creado'), true);
         cerrarModalRepartidor();
+        mostrarToast(`Repartidor ${nombre} agregado correctamente`);
         try {
           await refrescarRepartidores();
         } catch (error) {
           console.error('El repartidor se creó, pero no se pudo actualizar la lista:', error);
-          alert('El repartidor se creó, pero no se pudo actualizar el listado. Recarga la página para ver los datos.');
+          mostrarToast('Creado, recarga la página para ver cambios', true);
         }
       } else {
-        mostrarMensaje('❌ ' + data.message, false);
+        mostrarMensaje('✗ ' + (data.message ?? 'Error al guardar'), false);
       }
     } catch {
-      mostrarMensaje('❌ Error de conexión.', false);
+      mostrarMensaje('✗ Error de conexión.', false);
     } finally {
-      btn.textContent = original;
+      btn.innerHTML = original;
       btn.disabled = false;
     }
   }
 
   // ============================================================
-  // modal ver repartidor: info + tabs (pedidos / mapa en vivo)
+  // Modal Ver Repartidor: Pedidos + Mapa en tiempo real (WebSocket)
   // ============================================================
   function verRepartidor(id) {
     const r = repartidores.find((x) => x.id === id);
     if (!r) return;
     repSeleccionado = r;
 
-    document.getElementById('ver-rep-titulo').textContent = `${r.nombre} ${r.apellido || ''}`;
+    const nombreCompleto = `${r.nombre ?? ''} ${r.apellido ?? ''}`.trim();
+    document.getElementById('ver-rep-titulo').textContent = nombreCompleto;
 
-    const ini = `${r.nombre[0]}${r.apellido?.[0] || ''}`.toUpperCase();
+    const ini = `${r.nombre?.[0] ?? 'R'}${r.apellido?.[0] ?? ''}`.toUpperCase();
     const avatarHtml = r.imagenUrl
-      ? `<img src="${r.imagenUrl}" style="width:52px;height:52px;object-fit:cover;border-radius:50%;border:2px solid var(--gris-200)">`
-      : `<div class="rep-avatar" style="width:52px;height:52px;font-size:1.1rem">${ini}</div>`;
-    const estadoBadge = r.enTransito > 0
-      ? '<span class="badge badge-azul">🚚 En entrega</span>'
-      : '<span class="badge badge-verde">✅ Disponible</span>';
+      ? `<div class="rep-avatar rep-avatar--lg"><img src="${escapar(r.imagenUrl)}" alt="${escapar(nombreCompleto)}" /></div>`
+      : `<div class="rep-avatar rep-avatar--lg rep-avatar--indigo"><span>${escapar(ini)}</span></div>`;
+
+    const estadoBadge =
+      r.enTransito > 0
+        ? `<span class="rep-badge rep-badge--indigo"><span class="rep-badge-dot"></span>En entrega</span>`
+        : `<span class="rep-badge rep-badge--mint"><span class="rep-badge-dot"></span>Disponible</span>`;
 
     document.getElementById('ver-rep-info').innerHTML = `
       ${avatarHtml}
-      <div style="flex:1">
-        <div style="font-weight:700;font-size:1rem">${r.nombre} ${r.apellido || ''}</div>
-        <div style="font-size:.78rem;color:#94a3b8;margin-top:2px">${r.email}</div>
-        <div style="font-size:.78rem;color:#94a3b8">${r.telefono || 'Sin teléfono'}</div>
-        <div style="margin-top:6px;display:flex;gap:6px;align-items:center">
+      <div class="ver-rep-meta">
+        <div class="ver-rep-name">${escapar(nombreCompleto)}</div>
+        <div class="ver-rep-sub">${escapar(r.email || 'Sin correo')} · ${escapar(r.telefono || 'Sin teléfono')}</div>
+        <div class="ver-rep-tags">
           ${estadoBadge}
-          <span style="font-size:.72rem;color:#94a3b8">${r.totalAsignados} pedidos en total</span>
+          <span class="ver-rep-count">${r.totalAsignados} pedidos en total</span>
         </div>
       </div>`;
 
@@ -367,26 +631,27 @@ const backendUrlPublico = (
 
   async function cargarPedidosRepModal(idRep) {
     const tbody = document.getElementById('tbody-pedidos-rep-modal');
-    tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:#94a3b8;padding:1.5rem">Cargando...</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="5" class="rep-empty-td">Cargando pedidos...</td></tr>`;
     try {
       const res = await fetch(`/api/auth/admin/repartidores/${idRep}/pedidos`);
       const data = await res.json();
 
-      if (!data.success || !data.data.length) {
-        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:#94a3b8;padding:1.5rem">Este repartidor no tiene pedidos asignados.</td></tr>`;
+      if (!data.success || !data.data?.length) {
+        tbody.innerHTML = `<tr><td colspan="5" class="rep-empty-td">Este repartidor no tiene pedidos asignados.</td></tr>`;
         if (repSeleccionado) repSeleccionado._ultimoPedido = null;
         return;
       }
 
       tbody.innerHTML = data.data
         .map((p) => {
-          const est = badgeEstado[p.estado] || { clase: 'badge-slate', icono: '📋' };
-          return `<tr>
-            <td class="celda-mono">#PED-${p.id}</td>
-            <td style="font-weight:500">${p.cliente}</td>
-            <td style="font-weight:700">${fmt(p.total)}</td>
-            <td><span class="badge ${est.clase}">${est.icono} ${p.estado}</span></td>
-            <td style="font-size:.75rem;color:#94a3b8">${p.fecha}</td>
+          const est = badgeEstado[p.estado] || { clase: 'rep-pill-slate', texto: p.estado };
+          return `
+          <tr>
+            <td class="rep-td-mono">#PED-${p.id}</td>
+            <td class="rep-td-bold">${escapar(p.cliente)}</td>
+            <td class="rep-td-bold rep-td-num">${fmt(p.total)}</td>
+            <td><span class="rep-tbl-pill ${est.clase}">${escapar(est.texto)}</span></td>
+            <td class="rep-td-muted">${escapar(p.fecha)}</td>
           </tr>`;
         })
         .join('');
@@ -394,13 +659,12 @@ const backendUrlPublico = (
       const activo = data.data.find((p) => ['En transito', 'En tránsito', 'En preparacion'].includes(p.estado));
       if (repSeleccionado) repSeleccionado._ultimoPedido = activo ?? null;
 
-      // si la pestaña de mapa ya esta abierta (el usuario cambio de tab antes de que
-      // terminara de cargar), inicializa el mapa/websocket ahora que ya hay datos
       if (document.getElementById('panel-mapa-rep').style.display !== 'none') {
         inicializarMapaRepAdmin();
       }
     } catch (err) {
       console.error('error pedidos repartidor:', err);
+      tbody.innerHTML = `<tr><td colspan="5" class="rep-empty-td rep-empty-td--err">Error al cargar pedidos.</td></tr>`;
     }
   }
 
@@ -421,7 +685,7 @@ const backendUrlPublico = (
       panelMapa.style.display = 'block';
       tabMapa.classList.add('rep-tab-activo');
       tabPedidos.classList.remove('rep-tab-activo');
-      inicializarMapaRepAdmin();
+      setTimeout(() => inicializarMapaRepAdmin(), 40);
     }
   }
 
@@ -432,7 +696,7 @@ const backendUrlPublico = (
     const dir = p?.direccion || 'Última dirección registrada';
 
     const elPos = document.getElementById('rep-ultima-pos');
-    if (elPos) elPos.textContent = `📍 ${dir}`;
+    if (elPos) elPos.textContent = `Destino: ${dir}`;
 
     if (!mapaUbicacionRep) {
       mapaUbicacionRep = window.L.map('mapa-ubicacion-rep', { zoomControl: true, dragging: true }).setView([lat, lng], 15);
@@ -440,9 +704,15 @@ const backendUrlPublico = (
         attribution: '© OpenStreetMap',
         maxZoom: 19,
       }).addTo(mapaUbicacionRep);
-      window.L.circleMarker([lat, lng], { radius: 12, fillColor: '#16a34a', color: '#fff', weight: 3, fillOpacity: 0.85 })
+      window.L.circleMarker([lat, lng], {
+        radius: 11,
+        fillColor: '#005338',
+        color: '#ffffff',
+        weight: 3,
+        fillOpacity: 0.9,
+      })
         .addTo(mapaUbicacionRep)
-        .bindPopup('📦 Destino del pedido')
+        .bindPopup('Destino del pedido')
         .openPopup();
     } else {
       mapaUbicacionRep.setView([lat, lng], 15);
@@ -455,18 +725,12 @@ const backendUrlPublico = (
       desconectarRastreoAdmin();
       const elSenal = document.getElementById('rep-estado-senal');
       if (elSenal) {
-        elSenal.textContent = '⚪ Sin pedido activo en tránsito';
+        elSenal.textContent = 'Sin pedido activo en tránsito';
         elSenal.className = 'rep-senal rep-senal-inactiva';
       }
     }
   }
 
-  // ============================================================
-  // websocket de tracking en vivo — reemplaza SignalR/RastreoHub del original.
-  // se conecta a /ws/rastreo/:idPedido?token=... del backend deno/oak; el jwt
-  // viaja como query param porque el navegador no puede mandar headers propios
-  // en el handshake de un websocket (igual que documenta RastreoController.ts)
-  // ============================================================
   function construirUrlRastreo(idPedido) {
     const base = backendUrlPublico.replace(/^http/, 'ws');
     return `${base}/ws/rastreo/${idPedido}?token=${encodeURIComponent(token)}`;
@@ -478,7 +742,7 @@ const backendUrlPublico = (
 
     const elSenal = document.getElementById('rep-estado-senal');
     if (elSenal) {
-      elSenal.textContent = '🟡 Conectando...';
+      elSenal.textContent = 'Conectando con rastreo en vivo...';
       elSenal.className = 'rep-senal rep-senal-esperando';
     }
 
@@ -486,7 +750,7 @@ const backendUrlPublico = (
 
     socketRastreo.onopen = () => {
       if (elSenal) {
-        elSenal.textContent = '🟢 Señal activa — esperando ubicación...';
+        elSenal.textContent = 'Señal activa — esperando ubicación GPS...';
         elSenal.className = 'rep-senal rep-senal-activa';
       }
     };
@@ -504,7 +768,7 @@ const backendUrlPublico = (
 
     socketRastreo.onerror = () => {
       if (elSenal) {
-        elSenal.textContent = '🔴 Error de conexión con el tracking.';
+        elSenal.textContent = 'Error de conexión con el tracking.';
         elSenal.className = 'rep-senal rep-senal-inactiva';
       }
     };
@@ -522,11 +786,11 @@ const backendUrlPublico = (
         className: '',
         iconSize: [40, 40],
         iconAnchor: [20, 20],
-        html: `<div class="rep-icono-mapa">🚴</div>`,
+        html: `<div class="rep-icono-mapa"><span class="material-symbols-outlined">two_wheeler</span></div>`,
       });
       marcadorRepartidorAdmin = window.L.marker([lat, lng], { icon: iconoRep })
         .addTo(mapaUbicacionRep)
-        .bindPopup(`🚴 ${repSeleccionado?.nombre || 'Repartidor'} — En movimiento`);
+        .bindPopup(`${escapar(repSeleccionado?.nombre || 'Repartidor')} — En movimiento`);
     } else {
       marcadorRepartidorAdmin.setLatLng([lat, lng]);
     }
@@ -534,11 +798,11 @@ const backendUrlPublico = (
     mapaUbicacionRep.panTo([lat, lng]);
 
     const elPos = document.getElementById('rep-ultima-pos');
-    if (elPos) elPos.textContent = `🟢 Señal activa — Lat: ${lat.toFixed(5)}, Lng: ${lng.toFixed(5)}`;
+    if (elPos) elPos.textContent = `Señal activa — Lat: ${lat.toFixed(5)}, Lng: ${lng.toFixed(5)}`;
 
     const elSenal = document.getElementById('rep-estado-senal');
     if (elSenal) {
-      elSenal.textContent = '🟢 Señal activa';
+      elSenal.textContent = 'Señal GPS activa';
       elSenal.className = 'rep-senal rep-senal-activa';
     }
   }
@@ -557,9 +821,27 @@ const backendUrlPublico = (
     repSeleccionado = null;
   }
 
+  function activarFiltro(valor) {
+    filtroEstado = valor;
+    document.querySelectorAll('.rep-filter-pill').forEach((p) => {
+      p.classList.toggle('is-active', p.dataset.filter === valor);
+    });
+    renderRepartidores();
+  }
+
   // ============================================================
-  // listeners
+  // Listeners
   // ============================================================
+  document.getElementById('driver-search')?.addEventListener('input', renderRepartidores);
+
+  document.querySelectorAll('.rep-filter-pill').forEach((pill) => {
+    pill.addEventListener('click', () => activarFiltro(pill.dataset.filter || 'all'));
+  });
+
+  document.querySelectorAll('.rep-kpi-card[data-kpi-filter]').forEach((card) => {
+    card.addEventListener('click', () => activarFiltro(card.dataset.kpiFilter || 'all'));
+  });
+
   document.getElementById('btn-abrir-modal-rep')?.addEventListener('click', abrirModalRepartidor);
   document.getElementById('btn-cerrar-modal-rep')?.addEventListener('click', cerrarModalRepartidor);
   document.getElementById('btn-cancelar-modal-rep')?.addEventListener('click', cerrarModalRepartidor);
@@ -578,86 +860,1221 @@ const backendUrlPublico = (
     btn.addEventListener('click', () => cambiarTabRep(btn.dataset.tab));
   });
 
+  function abrirModalEstadoRep(id) {
+    const r = repartidores.find((x) => x.id === id);
+    if (!r) return;
+    const nombreCompleto = `${r.nombre ?? ''} ${r.apellido ?? ''}`.trim();
+    const nuevoEstado = r.activo ? 0 : 1;
+
+    document.getElementById('estado-rep-id').value = String(r.id);
+    document.getElementById('estado-rep-nuevo').value = String(nuevoEstado);
+    document.getElementById('estado-rep-titulo').textContent = r.activo
+      ? 'Desactivar repartidor'
+      : 'Activar repartidor';
+    document.getElementById('estado-rep-ico').textContent = r.activo ? 'person_off' : 'person_check';
+    document.getElementById('estado-rep-desc').innerHTML = r.activo
+      ? `¿Deseas desactivar a <strong>${escapar(nombreCompleto)}</strong>? No podrá recibir nuevos pedidos hasta que lo reactives.`
+      : `¿Deseas activar nuevamente a <strong>${escapar(nombreCompleto)}</strong>? Podrá volver a recibir pedidos asignados.`;
+
+    const btn = document.getElementById('btn-confirmar-estado-rep');
+    if (btn) {
+      btn.textContent = r.activo ? 'Sí, desactivar' : 'Sí, activar';
+      btn.className = r.activo ? 'rep-btn-danger' : 'rep-btn-primary';
+    }
+    const msg = document.getElementById('msg-estado-rep');
+    if (msg) msg.style.display = 'none';
+    document.getElementById('modal-estado-rep').style.display = 'flex';
+  }
+
+  function cerrarModalEstadoRep() {
+    document.getElementById('modal-estado-rep').style.display = 'none';
+  }
+
+  async function confirmarEstadoRep() {
+    const id = Number(document.getElementById('estado-rep-id')?.value);
+    const estado = Number(document.getElementById('estado-rep-nuevo')?.value);
+    const btn = document.getElementById('btn-confirmar-estado-rep');
+    const msg = document.getElementById('msg-estado-rep');
+    const orig = btn?.textContent ?? 'Confirmar';
+    if (btn) {
+      btn.textContent = 'Actualizando...';
+      btn.disabled = true;
+    }
+
+    try {
+      const res = await fetch('/api/auth/admin/repartidores/estado', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, estado }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        cerrarModalEstadoRep();
+        await refrescarRepartidores();
+        mostrarToast(estado === 1 ? 'Repartidor activado correctamente' : 'Repartidor desactivado correctamente');
+      } else if (msg) {
+        msg.textContent = '✗ ' + (data.message ?? 'No se pudo actualizar el estado');
+        msg.className = 'rep-msg rep-msg--err';
+        msg.style.display = 'block';
+      }
+    } catch {
+      if (msg) {
+        msg.textContent = '✗ Error de conexión.';
+        msg.className = 'rep-msg rep-msg--err';
+        msg.style.display = 'block';
+      }
+    } finally {
+      if (btn) {
+        btn.textContent = orig;
+        btn.disabled = false;
+      }
+    }
+  }
+
+  document.getElementById('btn-cerrar-estado-rep')?.addEventListener('click', cerrarModalEstadoRep);
+  document.getElementById('btn-cancelar-estado-rep')?.addEventListener('click', cerrarModalEstadoRep);
+  document.getElementById('btn-confirmar-estado-rep')?.addEventListener('click', confirmarEstadoRep);
+  document.getElementById('modal-estado-rep')?.addEventListener('click', function (e) {
+    if (e.target === this) cerrarModalEstadoRep();
+  });
+
   document.getElementById('grilla-repartidores')?.addEventListener('click', (e) => {
-    const boton = e.target.closest('button[data-accion="ver"]');
-    if (boton) verRepartidor(Number(boton.dataset.id));
+    const boton = e.target.closest('button[data-accion]');
+    if (!boton) return;
+    const id = Number(boton.dataset.id);
+    if (boton.dataset.accion === 'ver') verRepartidor(id);
+    if (boton.dataset.accion === 'toggle-estado') abrirModalEstadoRep(id);
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      cerrarModalRepartidor();
+      cerrarModalVerRep();
+      cerrarModalEstadoRep();
+    }
   });
 
   actualizarMetricas();
   renderRepartidores();
 </script>
 
-<style>
+<style is:global>
+  .rep-root {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+    padding-bottom: 2rem;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    color: #181c1f;
+  }
+
+  .rep-fill {
+    font-variation-settings: 'FILL' 1;
+  }
+
+  /* ─── Header ─── */
+  .rep-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  .rep-header-left {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  .rep-eyebrow-row {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+  }
+
+  .rep-eyebrow {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #3525cd;
+  }
+
+  .rep-eyebrow-sep {
+    color: #c7c4d8;
+    font-size: 12px;
+  }
+
+  .rep-eyebrow-sub {
+    font-size: 12px;
+    font-weight: 500;
+    color: #464555;
+  }
+
+  .rep-title {
+    margin: 0;
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+    font-size: clamp(1.65rem, 2.4vw, 2rem);
+    font-weight: 700;
+    line-height: 1.18;
+    letter-spacing: -0.02em;
+    color: #181c1f;
+  }
+
+  .rep-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+  }
+
+  .rep-search-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    background: #ffffff;
+    border: 1px solid rgba(199, 196, 216, 0.45);
+    border-radius: 10px;
+    padding: 0 0.85rem;
+    width: 240px;
+    box-shadow: 0 1px 4px rgba(24, 28, 31, 0.04);
+  }
+
+  .rep-search-icon {
+    font-size: 18px;
+    color: #464555;
+    margin-right: 0.45rem;
+  }
+
+  .rep-search-input {
+    width: 100%;
+    border: none;
+    background: transparent;
+    padding: 0.56rem 0;
+    font-size: 13.5px;
+    color: #181c1f;
+    outline: none;
+  }
+
+  .rep-search-input::placeholder {
+    color: #777587;
+  }
+
+  .rep-filter-group {
+    display: inline-flex;
+    align-items: center;
+    background: #f1f4f8;
+    border-radius: 10px;
+    padding: 4px;
+    gap: 3px;
+  }
+
+  .rep-filter-pill {
+    border: none;
+    background: transparent;
+    padding: 0.42rem 0.85rem;
+    border-radius: 7px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #464555;
+    cursor: pointer;
+    transition: background 0.18s, color 0.18s, box-shadow 0.18s;
+  }
+
+  .rep-filter-pill:hover {
+    color: #181c1f;
+  }
+
+  .rep-filter-pill.is-active {
+    background: #ffffff;
+    color: #181c1f;
+    box-shadow: 0 1px 3px rgba(24, 28, 31, 0.08);
+  }
+
+  .rep-btn-primary {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.56rem 1rem;
+    border-radius: 10px;
+    border: none;
+    background: #4f46e5;
+    color: #ffffff;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgba(79, 70, 229, 0.22);
+    transition: background 0.18s, transform 0.15s;
+  }
+
+  .rep-btn-primary:hover {
+    background: #3525cd;
+    transform: translateY(-1px);
+  }
+
+  .rep-btn-primary:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+  }
+
+  .rep-btn-primary .material-symbols-outlined {
+    font-size: 18px;
+  }
+
+  /* ─── 3 KPI Cards ─── */
+  .rep-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.15rem;
+  }
+
+  .rep-kpi-card {
+    position: relative;
+    overflow: hidden;
+    background: #ffffff;
+    border: 1px solid rgba(199, 196, 216, 0.42);
+    border-radius: 14px;
+    padding: 1.3rem 1.35rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 1rem;
+    box-shadow: 0 1px 4px rgba(24, 28, 31, 0.04);
+    text-align: left;
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  }
+
+  .rep-kpi-card--btn {
+    cursor: pointer;
+    font-family: inherit;
+  }
+
+  .rep-kpi-card--btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 22px rgba(53, 37, 205, 0.08);
+    border-color: rgba(79, 70, 229, 0.35);
+  }
+
+  .rep-kpi-bar {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3.5px;
+  }
+
+  .rep-kpi-bar--mint { background: #005338; }
+  .rep-kpi-bar--indigo { background: #4f46e5; }
+  .rep-kpi-bar--slate { background: #4d5f80; }
+
+  .rep-kpi-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .rep-kpi-info {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+  }
+
+  .rep-kpi-label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #464555;
+  }
+
+  .rep-kpi-val {
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+    font-size: 28px;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+    color: #181c1f;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .rep-kpi-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .rep-kpi-icon .material-symbols-outlined {
+    font-size: 20px;
+  }
+
+  .rep-kpi-icon--mint { background: #6ffbbe; color: #002113; }
+  .rep-kpi-icon--indigo { background: #e2dfff; color: #0f0069; }
+  .rep-kpi-icon--slate { background: #d7e2ff; color: #071b39; }
+
+  .rep-kpi-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .rep-kpi-sub {
+    font-size: 12.5px;
+    color: #464555;
+    font-weight: 500;
+  }
+
+  .rep-kpi-sub--mint {
+    color: #005338;
+  }
+
+  .rep-spark {
+    width: 64px;
+    height: 24px;
+  }
+
+  .rep-spark--mint { color: #005338; }
+  .rep-spark--indigo { color: #4f46e5; }
+
+  .rep-kpi-pill {
+    padding: 0.22rem 0.65rem;
+    border-radius: 999px;
+    background: #f1f4f8;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #464555;
+  }
+
+  /* ─── Driver Cards Grid ─── */
+  .rep-cards-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.2rem;
+  }
+
+  .rep-driver-card {
+    background: #ffffff;
+    border: 1px solid rgba(199, 196, 216, 0.42);
+    border-radius: 14px;
+    padding: 1.35rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.15rem;
+    box-shadow: 0 1px 4px rgba(24, 28, 31, 0.04);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .rep-driver-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 24px rgba(53, 37, 205, 0.08);
+  }
+
+  .rep-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.85rem;
+    flex-wrap: wrap;
+  }
+
+  .rep-card-id {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    min-width: 0;
+  }
+
+  .rep-avatar-wrap {
+    position: relative;
+    flex-shrink: 0;
+  }
+
+  .rep-avatar {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+    font-size: 16px;
+    font-weight: 700;
+  }
+
+  .rep-avatar--lg {
+    width: 54px;
+    height: 54px;
+    font-size: 18px;
+  }
+
+  .rep-avatar--indigo {
+    background: #4f46e5;
+    color: #dad7ff;
+  }
+
+  .rep-avatar--slate {
+    background: #4d5f80;
+    color: #ffffff;
+  }
+
+  .rep-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .rep-status-dot {
+    position: absolute;
+    bottom: 0;
+    right: 0;
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    border: 2px solid #ffffff;
+  }
+
+  .rep-status-dot--mint {
+    background: #4edea3;
+    animation: repPulse 2s infinite;
+  }
+
+  .rep-status-dot--indigo {
+    background: #4f46e5;
+    animation: repPulse 2s infinite;
+  }
+
+  @keyframes repPulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.45; }
+  }
+
+  .rep-id-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    gap: 2px;
+  }
+
+  .rep-name-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+
+  .rep-driver-name {
+    margin: 0;
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+    font-size: 16px;
+    font-weight: 700;
+    color: #181c1f;
+  }
+
+  .rep-driver-contact {
+    margin: 0;
+    font-size: 13px;
+    color: #464555;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .rep-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.32rem;
+    padding: 0.2rem 0.6rem;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+
+  .rep-badge-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+  }
+
+  .rep-badge--mint {
+    background: #6ffbbe;
+    color: #002113;
+  }
+
+  .rep-badge--mint .rep-badge-dot {
+    background: #005338;
+  }
+
+  .rep-badge--indigo {
+    background: #e2dfff;
+    color: #0f0069;
+  }
+
+  .rep-badge--indigo .rep-badge-dot {
+    background: #4f46e5;
+  }
+
+  .rep-ready-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #005338;
+  }
+
+  .rep-ready-tag .material-symbols-outlined {
+    font-size: 17px;
+  }
+
+  .rep-active-tag {
+    padding: 0.22rem 0.6rem;
+    border-radius: 999px;
+    background: #e2dfff;
+    color: #3525cd;
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  /* Metrics Box inside Driver Card */
+  .rep-metrics-box {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+    background: #f1f4f8;
+    border-radius: 10px;
+    padding: 0.9rem 1rem;
+  }
+
+  .rep-metric-col {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  .rep-metric-col--bar {
+    justify-content: center;
+  }
+
+  .rep-metric-cap {
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #464555;
+  }
+
+  .rep-metric-line {
+    display: flex;
+    align-items: baseline;
+    gap: 0.35rem;
+  }
+
+  .rep-metric-big {
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+    font-size: 20px;
+    font-weight: 700;
+    color: #181c1f;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .rep-metric-unit {
+    font-size: 12px;
+    color: #464555;
+  }
+
+  .rep-bar-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+  }
+
+  .rep-pct {
+    font-size: 12px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .rep-pct--mint { color: #005338; }
+  .rep-pct--indigo { color: #4f46e5; }
+
+  .rep-bar-track {
+    width: 100%;
+    height: 7px;
+    border-radius: 999px;
+    background: #e0e3e7;
+    overflow: hidden;
+  }
+
+  .rep-bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    transition: width 0.45s ease;
+  }
+
+  .rep-bar-fill--mint { background: #005338; }
+  .rep-bar-fill--indigo { background: #4f46e5; }
+
+  /* Card Actions */
+  .rep-card-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.55rem;
+  }
+
+  .rep-btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.5rem 0.9rem;
+    border-radius: 9px;
+    border: 1px solid rgba(199, 196, 216, 0.45);
+    background: #f1f4f8;
+    color: #181c1f;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.16s;
+  }
+
+  .rep-btn-secondary:hover {
+    background: #e5e8ec;
+  }
+
+  .rep-btn-secondary .material-symbols-outlined {
+    font-size: 18px;
+  }
+
+  .rep-btn-assign {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.5rem 0.95rem;
+    border-radius: 9px;
+    background: #4f46e5;
+    color: #ffffff;
+    font-size: 13.5px;
+    font-weight: 600;
+    text-decoration: none;
+    box-shadow: 0 2px 6px rgba(79, 70, 229, 0.22);
+    transition: background 0.16s, transform 0.15s;
+  }
+
+  .rep-btn-assign:hover {
+    background: #3525cd;
+    transform: translateY(-1px);
+  }
+
+  .rep-btn-assign .material-symbols-outlined {
+    font-size: 18px;
+  }
+
+  /* Empty Card */
+  .rep-empty-card {
+    grid-column: 1 / -1;
+    background: #ffffff;
+    border: 1px solid rgba(199, 196, 216, 0.42);
+    border-radius: 14px;
+    padding: 2.5rem 1.5rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 0.5rem;
+  }
+
+  .rep-empty-icon {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: #f1f4f8;
+    color: #464555;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .rep-empty-card h3 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    color: #181c1f;
+  }
+
+  .rep-empty-card p {
+    margin: 0;
+    font-size: 13.5px;
+    color: #464555;
+  }
+
+  /* ─── Toast ─── */
+  .rep-toast {
+    position: fixed;
+    right: 24px;
+    bottom: 24px;
+    z-index: 1200;
+    background: #2d3134;
+    color: #eef1f5;
+    padding: 0.78rem 1.05rem;
+    border-radius: 12px;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.18);
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    font-size: 13.5px;
+    font-weight: 600;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(10px);
+    transition: opacity 0.25s ease, transform 0.25s ease;
+  }
+
+  .rep-toast.is-visible {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  .rep-toast-icon {
+    font-size: 20px;
+    color: #4edea3;
+  }
+
+  .rep-toast.is-error .rep-toast-icon {
+    color: #ffdad6;
+  }
+
+  /* ─── Modals ─── */
+  .rep-modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1100;
+    background: rgba(15, 23, 42, 0.48);
+    backdrop-filter: blur(4px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    overflow-y: auto;
+  }
+
+  .rep-modal-box {
+    background: #ffffff;
+    border-radius: 16px;
+    width: 100%;
+    max-height: calc(100dvh - 2rem);
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 24px 48px rgba(15, 23, 42, 0.22);
+    overflow: hidden;
+    margin: auto;
+  }
+
+  .rep-modal-box--sm { max-width: 500px; }
+  .rep-modal-box--lg { max-width: 740px; }
+
+  .rep-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 1.1rem 1.35rem;
+    border-bottom: 1px solid #ebeef2;
+  }
+
+  .rep-modal-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+  }
+
+  .rep-modal-badge {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: #e2dfff;
+    color: #3525cd;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .rep-modal-badge--slate {
+    background: #d7e2ff;
+    color: #071b39;
+  }
+
+  .rep-modal-title {
+    margin: 0;
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+    font-size: 17px;
+    font-weight: 700;
+    color: #181c1f;
+  }
+
+  .rep-modal-close {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    border: none;
+    background: #f1f4f8;
+    color: #464555;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+
+  .rep-modal-close:hover {
+    background: #e5e8ec;
+    color: #181c1f;
+  }
+
+  .rep-modal-body {
+    padding: 1.25rem 1.35rem;
+    overflow-y: auto;
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .rep-form-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.85rem;
+  }
+
+  .rep-form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  .rep-form-label {
+    font-size: 11.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #464555;
+  }
+
+  .rep-form-input {
+    width: 100%;
+    box-sizing: border-box;
+    background: #f1f4f8;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    padding: 0.65rem 0.9rem;
+    font-size: 14px;
+    font-family: inherit;
+    color: #181c1f;
+    outline: none;
+    transition: background 0.2s, border-color 0.2s;
+  }
+
+  .rep-form-input:focus {
+    background: #ffffff;
+    border-color: rgba(79, 70, 229, 0.5);
+    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+  }
+
+  .rep-msg {
+    padding: 0.68rem 0.9rem;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .rep-msg--ok { background: #6ffbbe; color: #002113; }
+  .rep-msg--err { background: #ffdad6; color: #93000a; }
+
+  .rep-modal-footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.65rem;
+    padding: 0.95rem 1.35rem;
+    border-top: 1px solid #ebeef2;
+    background: #f7fafe;
+  }
+
+  .rep-btn-ghost {
+    padding: 0.56rem 1rem;
+    border-radius: 10px;
+    border: 1px solid rgba(199, 196, 216, 0.6);
+    background: #ffffff;
+    color: #464555;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .rep-btn-ghost:hover {
+    background: #f1f4f8;
+    color: #181c1f;
+  }
+
+  /* Ver Repartidor Modal internals */
   .ver-rep-info {
     display: flex;
     align-items: center;
     gap: 1rem;
-    padding: 0.85rem;
-    background: var(--gris-50);
-    border-radius: 10px;
+    padding: 0.95rem 1rem;
+    background: #f1f4f8;
+    border-radius: 12px;
+  }
+
+  .ver-rep-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+  }
+
+  .ver-rep-name {
+    font-weight: 700;
+    font-size: 16px;
+    color: #181c1f;
+  }
+
+  .ver-rep-sub {
+    font-size: 12.5px;
+    color: #464555;
+  }
+
+  .ver-rep-tags {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    margin-top: 4px;
+    flex-wrap: wrap;
+  }
+
+  .ver-rep-count {
+    font-size: 12px;
+    color: #464555;
+    font-weight: 500;
   }
 
   .rep-tabs {
     display: flex;
-    gap: 4px;
-    border-bottom: 2px solid var(--gris-100);
+    gap: 0.4rem;
+    border-bottom: 2px solid #ebeef2;
   }
 
   .rep-tab {
-    padding: 0.5rem 1rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.6rem 0.95rem;
     border: none;
     background: none;
-    font-family: var(--fuente);
-    font-size: 0.83rem;
-    font-weight: 700;
-    color: var(--gris-500);
+    font-size: 13.5px;
+    font-weight: 600;
+    color: #464555;
     border-bottom: 2px solid transparent;
     margin-bottom: -2px;
     cursor: pointer;
+    transition: color 0.15s, border-color 0.15s;
+  }
+
+  .rep-tab .material-symbols-outlined {
+    font-size: 18px;
   }
 
   .rep-tab-activo {
-    color: var(--azul-600);
-    border-bottom-color: var(--azul-500);
+    color: #3525cd;
+    border-bottom-color: #4f46e5;
   }
+
+  .rep-table-scroll {
+    overflow-x: auto;
+    border: 1px solid #ebeef2;
+    border-radius: 10px;
+  }
+
+  .rep-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+  }
+
+  .rep-table th {
+    background: #f1f4f8;
+    padding: 0.7rem 0.85rem;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #464555;
+  }
+
+  .rep-table td {
+    padding: 0.75rem 0.85rem;
+    border-top: 1px solid #ebeef2;
+    font-size: 13px;
+  }
+
+  .rep-td-mono {
+    font-weight: 700;
+    color: #3525cd;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .rep-td-bold { font-weight: 600; color: #181c1f; }
+  .rep-td-num { font-variant-numeric: tabular-nums; }
+  .rep-td-muted { font-size: 12px; color: #777587; white-space: nowrap; }
+  .rep-empty-td { text-align: center; padding: 1.8rem 1rem !important; color: #777587; }
+  .rep-empty-td--err { color: #ba1a1a; }
+
+  .rep-tbl-pill {
+    display: inline-flex;
+    padding: 0.2rem 0.58rem;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .rep-pill-mint { background: #6ffbbe; color: #002113; }
+  .rep-pill-indigo { background: #e2dfff; color: #3525cd; }
+  .rep-pill-warn { background: #fef3c7; color: #92400e; }
+  .rep-pill-err { background: #ffdad6; color: #93000a; }
+  .rep-pill-slate { background: #ebeef2; color: #464555; }
 
   .mapa-ubicacion-rep {
     height: 320px;
-    border-radius: 10px;
+    border-radius: 12px;
     overflow: hidden;
-    border: 1px solid var(--gris-200);
+    border: 1px solid #e0e3e7;
   }
 
   .rep-ultima-pos {
-    font-size: 0.78rem;
-    color: #94a3b8;
-    margin-top: 0.5rem;
+    font-size: 12.5px;
+    color: #464555;
+    margin-top: 0.55rem;
     text-align: center;
   }
 
   .rep-senal {
-    padding: 0.65rem 0.9rem;
-    border-radius: 8px;
-    font-size: 0.8rem;
+    padding: 0.65rem 0.95rem;
+    border-radius: 10px;
+    font-size: 12.5px;
     font-weight: 600;
     margin-bottom: 0.75rem;
-    border: 1px solid transparent;
   }
 
-  .rep-senal-inactiva { background: var(--gris-100); color: var(--gris-600); border-color: var(--gris-200); }
-  .rep-senal-esperando { background: #fef3c7; color: #92400e; border-color: #fde68a; }
-  .rep-senal-activa { background: #dcfce7; color: #166534; border-color: #86efac; }
+  .rep-senal-inactiva { background: #f1f4f8; color: #464555; }
+  .rep-senal-esperando { background: #fef3c7; color: #92400e; }
+  .rep-senal-activa { background: #6ffbbe; color: #002113; }
 
   .rep-icono-mapa {
     width: 40px;
     height: 40px;
-    background: linear-gradient(135deg, #2563eb, #7c3aed);
-    border: 3px solid white;
+    background: linear-gradient(135deg, #3525cd, #4f46e5);
+    border: 3px solid #ffffff;
     border-radius: 50%;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 18px;
-    box-shadow: 0 2px 10px rgba(37, 99, 235, 0.4);
+    color: #ffffff;
+    box-shadow: 0 4px 12px rgba(53, 37, 205, 0.35);
+  }
+
+  .rep-driver-card.is-inactive {
+    opacity: 0.78;
+    border-style: dashed;
+  }
+
+  .rep-status-dot--err { background: #ba1a1a; }
+
+  .rep-badge--err {
+    background: #ffdad6;
+    color: #93000a;
+  }
+  .rep-badge--err .rep-badge-dot { background: #ba1a1a; }
+
+  .rep-inactive-tag {
+    padding: 0.22rem 0.6rem;
+    border-radius: 999px;
+    background: #ffdad6;
+    color: #93000a;
+    font-size: 11.5px;
+    font-weight: 700;
+  }
+
+  .rep-btn-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.32rem;
+    padding: 0.5rem 0.85rem;
+    border-radius: 9px;
+    border: none;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.16s;
+  }
+  .rep-btn-toggle .material-symbols-outlined { font-size: 17px; }
+  .rep-btn-toggle.is-deactivate { background: #ffdad6; color: #93000a; }
+  .rep-btn-toggle.is-deactivate:hover { background: #ffc2ba; }
+  .rep-btn-toggle.is-activate { background: #6ffbbe; color: #002113; }
+  .rep-btn-toggle.is-activate:hover { background: #4edea3; }
+
+  .rep-confirm-desc {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.55;
+    color: #464555;
+  }
+
+  .rep-btn-danger {
+    padding: 0.56rem 1.05rem;
+    border-radius: 10px;
+    border: none;
+    background: #ba1a1a;
+    color: #ffffff;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .rep-btn-danger:hover { background: #93000a; }
+  .rep-btn-danger:disabled { opacity: 0.65; cursor: not-allowed; }
+
+  /* ─── Responsive ─── */
+  @media (max-width: 1120px) {
+    .rep-cards-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  @media (max-width: 820px) {
+    .rep-kpi-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .rep-search-wrap {
+      width: 100%;
+    }
+  }
+
+  @media (max-width: 560px) {
+    .rep-form-row,
+    .rep-metrics-box {
+      grid-template-columns: 1fr;
+    }
   }
 </style>

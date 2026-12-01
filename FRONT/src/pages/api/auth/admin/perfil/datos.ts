@@ -50,6 +50,10 @@ const guardarDatos: APIRoute = async ({ request, cookies }) => {
         datosPersonales.set(campo, valor);
       }
     }
+    const telefonoPersonal = datos instanceof FormData ? datos.get('telefono') : datos['telefono'];
+    if (telefonoPersonal !== undefined && telefonoPersonal !== null) {
+      datosPersonales.set('telefono', String(telefonoPersonal));
+    }
     const respuestaPerfil = datosPersonales.keys().next().done
       ? { status: 200, datos: { success: true, message: '' } }
       : await llamarBackend('/api/perfil', {
@@ -61,16 +65,19 @@ const guardarDatos: APIRoute = async ({ request, cookies }) => {
     const cuerpo = datos instanceof FormData ? {} : datos;
     const nombreEmpresa = String(cuerpo.empresaNombre ?? '').trim();
     const descripcionEmpresa = String(cuerpo.empresaDesc ?? '').trim();
+    const tieneTelEmpresa = Object.prototype.hasOwnProperty.call(cuerpo, 'empresaTelefono');
+    const telefonoEmpresa = tieneTelEmpresa ? String(cuerpo.empresaTelefono ?? '').trim() : undefined;
     if (!respuestaPerfil.datos.success) {
       return new Response(JSON.stringify(respuestaPerfil.datos), {
         status: respuestaPerfil.status,
         headers: { 'Content-Type': 'application/json' },
       });
     }
-    if (nombreEmpresa || descripcionEmpresa) {
+    if (nombreEmpresa || descripcionEmpresa || tieneTelEmpresa) {
       const formEmpresa = new FormData();
       if (nombreEmpresa) formEmpresa.set('nombre', nombreEmpresa);
-      formEmpresa.set('descripcion', descripcionEmpresa);
+      if (descripcionEmpresa || nombreEmpresa) formEmpresa.set('descripcion', descripcionEmpresa);
+      if (tieneTelEmpresa) formEmpresa.set('telefono', telefonoEmpresa ?? '');
       const respuestaEmpresa = await llamarBackend('/api/admin/empresa', {
         metodo: 'PUT',
         cuerpo: formEmpresa,
@@ -79,7 +86,7 @@ const guardarDatos: APIRoute = async ({ request, cookies }) => {
       if (!respuestaEmpresa.datos.success) {
         return new Response(JSON.stringify({
           success: false,
-          message: `Los datos personales se guardaron, pero no se pudo actualizar la empresa: ${respuestaEmpresa.datos.message ?? 'Error del backend'}`,
+          message: `${respuestaEmpresa.datos.message ?? 'No se pudo actualizar la empresa'}`,
         }), {
           status: respuestaEmpresa.status,
           headers: { 'Content-Type': 'application/json' },
@@ -89,7 +96,7 @@ const guardarDatos: APIRoute = async ({ request, cookies }) => {
 
     return new Response(JSON.stringify({
       success: true,
-      message: nombreEmpresa || descripcionEmpresa
+      message: nombreEmpresa || descripcionEmpresa || tieneTelEmpresa
         ? 'Perfil y datos de la empresa actualizados correctamente'
         : respuestaPerfil.datos.message,
     }), {

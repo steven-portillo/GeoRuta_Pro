@@ -31,9 +31,9 @@ export class Pedido {
       `SELECT p.id_pedido, p.total, p.metodo_pago, p.pago_confirmado, p.observaciones,
               p.fecha_pedido, p.fecha_aprobacion, p.fecha_asignacion, p.fecha_inicio_transito, p.fecha_entrega,
               es.nombre_estado AS estado,
-              c.id_usuario AS id_cliente, c.nombre AS nombre_cliente, c.apellido AS apellido_cliente, c.email AS email_cliente,
+              c.id_usuario AS id_cliente, c.nombre AS nombre_cliente, c.apellido AS apellido_cliente, c.email AS email_cliente, c.telefono AS telefono_cliente,
               d.direccion_texto, d.latitud, d.longitud,
-              ap.id_proveedor, pr.nombre AS nombre_proveedor, pr.apellido AS apellido_proveedor,
+              ap.id_proveedor, pr.nombre AS nombre_proveedor, pr.apellido AS apellido_proveedor, pr.telefono AS telefono_proveedor,
               pg.estado_pago
        FROM pedidos p
        INNER JOIN estados_pedido es ON es.id_estado = p.id_estado
@@ -250,7 +250,7 @@ export class Pedido {
           id_pedido,
           id_proveedor,
           notas ?? null,
-          pedido.metodo_pago === "contra_entrega" ? generarCodigoEntrega() : null,
+          generarCodigoEntrega(),
         ],
       );
 

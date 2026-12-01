@@ -1,9 +1,5 @@
 ---
 // src/components/proveedor/InicioProveedor.astro
-// vista "inicio" del repartidor: saludo, metricas, pedido en curso y ultimos pedidos.
-// todo se renderiza en el servidor con los datos de /proveedor/inicio/datos; solo el saludo
-// segun la hora se calcula en el navegador (para usar la hora local del repartidor)
-
 export interface MetricasProveedor {
   total: number;
   enTransito: number;
@@ -16,162 +12,1915 @@ export interface PedidoInicio {
   total: number;
   estado: string;
   cliente: string;
+  clienteTelefono?: string | null;
   direccion: string;
 }
 
 interface Props {
   nombre: string;
-  // si el backend fallo, llega undefined y las tarjetas muestran "—"
+  empresaNombre?: string;
   metricas?: MetricasProveedor;
   pedidos: PedidoInicio[];
   error?: string;
 }
 
-const { nombre, metricas, pedidos, error } = Astro.props;
+const { nombre, empresaNombre = 'GeoRuta Flota', metricas, pedidos, error } = Astro.props;
 
-// quita tildes para comparar estados sin importar como se guardaron ("En transito" / "En tránsito")
-const clave = (estado: string) => estado.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const clave = (estado: string) =>
+  String(estado || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
 
-const ESTILOS_ESTADO: Record<string, { badge: string; icono: string }> = {
-  Pendiente: { badge: 'badge-amber', icono: '⏳' },
-  'En preparacion': { badge: 'badge-azul', icono: '📦' },
-  'En transito': { badge: 'badge-azul', icono: '🚚' },
-  Entregado: { badge: 'badge-verde', icono: '✅' },
-  Cancelado: { badge: 'badge-slate', icono: '❌' },
-};
-const estilo = (estado: string) =>
-  ESTILOS_ESTADO[clave(estado)] ?? { badge: 'badge-slate', icono: '📋' };
+const moneda = (valor: number) => `$${Math.round(Number(valor || 0)).toLocaleString('es-CO')}`;
 
-const moneda = (valor: number) => `$${Number(valor).toLocaleString('es-CO')}`;
-const valorMetrica = (n?: number) => (metricas ? String(n ?? 0) : '—');
+const total = metricas?.total ?? 0;
+const enTransito = metricas?.enTransito ?? 0;
+const entregados = metricas?.entregados ?? 0;
+const pendientes = metricas?.pendientes ?? 0;
+const activos = enTransito + pendientes;
 
-// primer pedido (el mas reciente) que siga abierto
+const eficienciaPct = total > 0 ? Math.round((entregados / total) * 100) : 100;
+const gaugeCircumference = 251.2;
+const gaugeOffset = Math.round((gaugeCircumference - (gaugeCircumference * eficienciaPct) / 100) * 10) / 10;
+
+// Donut chart (r=48, circ=301.6)
+const donutCirc = 301.6;
+const donutBase = Math.max(total, 1);
+const segEntregados = Math.round((entregados / donutBase) * donutCirc * 10) / 10;
+const segTransito = Math.round((enTransito / donutBase) * donutCirc * 10) / 10;
+
+// Pedido activo prioritario
 const ESTADOS_ABIERTOS = ['En transito', 'Pendiente', 'En preparacion'];
 const pedidoActivo = pedidos.find((p) => ESTADOS_ABIERTOS.includes(clave(p.estado)));
 
-const activos = metricas ? metricas.enTransito + metricas.pendientes : 0;
-const subtitulo = !metricas
-  ? 'No pudimos cargar tu resumen del día.'
-  : activos > 0
-    ? `Tienes ${activos} pedido(s) pendiente(s) hoy.`
-    : 'No tienes pedidos activos en este momento.';
+// Etapa del stepper (1=Empacado, 2=Despachado, 3=En Ruta, 4=Entregado)
+const claveActivo = pedidoActivo ? clave(pedidoActivo.estado) : '';
+const pasoActivo =
+  claveActivo === 'En transito'
+    ? 3
+    : claveActivo === 'En preparacion'
+      ? 2
+      : claveActivo === 'Pendiente'
+        ? 1
+        : 4;
+
+// Monto total de pedidos entregados recientes
+const entregadosLista = pedidos.filter((p) => clave(p.estado) === 'Entregado');
+const montoGestionado = entregadosLista.reduce((acc, p) => acc + Number(p.total || 0), 0);
+const maxBarra = Math.max(entregados, enTransito, pendientes, 1);
 ---
 
-<!-- saludo -->
-<div class="rep-saludo">
-  <div class="rep-saludo-inner">
-    <div class="rep-saludo-hora" id="rep-saludo-hora">¡Hola,</div>
-    <div class="rep-saludo-nombre">
-      <span>{nombre}</span>
-      <span class="rep-saludo-ola"> 👋</span>
+<section class="prvi-root">
+  {error && (
+    <div class="prvi-error-banner">
+      <span class="material-symbols-outlined">error</span>
+      <span>{error}</span>
     </div>
-    <div class="rep-saludo-sub">{subtitulo}</div>
-  </div>
-</div>
+  )}
 
-{error && <p class="rep-msg-err">{error}</p>}
+  <!-- 1. HERO DE TURNO DINÁMICO & TELEMETRÍA -->
+  <section class="prvi-hero">
+    <div class="prvi-hero-glow prvi-hero-glow--1" aria-hidden="true"></div>
+    <div class="prvi-hero-glow prvi-hero-glow--2" aria-hidden="true"></div>
 
-<!-- metricas -->
-<div class="rep-metricas">
-  <div class="rep-metrica">
-    <div class="rep-m-label">Pedidos asignados</div>
-    <div class="rep-m-valor">{valorMetrica(metricas?.total)}</div>
-    <div class="rep-m-sub">Total histórico</div>
-  </div>
-  <div class="rep-metrica az">
-    <div class="rep-m-label">En tránsito</div>
-    <div class="rep-m-valor">{valorMetrica(metricas?.enTransito)}</div>
-    <div class="rep-m-sub">Pedidos activos</div>
-  </div>
-  <div class="rep-metrica">
-    <div class="rep-m-label">Entregados</div>
-    <div class="rep-m-valor">{valorMetrica(metricas?.entregados)}</div>
-    <div class="rep-m-sub up">Total completados</div>
-  </div>
-  <div class="rep-metrica am">
-    <div class="rep-m-label">Pendientes</div>
-    <div class="rep-m-valor">{valorMetrica(metricas?.pendientes)}</div>
-    <div class="rep-m-sub">Por iniciar</div>
-  </div>
-</div>
-
-<!-- pedido en curso (solo si hay uno abierto entre los ultimos) -->
-{
-  pedidoActivo && (
-    <div class="rep-panel">
-      <div class="rep-panel-header">
-        <span class="rep-panel-titulo">🚚 Pedido en curso</span>
-      </div>
-      <div class="rep-activo-body">
-        <div class="rep-activo-top">
-          <span class="rep-activo-id">#PED-{pedidoActivo.id}</span>
-          <span class={`badge ${estilo(pedidoActivo.estado).badge}`}>
-            {estilo(pedidoActivo.estado).icono} {pedidoActivo.estado}
+    <div class="prvi-hero-top">
+      <div class="prvi-hero-left">
+        <div class="prvi-hero-badges">
+          <span class="prvi-live-pill">
+            <span class="prvi-ping-wrap">
+              <span class="prvi-ping-ring"></span>
+              <span class="prvi-ping-dot"></span>
+            </span>
+            {empresaNombre.toUpperCase()}
           </span>
         </div>
-        <div class="rep-activo-dato">
-          <strong>Cliente:</strong> {pedidoActivo.cliente}
+
+        <h1 class="prvi-hero-title">
+          <span id="rep-saludo-hora">¡Buenas tardes,</span>
+          <span class="prvi-hero-name"> {nombre}</span>!
+          <span class="prvi-wave">👋</span>
+        </h1>
+
+        <p class="prvi-hero-desc">
+          {activos > 0 ? (
+            <>
+              Tienes <strong>{activos} {activos === 1 ? 'pedido activo' : 'pedidos activos'}</strong>
+              {pedidoActivo?.direccion ? ` con destino hacia ${pedidoActivo.direccion}` : ' asignados para tu jornada'}.
+              Mantén tu ruta al día para completar el 100% de entregas.
+            </>
+          ) : (
+            <>No tienes pedidos activos pendientes en este momento. Tu turno está listo para nuevas asignaciones.</>
+          )}
+        </p>
+
+        <div class="prvi-hero-stats">
+          <div class="prvi-hstat">
+            <div class="prvi-hstat-icon prvi-hstat-icon--mint">
+              <span class="material-symbols-outlined">inventory_2</span>
+            </div>
+            <div>
+              <span class="prvi-hstat-lbl">ASIGNADOS</span>
+              <span class="prvi-hstat-val">{metricas ? total : '—'} <small>pedidos</small></span>
+            </div>
+          </div>
+
+          <div class="prvi-hstat">
+            <div class="prvi-hstat-icon prvi-hstat-icon--cobalt">
+              <span class="material-symbols-outlined">local_shipping</span>
+            </div>
+            <div>
+              <span class="prvi-hstat-lbl">EN RUTA ACTIVA</span>
+              <span class="prvi-hstat-val">{metricas ? enTransito : '—'} <small>activos</small></span>
+            </div>
+          </div>
+
+          <div class="prvi-hstat">
+            <div class="prvi-hstat-icon prvi-hstat-icon--amber">
+              <span class="material-symbols-outlined">workspace_premium</span>
+            </div>
+            <div>
+              <span class="prvi-hstat-lbl">META CUMPLIDA</span>
+              <span class="prvi-hstat-val">{entregados} <small>de {total} entregas</small></span>
+            </div>
+          </div>
         </div>
-        <div class="rep-activo-dato">
-          <strong>Dirección:</strong> {pedidoActivo.direccion || 'No disponible'}
+      </div>
+
+      <!-- Gauge Circular de Eficiencia + Accesos Directos -->
+      <div class="prvi-gauge-card">
+        <div class="prvi-gauge-wrap">
+          <svg class="prvi-gauge-svg" viewBox="0 0 100 100">
+            <circle cx="50" cy="50" r="40" fill="none" stroke="#e2e8f0" stroke-width="8" />
+            <circle
+              cx="50"
+              cy="50"
+              r="40"
+              fill="none"
+              stroke="#006948"
+              stroke-width="8"
+              stroke-linecap="round"
+              stroke-dasharray={gaugeCircumference}
+              stroke-dashoffset={gaugeOffset}
+            />
+          </svg>
+          <div class="prvi-gauge-center">
+            <span class="prvi-gauge-pct">{eficienciaPct}%</span>
+            <span class="prvi-gauge-lbl">EFICIENCIA</span>
+          </div>
         </div>
-        <a href="/proveedor/pedidos" class="rep-btn-s">Ver en mapa →</a>
+
+        <div class="prvi-turno-box">
+          <span class="prvi-turno-cap">ACCESO RÁPIDO</span>
+          <a href="/proveedor/mapa" class="prvi-turno-btn">
+            <span class="material-symbols-outlined">map</span>
+            <span>Abrir Mapa GPS</span>
+          </a>
+        </div>
       </div>
     </div>
-  )
-}
 
-<!-- ultimos pedidos -->
-<div class="rep-panel">
-  <div class="rep-panel-header">
-    <span class="rep-panel-titulo">Últimos pedidos asignados</span>
-    <a href="/proveedor/pedidos" class="rep-btn-s">Ver todos →</a>
-  </div>
-  <div class="rep-tabla-wrap">
-    <table class="rep-tabla">
-      <thead>
-        <tr>
-          <th>Pedido</th>
-          <th>Cliente</th>
-          <th>Dirección</th>
-          <th>Total</th>
-          <th>Estado</th>
-        </tr>
-      </thead>
-      <tbody>
-        {
-          pedidos.length === 0 ? (
-            <tr>
-              <td colspan="5" class="rep-td-vacio">
-                Sin pedidos aún.
-              </td>
-            </tr>
-          ) : (
-            pedidos.map((p) => (
-              <tr>
-                <td class="rep-td-id">#PED-{p.id}</td>
-                <td>{p.cliente}</td>
-                <td class="rep-td-dir">{p.direccion || '—'}</td>
-                <td class="rep-td-total">{moneda(p.total)}</td>
-                <td>
-                  <span class={`badge ${estilo(p.estado).badge}`}>
-                    {estilo(p.estado).icono} {p.estado}
+    <!-- Barra de progreso de cuota -->
+    <div class="prvi-progress-wrap">
+      <div class="prvi-progress-head">
+        <span>Progreso de entregas planificadas</span>
+        <strong>{eficienciaPct}% Completado</strong>
+      </div>
+      <div class="prvi-progress-track">
+        <div class="prvi-progress-fill" style={`width: ${Math.max(eficienciaPct, 4)}%`}></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. CENTRO DE MISIÓN ACTIVA: PEDIDO EN CURSO -->
+  {pedidoActivo ? (
+    <section class="prvi-mission">
+      <div class="prvi-mission-bar"></div>
+
+      <div class="prvi-mission-head">
+        <div class="prvi-mission-id">
+          <div class="prvi-mission-icon">
+            <span class="material-symbols-outlined">local_shipping</span>
+          </div>
+          <div>
+            <div class="prvi-mission-title-row">
+              <span class="prvi-mission-code">#PED-{pedidoActivo.id}</span>
+              <span class="prvi-mission-badge">
+                <span class="material-symbols-outlined">navigation</span>
+                {pedidoActivo.estado}
+              </span>
+            </div>
+            <span class="prvi-mission-sub">Despacho prioritario asignado · {empresaNombre}</span>
+          </div>
+        </div>
+
+        <div class="prvi-eta-pill">
+          <div class="prvi-eta-col">
+            <span class="prvi-eta-lbl">VALOR PEDIDO</span>
+            <span class="prvi-eta-val">{moneda(pedidoActivo.total)}</span>
+          </div>
+          <div class="prvi-eta-div"></div>
+          <div class="prvi-eta-col prvi-eta-col--left">
+            <span class="prvi-eta-lbl">ESTADO</span>
+            <span class="prvi-eta-dist">{claveActivo === 'En transito' ? 'En ruta' : 'Listo'}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Stepper 4 etapas -->
+      <div class="prvi-stepper">
+        <div class={`prvi-step ${pasoActivo >= 1 ? 'is-done' : ''}`}>
+          <div class="prvi-step-dot"><span class="material-symbols-outlined">check</span></div>
+          <span class="prvi-step-name">Empacado</span>
+          <span class="prvi-step-sub">Confirmado</span>
+        </div>
+        <div class={`prvi-step ${pasoActivo >= 2 ? 'is-done' : ''}`}>
+          <div class="prvi-step-dot"><span class="material-symbols-outlined">check</span></div>
+          <span class="prvi-step-name">Despachado</span>
+          <span class="prvi-step-sub">{pasoActivo >= 2 ? 'Asignado' : 'Pendiente'}</span>
+        </div>
+        <div class={`prvi-step ${pasoActivo === 3 ? 'is-current' : pasoActivo > 3 ? 'is-done' : ''}`}>
+          <div class="prvi-step-dot"><span class="material-symbols-outlined">directions_car</span></div>
+          <span class="prvi-step-name">En Ruta Activa</span>
+          <span class="prvi-step-sub">{pasoActivo === 3 ? 'Ahora mismo' : 'Próximo'}</span>
+        </div>
+        <div class="prvi-step">
+          <div class="prvi-step-dot"><span class="material-symbols-outlined">inventory</span></div>
+          <span class="prvi-step-name">Destino Final</span>
+          <span class="prvi-step-sub">Pendiente</span>
+        </div>
+      </div>
+
+      <!-- Destinatario + Mini-Mapa -->
+      <div class="prvi-mission-grid">
+        <div class="prvi-dest-box">
+          <div class="prvi-dest-top">
+            <div class="prvi-client-row">
+              <div class="prvi-client-id">
+                <div class="prvi-client-avatar">
+                  <span class="material-symbols-outlined">person</span>
+                </div>
+                <div>
+                  <div class="prvi-client-name">{pedidoActivo.cliente}</div>
+                  <div class="prvi-client-sub">Destinatario del pedido</div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                class="prvi-copy-btn"
+                id="btn-copiar-dir"
+                data-dir={pedidoActivo.direccion || ''}
+                title="Copiar dirección"
+              >
+                <span class="material-symbols-outlined">content_copy</span>
+                <span>Copiar</span>
+              </button>
+            </div>
+
+            <div class="prvi-addr-card">
+              <span class="material-symbols-outlined prvi-addr-pin">location_on</span>
+              <div>
+                <span class="prvi-addr-cap">DIRECCIÓN DE DESTINO</span>
+                <p class="prvi-addr-txt">{pedidoActivo.direccion || 'Dirección registrada en el detalle del pedido'}</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="prvi-mission-actions">
+            <a href="/proveedor/mapa" class="prvi-btn-emerald">
+              <span class="material-symbols-outlined">explore</span>
+              <span>Abrir Navegación GPS</span>
+            </a>
+            <a href="/proveedor/pedidos" class="prvi-btn-mint">
+              <span class="material-symbols-outlined">check_circle</span>
+              <span>Gestionar Entrega</span>
+            </a>
+            {pedidoActivo.clienteTelefono && (
+              <a
+                href={`tel:${pedidoActivo.clienteTelefono.replace(/[^\d+]/g, '')}`}
+                class="prvi-btn-mint"
+                title={`Llamar a ${pedidoActivo.cliente}`}
+              >
+                <span class="material-symbols-outlined">call</span>
+                <span>Llamar ({pedidoActivo.clienteTelefono})</span>
+              </a>
+            )}
+          </div>
+        </div>
+      </div>
+    </section>
+  ) : (
+    <section class="prvi-mission prvi-mission--idle">
+      <div class="prvi-mission-bar"></div>
+      <div class="prvi-idle-content">
+        <div class="prvi-mission-icon">
+          <span class="material-symbols-outlined">verified</span>
+        </div>
+        <div class="prvi-idle-txt">
+          <h2>Sin entregas pendientes en este momento</h2>
+          <p>Todas tus entregas asignadas están al día. Puedes revisar tu mapa de zona o el listado de pedidos.</p>
+        </div>
+        <div class="prvi-idle-actions">
+          <a href="/proveedor/mapa" class="prvi-btn-emerald">
+            <span class="material-symbols-outlined">map</span>
+            <span>Ir al Mapa</span>
+          </a>
+          <a href="/proveedor/pedidos" class="prvi-btn-mint">
+            <span class="material-symbols-outlined">inventory_2</span>
+            <span>Ver Pedidos</span>
+          </a>
+        </div>
+      </div>
+    </section>
+  )}
+
+  <!-- 3. BENTO GRID DE RENDIMIENTO (3 WIDGETS) -->
+  <section class="prvi-bento">
+    <!-- Widget 1: Radar de Pedidos -->
+    <article class="prvi-widget">
+      <div class="prvi-w-head">
+        <div class="prvi-w-title-wrap">
+          <div class="prvi-w-icon prvi-w-icon--emerald">
+            <span class="material-symbols-outlined">pie_chart</span>
+          </div>
+          <h3>Radar de Pedidos</h3>
+        </div>
+        <span class="prvi-w-pill">{total} Asignados</span>
+      </div>
+
+      <div class="prvi-donut-wrap">
+        <svg class="prvi-donut-svg" viewBox="0 0 120 120">
+          <circle cx="60" cy="60" r="48" fill="none" stroke="#e5eeff" stroke-width="12" />
+          {entregados > 0 && (
+            <circle
+              cx="60"
+              cy="60"
+              r="48"
+              fill="none"
+              stroke="#006948"
+              stroke-width="12"
+              stroke-linecap="round"
+              stroke-dasharray={`${segEntregados} ${donutCirc}`}
+            />
+          )}
+          {enTransito > 0 && (
+            <circle
+              cx="60"
+              cy="60"
+              r="48"
+              fill="none"
+              stroke="#0051d5"
+              stroke-width="12"
+              stroke-linecap="round"
+              stroke-dasharray={`${segTransito} ${donutCirc}`}
+              stroke-dashoffset={-segEntregados}
+            />
+          )}
+        </svg>
+        <div class="prvi-donut-center">
+          <span class="prvi-donut-num">{total}</span>
+          <span class="prvi-donut-lbl">TOTAL</span>
+        </div>
+      </div>
+
+      <div class="prvi-legend-list">
+        <div class="prvi-legend-row">
+          <span class="prvi-legend-left"><span class="prvi-dot prvi-dot--cobalt"></span>En Tránsito</span>
+          <strong class="prvi-c-cobalt">{enTransito}</strong>
+        </div>
+        <div class="prvi-legend-row">
+          <span class="prvi-legend-left"><span class="prvi-dot prvi-dot--emerald"></span>Entregados con Éxito</span>
+          <strong class="prvi-c-emerald">{entregados}</strong>
+        </div>
+        <div class="prvi-legend-row">
+          <span class="prvi-legend-left"><span class="prvi-dot prvi-dot--muted"></span>Pendientes en Bodega</span>
+          <strong class="prvi-c-muted">{pendientes}</strong>
+        </div>
+      </div>
+    </article>
+
+    <!-- Widget 2: Resumen Económico de Entregas -->
+    <article class="prvi-widget">
+      <div class="prvi-w-head">
+        <div class="prvi-w-title-wrap">
+          <div class="prvi-w-icon prvi-w-icon--mint">
+            <span class="material-symbols-outlined">payments</span>
+          </div>
+          <h3>Valor Entregado</h3>
+        </div>
+        <span class="prvi-w-pill prvi-w-pill--emerald">{entregadosLista.length} recientes</span>
+      </div>
+
+      <div class="prvi-money-box">
+        <span class="prvi-money-cap">PEDIDOS ENTREGADOS RECIENTES</span>
+        <div class="prvi-money-val">
+          <span>{moneda(montoGestionado)}</span>
+          <small>COP</small>
+        </div>
+        <span class="prvi-money-sub">Basado en tus entregas completadas registradas</span>
+      </div>
+
+      <div class="prvi-bars-card">
+        <div class="prvi-bars-head">
+          <span>Distribución de pedidos</span>
+          <strong>{eficienciaPct}% éxito</strong>
+        </div>
+        <div class="prvi-bars-row">
+          <div class="prvi-bar-col">
+            <div class="prvi-bar-track">
+              <div class="prvi-bar-stick prvi-bar-stick--muted" style={`height: ${Math.max(18, Math.round((pendientes / maxBarra) * 100))}%`}></div>
+            </div>
+            <span>Pend.</span>
+          </div>
+          <div class="prvi-bar-col">
+            <div class="prvi-bar-track">
+              <div class="prvi-bar-stick prvi-bar-stick--cobalt" style={`height: ${Math.max(18, Math.round((enTransito / maxBarra) * 100))}%`}></div>
+            </div>
+            <span>Ruta</span>
+          </div>
+          <div class="prvi-bar-col">
+            <div class="prvi-bar-track">
+              <div class="prvi-bar-stick prvi-bar-stick--emerald" style={`height: ${Math.max(22, Math.round((entregados / maxBarra) * 100))}%`}></div>
+            </div>
+            <span class="prvi-c-emerald">Entreg.</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="prvi-w-foot">
+        <span>Corte operativo diario</span>
+        <a href="/proveedor/pedidos">Ver detalle</a>
+      </div>
+    </article>
+  </section>
+
+  <!-- 4. ÚLTIMOS PEDIDOS ASIGNADOS (TICKETS COMPACTOS) -->
+  <section class="prvi-recent">
+    <div class="prvi-recent-head">
+      <div class="prvi-recent-title">
+        <span class="material-symbols-outlined">history</span>
+        <h2>Últimos pedidos asignados</h2>
+      </div>
+      <a href="/proveedor/pedidos" class="prvi-recent-link">
+        <span>Ver todos los pedidos</span>
+        <span class="material-symbols-outlined">chevron_right</span>
+      </a>
+    </div>
+
+    {pedidos.length === 0 ? (
+      <div class="prvi-recent-empty">
+        <span class="material-symbols-outlined">inventory_2</span>
+        <p>Sin pedidos asignados aún.</p>
+      </div>
+    ) : (
+      <div class="prvi-tickets-grid">
+        {pedidos.slice(0, 6).map((p) => {
+          const est = clave(p.estado);
+          const esEntregado = est === 'Entregado';
+          const esRuta = est === 'En transito' || est === 'En preparacion';
+          return (
+            <a href="/proveedor/pedidos" class="prvi-ticket">
+              <div class="prvi-ticket-left">
+                <div class={`prvi-ticket-icon ${esEntregado ? 'is-done' : esRuta ? 'is-route' : 'is-pending'}`}>
+                  <span class="material-symbols-outlined">
+                    {esEntregado ? 'done_all' : esRuta ? 'local_shipping' : 'schedule'}
                   </span>
-                </td>
-              </tr>
-            ))
-          )
-        }
-      </tbody>
-    </table>
-  </div>
-</div>
+                </div>
+                <div class="prvi-ticket-meta">
+                  <div class="prvi-ticket-top">
+                    <span class="prvi-ticket-title">#PED-{p.id} · {p.cliente}</span>
+                    <span class={`prvi-ticket-state ${esEntregado ? 'is-done' : esRuta ? 'is-route' : 'is-pending'}`}>
+                      {p.estado}
+                    </span>
+                  </div>
+                  <span class="prvi-ticket-addr">{p.direccion || 'Dirección registrada'}</span>
+                </div>
+              </div>
+              <span class="prvi-ticket-price">{moneda(p.total)}</span>
+            </a>
+          );
+        })}
+      </div>
+    )}
+  </section>
+</section>
 
 <script>
-  // saludo segun la hora local del navegador (mismos rangos que Script_Repartidor.js)
+  // ── Saludo según hora local ──
   const hora = new Date().getHours();
   const saludo =
     hora >= 5 && hora < 12 ? '¡Buenos días,' : hora >= 12 && hora < 18 ? '¡Buenas tardes,' : '¡Buenas noches,';
   const elHora = document.getElementById('rep-saludo-hora');
   if (elHora) elHora.textContent = saludo;
+
+  // ── Copiar dirección ──
+  const btnCopiar = document.getElementById('btn-copiar-dir');
+  btnCopiar?.addEventListener('click', async () => {
+    const dir = btnCopiar.getAttribute('data-dir') || '';
+    if (!dir) return;
+    try {
+      await navigator.clipboard.writeText(dir);
+      const orig = btnCopiar.innerHTML;
+      btnCopiar.innerHTML = '<span class="material-symbols-outlined">check</span><span>Copiado</span>';
+      setTimeout(() => { btnCopiar.innerHTML = orig; }, 1800);
+    } catch {
+      // silencioso
+    }
+  });
 </script>
+
+<style is:global>
+  .prvi-root {
+    display: flex;
+    flex-direction: column;
+    gap: 1.4rem;
+    font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+    color: #0b1c30;
+  }
+
+  .prvi-error-banner {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.85rem 1.1rem;
+    border-radius: 12px;
+    background: #ffdad6;
+    color: #93000a;
+    font-size: 13.5px;
+    font-weight: 600;
+  }
+
+  /* ─── 1. HERO CLARO UNIFICADO (Blanco + Menta + Slate) ─── */
+  .prvi-hero {
+    position: relative;
+    overflow: hidden;
+    border-radius: 20px;
+    background: linear-gradient(135deg, #ffffff 0%, #ecfdf5 58%, #eff6ff 100%);
+    color: #0d1c2e;
+    border: 1px solid #d1e7dd;
+    padding: 1.5rem 1.7rem;
+    box-shadow: 0 8px 24px -10px rgba(15, 23, 42, 0.08);
+  }
+
+  .prvi-hero-glow {
+    position: absolute;
+    border-radius: 50%;
+    pointer-events: none;
+  }
+
+  .prvi-hero-glow--1 {
+    right: -80px;
+    top: -100px;
+    width: 320px;
+    height: 320px;
+    background: rgba(16, 185, 129, 0.14);
+    filter: blur(55px);
+  }
+
+  .prvi-hero-glow--2 {
+    right: 30%;
+    bottom: -90px;
+    width: 240px;
+    height: 240px;
+    background: rgba(29, 78, 216, 0.08);
+    filter: blur(44px);
+  }
+
+  .prvi-hero-top {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.25rem;
+  }
+
+  .prvi-hero-left {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    max-width: 620px;
+  }
+
+  .prvi-hero-badges {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+  }
+
+  .prvi-live-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.3rem 0.78rem;
+    border-radius: 999px;
+    background: #dcfce7;
+    border: 1px solid #bbf7d0;
+    color: #047857;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+  }
+
+  .prvi-ping-wrap {
+    position: relative;
+    width: 8px;
+    height: 8px;
+    display: inline-flex;
+  }
+
+  .prvi-ping-ring {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: #10b981;
+    animation: prviPing 1.8s infinite;
+  }
+
+  .prvi-ping-dot {
+    position: relative;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #059669;
+  }
+
+  @keyframes prviPing {
+    75%, 100% {
+      transform: scale(1.9);
+      opacity: 0;
+    }
+  }
+
+  .prvi-hero-id {
+    font-size: 11px;
+    font-weight: 700;
+    color: #64748b;
+  }
+
+  .prvi-hero-title {
+    margin: 0.15rem 0 0;
+    font-size: clamp(1.55rem, 2.6vw, 2.15rem);
+    font-weight: 800;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    color: #0d1c2e;
+  }
+
+  .prvi-hero-name {
+    color: #006948;
+    font-weight: 800;
+  }
+
+  .prvi-wave {
+    display: inline-block;
+    font-size: 0.85em;
+  }
+
+  .prvi-hero-desc {
+    margin: 0.2rem 0 0;
+    font-size: 14px;
+    line-height: 1.55;
+    color: #475569;
+  }
+
+  .prvi-hero-desc strong {
+    color: #006948;
+  }
+
+  .prvi-hero-stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.25rem;
+    margin-top: 0.55rem;
+  }
+
+  .prvi-hstat {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+  }
+
+  .prvi-hstat-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .prvi-hstat-icon .material-symbols-outlined { font-size: 18px; }
+  .prvi-hstat-icon--mint { color: #059669; }
+  .prvi-hstat-icon--cobalt { color: #1d4ed8; }
+  .prvi-hstat-icon--amber { color: #d97706; }
+
+  .prvi-hstat-lbl {
+    display: block;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: #64748b;
+  }
+
+  .prvi-hstat-val {
+    font-size: 15.5px;
+    font-weight: 800;
+    color: #0d1c2e;
+  }
+
+  .prvi-hstat-val small {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #64748b;
+  }
+
+  /* Gauge Card */
+  .prvi-gauge-card {
+    display: flex;
+    align-items: center;
+    gap: 1.15rem;
+    background: rgba(255, 255, 255, 0.92);
+    border: 1px solid #d1e7dd;
+    border-radius: 16px;
+    padding: 0.95rem 1.15rem;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+  }
+
+  .prvi-gauge-wrap {
+    position: relative;
+    width: 96px;
+    height: 96px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .prvi-gauge-svg {
+    width: 96px;
+    height: 96px;
+    transform: rotate(-90deg);
+  }
+
+  .prvi-gauge-center {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .prvi-gauge-pct {
+    font-size: 19px;
+    font-weight: 800;
+    color: #0d1c2e;
+    line-height: 1;
+  }
+
+  .prvi-gauge-lbl {
+    font-size: 9.5px;
+    font-weight: 700;
+    color: #047857;
+    margin-top: 3px;
+  }
+
+  .prvi-turno-box {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  .prvi-turno-cap {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: #64748b;
+  }
+
+  .prvi-turno-state {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+  }
+
+  .prvi-turno-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #10b981;
+  }
+
+  .prvi-turno-dot.is-paused {
+    background: #f59e0b;
+  }
+
+  .prvi-turno-txt {
+    font-size: 14px;
+    font-weight: 700;
+    color: #0d1c2e;
+  }
+
+  .prvi-turno-txt.is-paused {
+    color: #b45309;
+  }
+
+  .prvi-turno-btn {
+    margin-top: 0.3rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.38rem;
+    padding: 0.58rem 0.95rem;
+    min-height: 42px;
+    border-radius: 10px;
+    border: none;
+    background: #006948;
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 700;
+    text-decoration: none;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(0, 105, 72, 0.2);
+    transition: background 0.18s, transform 0.14s;
+  }
+
+  .prvi-turno-btn:hover {
+    background: #00855d;
+    transform: translateY(-1px);
+  }
+
+  .prvi-turno-btn.is-paused {
+    background: #006948;
+    border-color: #006948;
+    color: #ffffff;
+  }
+
+  .prvi-turno-btn .material-symbols-outlined {
+    font-size: 16px;
+  }
+
+  /* Hero Progress Bar */
+  .prvi-progress-wrap {
+    position: relative;
+    z-index: 2;
+    margin-top: 1.1rem;
+    padding-top: 0.55rem;
+  }
+
+  .prvi-progress-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    color: #475569;
+    margin-bottom: 0.4rem;
+  }
+
+  .prvi-progress-head strong {
+    color: #047857;
+  }
+
+  .prvi-progress-track {
+    width: 100%;
+    height: 8px;
+    border-radius: 999px;
+    background: #e2e8f0;
+    overflow: hidden;
+  }
+
+  .prvi-progress-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #006948, #10b981);
+  }
+
+  /* ─── 2. ACTIVE MISSION CARD ─── */
+  .prvi-mission {
+    position: relative;
+    overflow: hidden;
+    background: #ffffff;
+    border: 1px solid rgba(188, 202, 192, 0.38);
+    border-radius: 16px;
+    padding: 1.45rem 1.5rem;
+    box-shadow: 0 6px 20px rgba(11, 28, 48, 0.05);
+  }
+
+  .prvi-mission-bar {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 5px;
+    background: linear-gradient(90deg, #006948, #00855d, #0051d5);
+  }
+
+  .prvi-mission-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding-bottom: 1rem;
+  }
+
+  .prvi-mission-id {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+  }
+
+  .prvi-mission-icon {
+    width: 48px;
+    height: 48px;
+    border-radius: 13px;
+    background: rgba(0, 133, 93, 0.14);
+    color: #006948;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .prvi-mission-icon .material-symbols-outlined {
+    font-size: 26px;
+  }
+
+  .prvi-mission-title-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.55rem;
+  }
+
+  .prvi-mission-code {
+    font-size: 22px;
+    font-weight: 800;
+    color: #0b1c30;
+  }
+
+  .prvi-mission-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.24rem 0.72rem;
+    border-radius: 999px;
+    background: #d3e4fe;
+    color: #0051d5;
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .prvi-mission-badge .material-symbols-outlined {
+    font-size: 15px;
+  }
+
+  .prvi-mission-sub {
+    display: block;
+    font-size: 13px;
+    color: #565e74;
+    margin-top: 2px;
+  }
+
+  .prvi-eta-pill {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.65rem 1.05rem;
+    border-radius: 12px;
+    background: #e5eeff;
+  }
+
+  .prvi-eta-col {
+    display: flex;
+    flex-direction: column;
+    text-align: right;
+  }
+
+  .prvi-eta-col--left {
+    text-align: left;
+  }
+
+  .prvi-eta-lbl {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    color: #565e74;
+  }
+
+  .prvi-eta-val {
+    font-size: 20px;
+    font-weight: 800;
+    color: #006948;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .prvi-eta-dist {
+    font-size: 15px;
+    font-weight: 800;
+    color: #0b1c30;
+  }
+
+  .prvi-eta-div {
+    width: 1px;
+    height: 32px;
+    background: rgba(188, 202, 192, 0.7);
+  }
+
+  /* Stepper */
+  .prvi-stepper {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.5rem;
+    padding: 0.9rem 1rem;
+    border-radius: 13px;
+    background: #eff4ff;
+    margin-bottom: 1.1rem;
+  }
+
+  .prvi-step {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 0.25rem;
+    opacity: 0.5;
+  }
+
+  .prvi-step.is-done,
+  .prvi-step.is-current {
+    opacity: 1;
+  }
+
+  .prvi-step-dot {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: #bccac0;
+    color: #3d4a42;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .prvi-step.is-done .prvi-step-dot {
+    background: #006948;
+    color: #ffffff;
+  }
+
+  .prvi-step.is-current .prvi-step-dot {
+    background: #316bf3;
+    color: #ffffff;
+    box-shadow: 0 0 0 5px rgba(49, 107, 243, 0.2);
+  }
+
+  .prvi-step-dot .material-symbols-outlined {
+    font-size: 17px;
+  }
+
+  .prvi-step-name {
+    font-size: 12px;
+    font-weight: 700;
+    color: #0b1c30;
+  }
+
+  .prvi-step.is-current .prvi-step-name {
+    color: #0051d5;
+  }
+
+  .prvi-step-sub {
+    font-size: 11px;
+    color: #565e74;
+  }
+
+  /* Mission Body Grid */
+  .prvi-mission-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.1rem;
+    align-items: stretch;
+  }
+
+  .prvi-dest-box {
+    background: #eff4ff;
+    border-radius: 13px;
+    padding: 1.1rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 1rem;
+    min-width: 0;
+  }
+
+  .prvi-dest-top {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+  }
+
+  .prvi-client-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .prvi-client-id {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+  }
+
+  .prvi-client-avatar {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: #dae2fd;
+    color: #131b2e;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .prvi-client-name {
+    font-size: 15.5px;
+    font-weight: 800;
+    color: #0b1c30;
+  }
+
+  .prvi-client-sub {
+    font-size: 11.5px;
+    color: #565e74;
+  }
+
+  .prvi-copy-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.42rem 0.75rem;
+    border-radius: 9px;
+    border: none;
+    background: #ffffff;
+    color: #0b1c30;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 2px 6px rgba(11, 28, 48, 0.06);
+  }
+
+  .prvi-copy-btn .material-symbols-outlined {
+    font-size: 16px;
+    color: #006948;
+  }
+
+  .prvi-addr-card {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6rem;
+    padding: 0.85rem;
+    border-radius: 11px;
+    background: #ffffff;
+  }
+
+  .prvi-addr-pin {
+    color: #ba1a1a;
+    font-size: 22px;
+    flex-shrink: 0;
+  }
+
+  .prvi-addr-cap {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: #6d7a72;
+  }
+
+  .prvi-addr-txt {
+    margin: 2px 0 0;
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #0b1c30;
+    line-height: 1.4;
+  }
+
+  .prvi-mission-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+  }
+
+  .prvi-btn-emerald,
+  .prvi-btn-mint {
+    flex: 1 1 160px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    padding: 0.72rem 1rem;
+    border-radius: 12px;
+    font-size: 14px;
+    font-weight: 700;
+    text-decoration: none;
+    transition: transform 0.15s, background 0.16s;
+  }
+
+  .prvi-btn-emerald {
+    background: #006948;
+    color: #ffffff;
+    box-shadow: 0 6px 14px rgba(0, 105, 72, 0.24);
+  }
+
+  .prvi-btn-emerald:hover {
+    background: #00855d;
+    transform: translateY(-1px);
+  }
+
+  .prvi-btn-mint {
+    background: #85f8c4;
+    color: #002114;
+  }
+
+  .prvi-btn-mint:hover {
+    background: #68dba9;
+    transform: translateY(-1px);
+  }
+
+  /* Mini-Map */
+  .prvi-minimap-wrap {
+    position: relative;
+    border-radius: 13px;
+    overflow: hidden;
+    min-height: 230px;
+    border: 1px solid rgba(188, 202, 192, 0.45);
+  }
+
+  .prvi-minimap-canvas {
+    width: 100%;
+    height: 100%;
+    min-height: 230px;
+    z-index: 1;
+  }
+
+  .prvi-minimap-top-badge {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    z-index: 400;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.35rem 0.7rem;
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.92);
+    backdrop-filter: blur(8px);
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #0b1c30;
+    box-shadow: 0 4px 12px rgba(11, 28, 48, 0.12);
+  }
+
+  .prvi-minimap-top-badge .material-symbols-outlined {
+    font-size: 15px;
+    color: #006948;
+  }
+
+  .prvi-minimap-foot {
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    z-index: 400;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.45rem 0.7rem;
+    border-radius: 10px;
+    background: rgba(11, 28, 48, 0.76);
+    backdrop-filter: blur(6px);
+    color: #ffffff;
+  }
+
+  .prvi-minimap-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .prvi-minimap-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #85f8c4;
+  }
+
+  .prvi-minimap-expand {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.24rem 0.58rem;
+    border-radius: 6px;
+    background: #ffffff;
+    color: #0b1c30;
+    font-size: 11px;
+    font-weight: 700;
+    text-decoration: none;
+  }
+
+  .prvi-minimap-expand .material-symbols-outlined {
+    font-size: 14px;
+  }
+
+  /* Idle Mission Card */
+  .prvi-idle-content {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  .prvi-idle-txt {
+    flex: 1 1 260px;
+  }
+
+  .prvi-idle-txt h2 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 800;
+  }
+
+  .prvi-idle-txt p {
+    margin: 4px 0 0;
+    font-size: 13.5px;
+    color: #565e74;
+  }
+
+  .prvi-idle-actions {
+    display: flex;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+  }
+
+  /* ─── 3. BENTO GRID ─── */
+  .prvi-bento {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.15rem;
+    align-items: stretch;
+  }
+
+  .prvi-widget {
+    background: #ffffff;
+    border: 1px solid rgba(188, 202, 192, 0.38);
+    border-radius: 16px;
+    padding: 1.2rem;
+    height: 100%;
+    min-width: 0;
+    box-shadow: 0 3px 12px rgba(11, 28, 48, 0.04);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 0.9rem;
+  }
+
+  .prvi-w-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .prvi-w-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+  }
+
+  .prvi-w-title-wrap h3 {
+    margin: 0;
+    font-size: 15.5px;
+    font-weight: 800;
+    color: #0b1c30;
+  }
+
+  .prvi-w-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .prvi-w-icon .material-symbols-outlined { font-size: 18px; }
+  .prvi-w-icon--emerald { background: #d3e4fe; color: #006948; }
+  .prvi-w-icon--mint { background: rgba(133, 248, 196, 0.35); color: #006948; }
+  .prvi-w-icon--cobalt { background: #dce9ff; color: #0051d5; }
+
+  .prvi-w-pill {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 0.22rem 0.6rem;
+    border-radius: 999px;
+    background: #e5eeff;
+    color: #565e74;
+  }
+
+  .prvi-w-pill--emerald {
+    background: rgba(0, 105, 72, 0.12);
+    color: #006948;
+  }
+
+  /* Donut */
+  .prvi-donut-wrap {
+    position: relative;
+    width: 136px;
+    height: 136px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .prvi-donut-svg {
+    width: 136px;
+    height: 136px;
+    transform: rotate(-90deg);
+  }
+
+  .prvi-donut-center {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .prvi-donut-num {
+    font-size: 28px;
+    font-weight: 800;
+    line-height: 1;
+    color: #0b1c30;
+  }
+
+  .prvi-donut-lbl {
+    font-size: 10px;
+    font-weight: 700;
+    color: #565e74;
+    margin-top: 2px;
+  }
+
+  .prvi-legend-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+
+  .prvi-legend-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.5rem 0.7rem;
+    border-radius: 9px;
+    background: #eff4ff;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .prvi-legend-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .prvi-dot { width: 10px; height: 10px; border-radius: 50%; }
+  .prvi-dot--cobalt { background: #0051d5; }
+  .prvi-dot--emerald { background: #006948; }
+  .prvi-dot--muted { background: #bccac0; }
+
+  .prvi-c-cobalt { color: #0051d5; }
+  .prvi-c-emerald { color: #006948; }
+  .prvi-c-muted { color: #565e74; }
+  .prvi-c-amber { color: #d97706; }
+
+  /* Money Widget */
+  .prvi-money-box {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+  }
+
+  .prvi-money-cap {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    color: #565e74;
+  }
+
+  .prvi-money-val {
+    display: flex;
+    align-items: baseline;
+    gap: 0.35rem;
+    font-size: 28px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: #0b1c30;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .prvi-money-val small {
+    font-size: 14px;
+    color: #565e74;
+    font-weight: 700;
+  }
+
+  .prvi-money-sub {
+    font-size: 11.5px;
+    color: #565e74;
+  }
+
+  .prvi-bars-card {
+    background: #eff4ff;
+    border-radius: 12px;
+    padding: 0.8rem 0.9rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+  }
+
+  .prvi-bars-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11.5px;
+    color: #565e74;
+  }
+
+  .prvi-bars-head strong { color: #0b1c30; }
+
+  .prvi-bars-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.75rem;
+    align-items: end;
+    height: 78px;
+  }
+
+  .prvi-bar-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.3rem;
+    height: 100%;
+  }
+
+  .prvi-bar-track {
+    flex: 1;
+    width: 100%;
+    display: flex;
+    align-items: flex-end;
+  }
+
+  .prvi-bar-stick {
+    width: 100%;
+    border-radius: 7px 7px 3px 3px;
+  }
+
+  .prvi-bar-stick--muted { background: #bccac0; }
+  .prvi-bar-stick--cobalt { background: #316bf3; }
+  .prvi-bar-stick--emerald { background: #006948; }
+
+  .prvi-bar-col span {
+    font-size: 10.5px;
+    font-weight: 700;
+    color: #565e74;
+  }
+
+  /* Weather / Corridors */
+  .prvi-weather-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.75rem 0.9rem;
+    border-radius: 12px;
+    background: #e5eeff;
+  }
+
+  .prvi-weather-left {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+  }
+
+  .prvi-sun-icon {
+    font-size: 32px;
+    color: #f59e0b;
+  }
+
+  .prvi-temp {
+    font-size: 18px;
+    font-weight: 800;
+    color: #0b1c30;
+  }
+
+  .prvi-weather-sub {
+    font-size: 11.5px;
+    color: #565e74;
+  }
+
+  .prvi-weather-right {
+    display: flex;
+    flex-direction: column;
+    text-align: right;
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .prvi-weather-right small {
+    font-size: 11px;
+    font-weight: 500;
+    color: #565e74;
+  }
+
+  .prvi-corridors {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .prvi-corridor-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.55rem 0.7rem;
+    border-radius: 9px;
+    background: #eff4ff;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .prvi-corridor-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+  }
+
+  .prvi-corridor-left .material-symbols-outlined { font-size: 18px; }
+
+  .prvi-tag {
+    padding: 0.18rem 0.55rem;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+  }
+
+  .prvi-tag--emerald { background: rgba(0, 105, 72, 0.12); color: #006948; }
+  .prvi-tag--amber { background: rgba(245, 158, 11, 0.14); color: #b45309; }
+
+  .prvi-w-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    color: #565e74;
+    padding-top: 0.25rem;
+  }
+
+  .prvi-w-foot a {
+    color: #0051d5;
+    font-weight: 700;
+    text-decoration: none;
+  }
+
+  .prvi-w-foot a:hover { text-decoration: underline; }
+
+  .prvi-hw-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    font-weight: 600;
+  }
+
+  .prvi-hw-item .material-symbols-outlined { font-size: 16px; }
+
+  /* ─── 4. RECENT TICKETS ─── */
+  .prvi-recent {
+    background: #ffffff;
+    border: 1px solid rgba(188, 202, 192, 0.38);
+    border-radius: 16px;
+    padding: 1.25rem 1.35rem;
+    box-shadow: 0 3px 12px rgba(11, 28, 48, 0.04);
+  }
+
+  .prvi-recent-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.9rem;
+  }
+
+  .prvi-recent-title {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+  }
+
+  .prvi-recent-title .material-symbols-outlined {
+    color: #006948;
+    font-size: 21px;
+  }
+
+  .prvi-recent-title h2 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 800;
+    color: #0b1c30;
+  }
+
+  .prvi-recent-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #006948;
+    text-decoration: none;
+  }
+
+  .prvi-recent-link:hover { color: #00855d; }
+
+  .prvi-tickets-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+    align-items: stretch;
+  }
+
+  .prvi-ticket {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.8rem 0.95rem;
+    border-radius: 12px;
+    background: #eff4ff;
+    text-decoration: none;
+    height: 100%;
+    min-width: 0;
+    transition: background 0.16s, transform 0.14s;
+  }
+
+  .prvi-ticket:hover {
+    background: #e5eeff;
+    transform: translateY(-1px);
+  }
+
+  .prvi-ticket-left {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    min-width: 0;
+  }
+
+  .prvi-ticket-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .prvi-ticket-icon.is-done { background: rgba(0, 105, 72, 0.14); color: #006948; }
+  .prvi-ticket-icon.is-route { background: #d3e4fe; color: #0051d5; }
+  .prvi-ticket-icon.is-pending { background: #fef3c7; color: #b45309; }
+
+  .prvi-ticket-meta {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    gap: 2px;
+  }
+
+  .prvi-ticket-top {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-width: 0;
+  }
+
+  .prvi-ticket-title {
+    font-size: 13.5px;
+    font-weight: 800;
+    color: #0b1c30;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .prvi-ticket-state {
+    font-size: 10.5px;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+
+  .prvi-ticket-state.is-done { color: #006948; }
+  .prvi-ticket-state.is-route { color: #0051d5; }
+  .prvi-ticket-state.is-pending { color: #b45309; }
+
+  .prvi-ticket-addr {
+    font-size: 12px;
+    color: #565e74;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .prvi-ticket-price {
+    font-size: 14px;
+    font-weight: 800;
+    color: #0b1c30;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .prvi-recent-empty {
+    padding: 2rem 1rem;
+    text-align: center;
+    color: #565e74;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .prvi-recent-empty .material-symbols-outlined {
+    font-size: 32px;
+    color: #bccac0;
+  }
+
+  /* ─── Responsive (Tablet y Teléfono en camión) ─── */
+  @media (max-width: 1120px) {
+    .prvi-bento {
+      grid-template-columns: 1fr;
+    }
+
+    .prvi-mission-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  @media (max-width: 768px) {
+    .prvi-hero {
+      padding: 1.15rem;
+    }
+
+    .prvi-tickets-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .prvi-stepper {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      row-gap: 0.85rem;
+    }
+
+    .prvi-gauge-card {
+      width: 100%;
+      justify-content: space-between;
+    }
+
+    .prvi-actions-row {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 0.65rem;
+    }
+
+    .prvi-actions-row button,
+    .prvi-actions-row a {
+      width: 100%;
+      min-height: 48px;
+      justify-content: center;
+      font-size: 14.5px;
+    }
+  }
+
+  @media (max-width: 540px) {
+    .prvi-hero-desc,
+    .prvi-progress-wrap {
+      display: none;
+    }
+
+    .prvi-hero-stats {
+      gap: 0.85rem;
+    }
+  }
+</style>

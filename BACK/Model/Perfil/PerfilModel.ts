@@ -6,6 +6,7 @@ interface EditarPerfilData {
   nombre?: string;
   apellido?: string;
   email?: string;
+  telefono?: string | null;
   imagen_url?: string;
 }
 
@@ -14,11 +15,39 @@ interface CambiarPasswordData {
   passwordNueva: string;
 }
 
+let columnaTelefonoAsegurada = false;
+
 export class Perfil {
+  static async AsegurarColumnaTelefono() {
+    if (columnaTelefonoAsegurada) return;
+    try {
+      const [col] = await conexion.query(
+        `SELECT COLUMN_NAME
+         FROM INFORMATION_SCHEMA.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE()
+           AND TABLE_NAME = 'usuarios'
+           AND COLUMN_NAME = 'telefono'
+         LIMIT 1`,
+      );
+      if (!col) {
+        await conexion.execute(
+          `ALTER TABLE usuarios ADD COLUMN telefono VARCHAR(25) NULL AFTER email`,
+        );
+      }
+      columnaTelefonoAsegurada = true;
+    } catch (error) {
+      console.error("No se pudo verificar/crear columna usuarios.telefono:", error);
+    }
+  }
+
   static async Obtener(id_usuario: number) {
+    await Perfil.AsegurarColumnaTelefono();
     const [usuario] = await conexion.query(
       `SELECT u.id_usuario, u.nombre, u.apellido, u.email,
-              u.imagen_url AS imagenUrl, r.nombre_rol AS rol,
+              u.telefono,
+              u.imagen_url AS imagenUrl, u.activo,
+              u.fecha_creacion AS fechaCreacion,
+              r.nombre_rol AS rol,
               e.nombre AS empresaNombre,
               (u.password_hash = 'GOOGLE_AUTH' OR u.password_hash IS NULL) AS esGoogle
        FROM usuarios u
@@ -27,7 +56,16 @@ export class Perfil {
        WHERE u.id_usuario = ?`,
       [id_usuario],
     );
-    return usuario ? { ...usuario, esGoogle: Boolean(usuario.esGoogle) } : null;
+    if (!usuario) return null;
+    const activo = Boolean(Number(usuario.activo ?? 1));
+    return {
+      ...usuario,
+      telefono: usuario.telefono ?? "",
+      activo,
+      estadoCuenta: activo ? "Cuenta activa" : "Cuenta inactiva",
+      fechaCreacion: usuario.fechaCreacion ?? null,
+      esGoogle: Boolean(usuario.esGoogle),
+    };
   }
 
   static async Editar(
@@ -48,6 +86,26 @@ export class Perfil {
       }
     }
 
+    await Perfil.AsegurarColumnaTelefono();
+    if (datos.telefono) {
+      const digitos = datos.telefono.replace(/\D/g, "");
+      if (digitos.length >= 7) {
+        const [telExistente] = await conexion.query(
+          `SELECT id_usuario FROM usuarios
+           WHERE telefono IS NOT NULL AND telefono != ''
+             AND REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(telefono, ' ', ''), '-', ''), '+', ''), '(', ''), ')', '') = ?
+             AND id_usuario != ?
+           LIMIT 1`,
+          [digitos, id_usuario],
+        );
+        if (telExistente) {
+          return {
+            success: false,
+            message: "Este número de teléfono ya está registrado en otra cuenta",
+          };
+        }
+      }
+    }
     const campos: string[] = [];
     const valores: unknown[] = [];
 
@@ -62,6 +120,10 @@ export class Perfil {
     if (datos.email) {
       campos.push("email = ?");
       valores.push(datos.email);
+    }
+    if (datos.telefono !== undefined) {
+      campos.push("telefono = ?");
+      valores.push(datos.telefono ? datos.telefono : null);
     }
 
     let imagenAnterior: string | null = null;

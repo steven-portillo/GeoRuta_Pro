@@ -12,120 +12,268 @@ export interface ItemInventario {
 
 interface Props {
   inventarioInicial: ItemInventario[];
+  preciosPorProducto?: Record<number, number>;
+  empresaNombre?: string;
 }
 
-const { inventarioInicial } = Astro.props;
+const {
+  inventarioInicial,
+  preciosPorProducto = {},
+  empresaNombre = '',
+} = Astro.props;
+
 const backendUrlPublico = (
   import.meta.env.PUBLIC_API_DENO ||
   import.meta.env.API_DENO ||
   import.meta.env.PUBLIC_BACKEND_URL ||
   'http://127.0.0.1:8005'
 ).replace(/\/+$/, '');
+
+const totalUnidadesInicial = inventarioInicial.reduce((acc, item) => acc + Number(item.stock_disponible ?? 0), 0);
+const stockBajoInicial = inventarioInicial.filter((item) => {
+  const disp = Number(item.stock_disponible ?? 0);
+  const min = Number(item.stock_minimo ?? 0);
+  return disp === 0 || (min > 0 && disp <= min);
+}).length;
+const valorEstimadoInicial = inventarioInicial.reduce((acc, item) => {
+  const precio = Number(preciosPorProducto[item.id_producto] ?? 0);
+  return acc + Number(item.stock_disponible ?? 0) * precio;
+}, 0);
+
+const subtituloEmpresa = empresaNombre ? `${empresaNombre} Logística` : 'GeoRuta Logística';
 ---
 
-<div class="encabezado-sec">
-  <span class="titulo-sec">Inventario</span>
-</div>
+<section class="inv-root">
+  <!-- Cabecera Editorial + 3 KPI Pills -->
+  <header class="inv-header">
+    <div class="inv-header-left">
+      <div class="inv-eyebrow-row">
+        <span class="inv-eyebrow">01 / ALMACÉN CENTRAL</span>
+        <span class="inv-eyebrow-dot">•</span>
+        <span class="inv-eyebrow-sub">{subtituloEmpresa}</span>
+      </div>
+      <h1 class="inv-title">Control de Inventario</h1>
+    </div>
 
-<div class="barra-filtros">
-  <input class="input-busqueda" type="text" placeholder="Buscar producto..." id="buscar-inventario" style="width:260px" />
-  <select class="input-busqueda" id="filtro-estado-stock" style="width:180px">
-    <option value="">Todos los estados</option>
-    <option value="agotado">Agotados</option>
-    <option value="bajo">Stock bajo</option>
-    <option value="ok">Stock normal</option>
-  </select>
-</div>
+    <div class="inv-kpi-strip">
+      <!-- KPI 1: Total Unidades -->
+      <div class="inv-kpi-card">
+        <div class="inv-kpi-icon inv-kpi-icon--indigo">
+          <span class="material-symbols-outlined">inventory_2</span>
+        </div>
+        <div class="inv-kpi-body">
+          <span class="inv-kpi-label">Total Unidades</span>
+          <div class="inv-kpi-val-row">
+            <span class="inv-kpi-val" id="kpi-total-units">{totalUnidadesInicial.toLocaleString('es-CO')}</span>
+            <span class="inv-kpi-delta inv-kpi-delta--ok" id="kpi-total-productos">{inventarioInicial.length} SKUs</span>
+          </div>
+        </div>
+      </div>
 
-<div class="panel-card">
-  <table class="tabla-admin">
-    <thead>
-      <tr>
-        <th>Imagen</th>
-        <th>Producto</th>
-        <th>Categoría</th>
-        <th>Disponible</th>
-        <th>Reservado</th>
-        <th>Mínimo</th>
-        <th>Estado</th>
-        <th>Acciones</th>
-      </tr>
-    </thead>
-    <tbody id="tbody-inventario">
-      <tr><td colspan="8" style="text-align:center;color:#94a3b8;padding:2rem">Cargando inventario...</td></tr>
-    </tbody>
-  </table>
-</div>
-
-<!-- modal agregar stock -->
-<div class="modal-overlay" id="modal-stock" style="display:none">
-  <div class="modal-box" style="max-width:460px">
-    <div class="modal-header">
-      <h2 class="modal-titulo" id="modal-stock-titulo">Agregar stock</h2>
-      <button class="modal-cerrar" id="btn-cerrar-modal-stock">
-        <svg viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" /></svg>
+      <!-- KPI 2: Stock Bajo -->
+      <button type="button" class="inv-kpi-card inv-kpi-card--btn" id="kpi-card-bajo" title="Filtrar productos con stock bajo">
+        <div class={`inv-kpi-icon ${stockBajoInicial > 0 ? 'inv-kpi-icon--warn' : 'inv-kpi-icon--mint'}`} id="kpi-bajo-icon">
+          <span class="material-symbols-outlined" id="kpi-bajo-symbol">{stockBajoInicial > 0 ? 'warning' : 'check_circle'}</span>
+        </div>
+        <div class="inv-kpi-body">
+          <span class="inv-kpi-label">Stock Bajo</span>
+          <div class="inv-kpi-val-row">
+            <span class="inv-kpi-val" id="kpi-stock-bajo">{stockBajoInicial}</span>
+            <span class={`inv-kpi-delta ${stockBajoInicial > 0 ? 'inv-kpi-delta--warn' : 'inv-kpi-delta--ok'}`} id="kpi-bajo-label">
+              {stockBajoInicial > 0 ? 'Revisar' : 'Óptimo'}
+            </span>
+          </div>
+        </div>
       </button>
-    </div>
-    <div class="modal-body">
-      <input type="hidden" id="stock-id-producto" value="" />
-      <div class="form-grupo">
-        <label class="form-label">Stock actual</label>
-        <input class="form-input" id="stock-actual" disabled />
+
+      <!-- KPI 3: Valor Estimado -->
+      <div class="inv-kpi-card">
+        <div class="inv-kpi-icon inv-kpi-icon--slate">
+          <span class="material-symbols-outlined">payments</span>
+        </div>
+        <div class="inv-kpi-body">
+          <span class="inv-kpi-label">Valor Estimado</span>
+          <div class="inv-kpi-val-row">
+            <span class="inv-kpi-val" id="kpi-valor-estimado">${Math.round(valorEstimadoInicial).toLocaleString('es-CO')}</span>
+          </div>
+        </div>
       </div>
-      <div class="form-grupo">
-        <label class="form-label">Cantidad a agregar</label>
-        <input class="form-input" id="stock-cantidad" type="number" min="1" step="1" placeholder="0" />
-      </div>
-      <div class="form-grupo">
-        <label class="form-label">Motivo</label>
-        <textarea class="form-input" id="stock-motivo" rows="2" placeholder="Ej: Compra a proveedor, reposición..."></textarea>
-      </div>
-      <div id="msg-stock" style="display:none"></div>
     </div>
-    <div class="modal-footer">
-      <button class="btn-secundario" id="btn-cancelar-stock">Cancelar</button>
-      <button class="btn-primario" id="btn-guardar-stock">Agregar stock</button>
+  </header>
+
+  <!-- Barra de Filtros y Exportar CSV -->
+  <div class="inv-toolbar">
+    <div class="inv-toolbar-filters">
+      <div class="inv-search-wrap">
+        <span class="material-symbols-outlined inv-search-icon">search</span>
+        <input
+          class="inv-search-input"
+          type="text"
+          id="buscar-inventario"
+          placeholder="Buscar producto o categoría..."
+          autocomplete="off"
+        />
+      </div>
+
+      <div class="inv-select-wrap">
+        <select class="inv-select" id="filtro-estado-stock">
+          <option value="">Todos los estados</option>
+          <option value="ok">Stock normal</option>
+          <option value="bajo">Stock bajo</option>
+          <option value="agotado">Agotados</option>
+        </select>
+        <span class="material-symbols-outlined inv-select-arrow">expand_more</span>
+      </div>
     </div>
+
+    <button type="button" class="inv-btn-export" id="btn-exportar-inventario-csv">
+      <span class="material-symbols-outlined">download</span>
+      <span>Exportar CSV</span>
+    </button>
   </div>
-</div>
 
-<!-- modal historial -->
-<div class="modal-overlay" id="modal-historial" style="display:none">
-  <div class="modal-box" style="max-width:820px">
-    <div class="modal-header">
-      <h2 class="modal-titulo" id="modal-historial-titulo">Historial de movimientos</h2>
-      <button class="modal-cerrar" id="btn-cerrar-modal-historial">
-        <svg viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" /></svg>
-      </button>
-    </div>
-    <div class="modal-body">
-      <table class="tabla-admin">
+  <!-- Tabla de Inventario -->
+  <div class="inv-table-card">
+    <div class="inv-table-scroll">
+      <table class="inv-table">
         <thead>
           <tr>
-            <th>Fecha</th>
-            <th>Tipo</th>
-            <th>Cantidad</th>
-            <th>Anterior</th>
-            <th>Nuevo</th>
-            <th>Motivo</th>
-            <th>Usuario</th>
+            <th>Imagen</th>
+            <th>Producto</th>
+            <th>Categoría</th>
+            <th>Disponible</th>
+            <th>Reservado</th>
+            <th>Mínimo</th>
+            <th>Estado</th>
+            <th class="inv-th-right">Acciones</th>
           </tr>
         </thead>
-        <tbody id="tbody-historial"></tbody>
+        <tbody id="tbody-inventario">
+          <tr>
+            <td colspan="8" class="inv-empty-cell">Cargando inventario...</td>
+          </tr>
+        </tbody>
       </table>
     </div>
-    <div class="modal-footer">
-      <button class="btn-secundario" id="btn-cerrar-historial">Cerrar</button>
+    <div class="adm-pagination" id="pag-inventario-admin" role="navigation" aria-label="Paginación de inventario" hidden></div>
+  </div>
+
+  <!-- Toast de Confirmación -->
+  <div class="inv-toast" id="inv-toast" role="status" aria-live="polite">
+    <span class="material-symbols-outlined inv-toast-icon" id="inv-toast-icon">check_circle</span>
+    <span id="inv-toast-msg">Acción completada</span>
+  </div>
+</section>
+
+<!-- Modal: Agregar Stock -->
+<div class="inv-modal-overlay" id="modal-stock" style="display:none">
+  <div class="inv-modal-box inv-modal-box--sm">
+    <div class="inv-modal-header">
+      <div class="inv-modal-title-wrap">
+        <span class="inv-modal-badge">
+          <span class="material-symbols-outlined">add_box</span>
+        </span>
+        <h2 class="inv-modal-title" id="modal-stock-titulo">Agregar stock</h2>
+      </div>
+      <button type="button" class="inv-modal-close" id="btn-cerrar-modal-stock" aria-label="Cerrar">
+        <span class="material-symbols-outlined">close</span>
+      </button>
+    </div>
+
+    <div class="inv-modal-body">
+      <input type="hidden" id="stock-id-producto" value="" />
+
+      <div class="inv-form-group">
+        <label class="inv-form-label" for="stock-actual">Stock actual</label>
+        <input class="inv-form-input inv-form-input--readonly" id="stock-actual" disabled />
+      </div>
+
+      <div class="inv-form-group">
+        <label class="inv-form-label" for="stock-cantidad">Cantidad a agregar</label>
+        <input
+          class="inv-form-input"
+          id="stock-cantidad"
+          type="number"
+          min="1"
+          step="1"
+          placeholder="Ej: 25"
+        />
+        <div class="inv-quick-chips">
+          <button type="button" class="inv-chip" data-quick-qty="10">+10</button>
+          <button type="button" class="inv-chip" data-quick-qty="25">+25</button>
+          <button type="button" class="inv-chip" data-quick-qty="50">+50</button>
+          <button type="button" class="inv-chip" data-quick-qty="100">+100</button>
+        </div>
+      </div>
+
+      <div class="inv-form-group">
+        <label class="inv-form-label" for="stock-motivo">Motivo del ingreso</label>
+        <textarea
+          class="inv-form-input inv-form-textarea"
+          id="stock-motivo"
+          rows="2"
+          placeholder="Ej: Compra a proveedor, reposición de lote..."
+        ></textarea>
+      </div>
+
+      <div id="msg-stock" style="display:none"></div>
+    </div>
+
+    <div class="inv-modal-footer">
+      <button type="button" class="inv-btn-ghost" id="btn-cancelar-stock">Cancelar</button>
+      <button type="button" class="inv-btn-primary" id="btn-guardar-stock">
+        <span class="material-symbols-outlined">add</span>
+        <span>Agregar stock</span>
+      </button>
     </div>
   </div>
 </div>
 
-<script define:vars={{ inventarioInicial, backendUrlPublico }}>
-  let inventario = inventarioInicial;
+<!-- Modal: Historial de Movimientos -->
+<div class="inv-modal-overlay" id="modal-historial" style="display:none">
+  <div class="inv-modal-box inv-modal-box--lg">
+    <div class="inv-modal-header">
+      <div class="inv-modal-title-wrap">
+        <span class="inv-modal-badge inv-modal-badge--slate">
+          <span class="material-symbols-outlined">history</span>
+        </span>
+        <h2 class="inv-modal-title" id="modal-historial-titulo">Historial de movimientos</h2>
+      </div>
+      <button type="button" class="inv-modal-close" id="btn-cerrar-modal-historial" aria-label="Cerrar">
+        <span class="material-symbols-outlined">close</span>
+      </button>
+    </div>
 
-  const svgSinImagen = `
-    <svg viewBox="0 0 24 24" style="width:28px;height:28px;fill:#94a3b8">
-      <path d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/></svg>`;
+    <div class="inv-modal-body inv-modal-body--table">
+      <div class="inv-table-scroll">
+        <table class="inv-table inv-table--compact">
+          <thead>
+            <tr>
+              <th>Fecha</th>
+              <th>Tipo</th>
+              <th>Cantidad</th>
+              <th>Anterior</th>
+              <th>Nuevo</th>
+              <th>Motivo</th>
+              <th>Usuario</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-historial"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="inv-modal-footer">
+      <button type="button" class="inv-btn-ghost" id="btn-cerrar-historial">Cerrar</button>
+    </div>
+  </div>
+</div>
+
+<script define:vars={{ inventarioInicial, preciosPorProducto, backendUrlPublico }}>
+  let inventario = inventarioInicial;
+  let toastTimer = null;
+  let paginaInv = 1;
+  const INV_POR_PAGINA = 12;
 
   function escapar(texto) {
     return String(texto ?? '')
@@ -142,82 +290,285 @@ const backendUrlPublico = (
   }
 
   function estadoStock(item) {
-    if (item.stock_disponible === 0) return 'agotado';
-    if (item.stock_minimo > 0 && item.stock_disponible <= item.stock_minimo) return 'bajo';
+    const disp = Number(item.stock_disponible ?? 0);
+    const min = Number(item.stock_minimo ?? 0);
+    if (disp === 0) return 'agotado';
+    if (min > 0 && disp <= min) return 'bajo';
     return 'ok';
+  }
+
+  function mostrarToast(mensaje, esError = false) {
+    const toast = document.getElementById('inv-toast');
+    const msg = document.getElementById('inv-toast-msg');
+    const icon = document.getElementById('inv-toast-icon');
+    if (!toast || !msg || !icon) return;
+
+    msg.textContent = mensaje;
+    icon.textContent = esError ? 'error' : 'check_circle';
+    toast.classList.toggle('is-error', esError);
+    toast.classList.add('is-visible');
+
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      toast.classList.remove('is-visible');
+    }, 2800);
+  }
+
+  function actualizarKPIs() {
+    const totalUnidades = inventario.reduce((acc, item) => acc + Number(item.stock_disponible ?? 0), 0);
+    const stockBajo = inventario.filter((item) => {
+      const est = estadoStock(item);
+      return est === 'bajo' || est === 'agotado';
+    }).length;
+    const valorEstimado = inventario.reduce((acc, item) => {
+      const precio = Number(preciosPorProducto[item.id_producto] ?? 0);
+      return acc + Number(item.stock_disponible ?? 0) * precio;
+    }, 0);
+
+    const elTotal = document.getElementById('kpi-total-units');
+    const elProds = document.getElementById('kpi-total-productos');
+    const elBajo = document.getElementById('kpi-stock-bajo');
+    const elBajoIcon = document.getElementById('kpi-bajo-icon');
+    const elBajoSymbol = document.getElementById('kpi-bajo-symbol');
+    const elBajoLabel = document.getElementById('kpi-bajo-label');
+    const elValor = document.getElementById('kpi-valor-estimado');
+
+    if (elTotal) elTotal.textContent = totalUnidades.toLocaleString('es-CO');
+    if (elProds) elProds.textContent = `${inventario.length} SKUs`;
+    if (elBajo) elBajo.textContent = String(stockBajo);
+    if (elValor) elValor.textContent = `$${Math.round(valorEstimado).toLocaleString('es-CO')}`;
+
+    if (elBajoIcon && elBajoSymbol && elBajoLabel) {
+      if (stockBajo > 0) {
+        elBajoIcon.className = 'inv-kpi-icon inv-kpi-icon--warn';
+        elBajoSymbol.textContent = 'warning';
+        elBajoLabel.textContent = 'Revisar';
+        elBajoLabel.className = 'inv-kpi-delta inv-kpi-delta--warn';
+      } else {
+        elBajoIcon.className = 'inv-kpi-icon inv-kpi-icon--mint';
+        elBajoSymbol.textContent = 'check_circle';
+        elBajoLabel.textContent = 'Óptimo';
+        elBajoLabel.className = 'inv-kpi-delta inv-kpi-delta--ok';
+      }
+    }
+  }
+
+  function obtenerFiltrados() {
+    const texto = (document.getElementById('buscar-inventario')?.value ?? '').toLowerCase().trim();
+    const estadoFiltro = document.getElementById('filtro-estado-stock')?.value ?? '';
+
+    return inventario.filter((p) => {
+      const coincideTexto =
+        !texto ||
+        String(p.nombre ?? '').toLowerCase().includes(texto) ||
+        String(p.nombre_categoria ?? '').toLowerCase().includes(texto) ||
+        String(p.id_producto ?? '').includes(texto);
+      const coincideEstado = !estadoFiltro || estadoStock(p) === estadoFiltro;
+      return coincideTexto && coincideEstado;
+    });
   }
 
   async function refrescarInventario() {
     const res = await fetch('/api/auth/admin/inventario');
     const data = await res.json();
     if (data.success) {
-      inventario = data.data;
+      inventario = data.data ?? [];
+      actualizarKPIs();
       renderInventario();
     }
     return data;
   }
 
-  function renderInventario() {
+  function calcularPorcentajeBarra(item, maxStock) {
+    const disp = Number(item.stock_disponible ?? 0);
+    if (disp <= 0) return 0;
+    const min = Number(item.stock_minimo ?? 0);
+    if (min > 0) {
+      return Math.min(100, Math.max(12, Math.round((disp / (min * 4)) * 100)));
+    }
+    const base = Math.max(maxStock, 100);
+    return Math.min(100, Math.max(18, Math.round((disp / base) * 100)));
+  }
+
+  function renderPaginacionInv(total, totalPaginas) {
+    const pagEl = document.getElementById('pag-inventario-admin');
+    if (!pagEl) return;
+    if (total <= 0 || totalPaginas <= 1) {
+      pagEl.hidden = true;
+      pagEl.innerHTML = '';
+      return;
+    }
+    const inicio = (paginaInv - 1) * INV_POR_PAGINA + 1;
+    const fin = Math.min(total, paginaInv * INV_POR_PAGINA);
+    const paginas = [];
+    for (let i = 1; i <= totalPaginas; i++) {
+      if (i === 1 || i === totalPaginas || Math.abs(i - paginaInv) <= 1) paginas.push(i);
+      else if (paginas[paginas.length - 1] !== '...') paginas.push('...');
+    }
+    pagEl.hidden = false;
+    pagEl.innerHTML = `
+      <span class="adm-pag-info">Mostrando <strong>${inicio}–${fin}</strong> de <strong>${total}</strong> productos</span>
+      <div class="adm-pag-controls">
+        <button type="button" class="adm-pag-btn" data-pag="${paginaInv - 1}" ${paginaInv <= 1 ? 'disabled' : ''}>← Anterior</button>
+        ${paginas.map((n) => n === '...' ? '<span class="adm-pag-ellipsis">…</span>' : `<button type="button" class="adm-pag-btn ${n === paginaInv ? 'is-active' : ''}" data-pag="${n}">${n}</button>`).join('')}
+        <button type="button" class="adm-pag-btn" data-pag="${paginaInv + 1}" ${paginaInv >= totalPaginas ? 'disabled' : ''}>Siguiente →</button>
+      </div>`;
+    pagEl.querySelectorAll('button[data-pag]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const dest = Number(btn.getAttribute('data-pag'));
+        if (!Number.isFinite(dest) || dest < 1 || dest > totalPaginas || dest === paginaInv) return;
+        paginaInv = dest;
+        renderInventario(false);
+        document.querySelector('.inv-table-card')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
+    });
+  }
+
+  function renderInventario(reiniciarPagina = false) {
+    if (reiniciarPagina) paginaInv = 1;
     const tbody = document.getElementById('tbody-inventario');
     if (!tbody) return;
 
-    const texto = document.getElementById('buscar-inventario')?.value.toLowerCase() ?? '';
-    const estadoFiltro = document.getElementById('filtro-estado-stock')?.value ?? '';
-
-    const filtrados = inventario.filter(
-      (p) =>
-        p.nombre.toLowerCase().includes(texto) &&
-        (!estadoFiltro || estadoStock(p) === estadoFiltro),
-    );
+    const filtrados = obtenerFiltrados();
+    const maxStock = inventario.reduce((m, x) => Math.max(m, Number(x.stock_disponible ?? 0)), 1);
 
     if (!filtrados.length) {
-      tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:#94a3b8;padding:2rem">
-        No hay productos para mostrar.</td></tr>`;
+      renderPaginacionInv(0, 0);
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="8" class="inv-empty-cell">
+            <div class="inv-empty-state">
+              <span class="material-symbols-outlined">inventory_2</span>
+              <span>No hay productos que coincidan con el filtro actual.</span>
+            </div>
+          </td>
+        </tr>`;
       return;
     }
 
-    tbody.innerHTML = filtrados
-      .map((p) => {
-        const imagen = p.imagen_url
-          ? `<img src="${escapar(resolverImagenProducto(p.imagen_url))}" style="width:44px;height:44px;object-fit:contain;border-radius:6px;border:1px solid #e2e8f0">`
-          : `<div style="width:44px;height:44px;border-radius:6px;background:#f1f5f9;display:flex;align-items:center;justify-content:center;margin:0 auto">${svgSinImagen}</div>`;
+    const total = filtrados.length;
+    const totalPaginas = Math.max(1, Math.ceil(total / INV_POR_PAGINA));
+    if (paginaInv > totalPaginas) paginaInv = totalPaginas;
+    const inicio = (paginaInv - 1) * INV_POR_PAGINA;
+    const visibles = filtrados.slice(inicio, inicio + INV_POR_PAGINA);
 
+    tbody.innerHTML = visibles
+      .map((p) => {
         const estado = estadoStock(p);
+        const pct = calcularPorcentajeBarra(p, maxStock);
+        const sku = `PRD-${String(p.id_producto).padStart(3, '0')}`;
+
+        const thumb = p.imagen_url
+          ? `<div class="inv-thumb"><img src="${escapar(resolverImagenProducto(p.imagen_url))}" alt="${escapar(p.nombre)}" loading="lazy" /></div>`
+          : `<div class="inv-thumb inv-thumb--empty"><span class="material-symbols-outlined">inventory_2</span></div>`;
+
+        const barClass =
+          estado === 'agotado'
+            ? 'inv-bar-fill--err'
+            : estado === 'bajo'
+              ? 'inv-bar-fill--warn'
+              : pct >= 85
+                ? 'inv-bar-fill--mint'
+                : 'inv-bar-fill--indigo';
+
         const badge =
           estado === 'agotado'
-            ? '<span class="badge badge-rojo">Agotado</span>'
+            ? `<span class="inv-status inv-status--err"><span class="inv-status-dot"></span>Agotado</span>`
             : estado === 'bajo'
-              ? '<span class="badge" style="background:#fef3c7;color:#b45309">Stock bajo</span>'
-              : '<span class="badge badge-verde">Normal</span>';
-
-        const colorStock = estado === 'agotado' ? 'var(--rojo-500)' : estado === 'bajo' ? '#d97706' : 'var(--slate-700)';
+              ? `<span class="inv-status inv-status--warn"><span class="inv-status-dot"></span>Stock bajo</span>`
+              : `<span class="inv-status inv-status--ok"><span class="inv-status-dot"></span>Normal</span>`;
 
         return `
-        <tr>
-          <td style="text-align:center">${imagen}</td>
-          <td style="font-weight:600;color:var(--slate-800)">${escapar(p.nombre)}</td>
-          <td>${escapar(p.nombre_categoria)}</td>
-          <td><span style="font-weight:600;color:${colorStock}">${p.stock_disponible}</span></td>
-          <td>${p.stock_reservado}</td>
-          <td>${p.stock_minimo}</td>
-          <td>${badge}</td>
+        <tr class="inv-row">
+          <td>${thumb}</td>
           <td>
-            <div style="display:flex;gap:6px">
-              <button class="btn-primario" data-accion="agregar" data-id="${p.id_producto}">Agregar stock</button>
-              <button class="btn-secundario" data-accion="historial" data-id="${p.id_producto}">Historial</button>
+            <div class="inv-prod-cell">
+              <span class="inv-prod-name">${escapar(p.nombre)}</span>
+              <span class="inv-prod-sku">SKU: ${sku}</span>
+            </div>
+          </td>
+          <td>
+            <span class="inv-cat-pill">${escapar(p.nombre_categoria || 'General')}</span>
+          </td>
+          <td>
+            <div class="inv-stock-meter">
+              <div class="inv-stock-top">
+                <span class="inv-stock-num">${Number(p.stock_disponible ?? 0).toLocaleString('es-CO')}</span>
+                <span class="inv-stock-unit">uds</span>
+              </div>
+              <div class="inv-bar-track">
+                <div class="inv-bar-fill ${barClass}" style="width:${pct}%"></div>
+              </div>
+            </div>
+          </td>
+          <td class="inv-num-cell">${Number(p.stock_reservado ?? 0)}</td>
+          <td class="inv-num-cell inv-num-cell--muted">${Number(p.stock_minimo ?? 0)}</td>
+          <td>${badge}</td>
+          <td class="inv-actions-cell">
+            <div class="inv-actions-wrap">
+              <button type="button" class="inv-btn-add" data-accion="agregar" data-id="${p.id_producto}">
+                <span class="material-symbols-outlined">add</span>
+                <span>Agregar stock</span>
+              </button>
+              <button type="button" class="inv-btn-hist" data-accion="historial" data-id="${p.id_producto}">
+                <span class="material-symbols-outlined">history</span>
+                <span>Historial</span>
+              </button>
             </div>
           </td>
         </tr>`;
       })
       .join('');
+    renderPaginacionInv(total, totalPaginas);
   }
 
-  // ---------- modal agregar stock ----------
+  // ---------- Exportar CSV (client-side, sin tocar backend) ----------
+  function exportarCSV() {
+    const lista = obtenerFiltrados();
+    if (!lista.length) {
+      mostrarToast('No hay productos filtrados para exportar', true);
+      return;
+    }
+
+    const cabeceras = ['SKU', 'Producto', 'Categoría', 'Disponible', 'Reservado', 'Mínimo', 'Estado', 'Valor Estimado (COP)'];
+    const filas = lista.map((p) => {
+      const est = estadoStock(p);
+      const etiquetaEstado = est === 'agotado' ? 'Agotado' : est === 'bajo' ? 'Stock bajo' : 'Normal';
+      const precio = Number(preciosPorProducto[p.id_producto] ?? 0);
+      const valor = Math.round(Number(p.stock_disponible ?? 0) * precio);
+      return [
+        `PRD-${String(p.id_producto).padStart(3, '0')}`,
+        p.nombre ?? '',
+        p.nombre_categoria ?? 'General',
+        Number(p.stock_disponible ?? 0),
+        Number(p.stock_reservado ?? 0),
+        Number(p.stock_minimo ?? 0),
+        etiquetaEstado,
+        valor,
+      ]
+        .map((v) => `"${String(v).replace(/"/g, '""')}"`)
+        .join(',');
+    });
+
+    const csv = '\uFEFF' + [cabeceras.join(','), ...filas].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `georuta_inventario_${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    mostrarToast(`Inventario exportado (${lista.length} productos)`);
+  }
+
+  // ---------- Modal Agregar Stock ----------
   function mostrarMensaje(texto, ok) {
     const el = document.getElementById('msg-stock');
     if (!el) return;
     el.textContent = texto;
-    el.className = ok ? 'admin-msg-ok' : 'admin-msg-err';
+    el.className = ok ? 'inv-msg inv-msg--ok' : 'inv-msg inv-msg--err';
     el.style.display = 'block';
   }
 
@@ -236,6 +587,7 @@ const backendUrlPublico = (
     document.getElementById('stock-motivo').value = '';
     ocultarMensaje();
     document.getElementById('modal-stock').style.display = 'flex';
+    setTimeout(() => document.getElementById('stock-cantidad')?.focus(), 40);
   }
 
   function cerrarModalStock() {
@@ -255,7 +607,7 @@ const backendUrlPublico = (
     if (!motivo) return mostrarMensaje('El motivo es obligatorio.', false);
 
     const textoOrig = btn.innerHTML;
-    btn.innerHTML = 'Guardando...';
+    btn.innerHTML = '<span>Guardando...</span>';
     btn.disabled = true;
 
     try {
@@ -266,9 +618,11 @@ const backendUrlPublico = (
       });
       const data = await res.json();
       if (res.ok && data.success) {
-        mostrarMensaje('✓ ' + data.message, true);
+        const prod = inventario.find((x) => x.id_producto === id);
+        mostrarMensaje('✓ ' + (data.message ?? 'Stock actualizado'), true);
         await refrescarInventario();
-        setTimeout(cerrarModalStock, 900);
+        mostrarToast(`+${cantidad} unidades agregadas a ${prod?.nombre ?? 'producto'}`);
+        setTimeout(cerrarModalStock, 750);
       } else {
         mostrarMensaje('✗ ' + (data.message ?? 'Error al agregar stock'), false);
       }
@@ -280,48 +634,60 @@ const backendUrlPublico = (
     }
   }
 
-  // ---------- modal historial ----------
+  // ---------- Modal Historial ----------
   async function abrirHistorial(id) {
     const tbody = document.getElementById('tbody-historial');
     const titulo = document.getElementById('modal-historial-titulo');
     const p = inventario.find((x) => x.id_producto === id);
     titulo.textContent = `Historial — ${p?.nombre ?? ''}`;
-    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#94a3b8;padding:2rem">Cargando...</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" class="inv-empty-cell">Cargando movimientos...</td></tr>`;
     document.getElementById('modal-historial').style.display = 'flex';
 
     try {
       const res = await fetch(`/api/auth/admin/inventario/${id}/historial`);
       const data = await res.json();
       if (!res.ok || !data.success) {
-        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#b91c1c;padding:2rem">${escapar(data.message ?? 'No se pudo cargar el historial')}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" class="inv-empty-cell inv-empty-cell--err">${escapar(data.message ?? 'No se pudo cargar el historial')}</td></tr>`;
         return;
       }
 
-      const movimientos = data.data.movimientos ?? [];
+      const movimientos = data.data?.movimientos ?? [];
       if (!movimientos.length) {
-        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#94a3b8;padding:2rem">Sin movimientos registrados.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" class="inv-empty-cell">Sin movimientos registrados para este producto.</td></tr>`;
         return;
       }
 
       tbody.innerHTML = movimientos
         .map((m) => {
           const fecha = new Date(m.fecha).toLocaleString('es-CO', {
-            year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+            year: 'numeric',
+            month: 'short',
+            day: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
           });
+          const tipo = String(m.tipo_movimiento ?? '').toLowerCase();
+          const tipoClass =
+            tipo.includes('entrada') || tipo.includes('ingreso') || tipo.includes('devol')
+              ? 'inv-hist-pill--ok'
+              : tipo.includes('salida') || tipo.includes('venta')
+                ? 'inv-hist-pill--err'
+                : 'inv-hist-pill--indigo';
+
           return `
-          <tr>
-            <td>${escapar(fecha)}</td>
-            <td style="text-transform:capitalize">${escapar(m.tipo_movimiento)}</td>
-            <td style="font-weight:600">${escapar(m.cantidad)}</td>
-            <td>${escapar(m.stock_anterior)}</td>
-            <td>${escapar(m.stock_nuevo)}</td>
-            <td>${escapar(m.motivo)}</td>
-            <td>${escapar(`${m.nombre_usuario ?? ''} ${m.apellido_usuario ?? ''}`.trim())}</td>
+          <tr class="inv-row">
+            <td class="inv-hist-date">${escapar(fecha)}</td>
+            <td><span class="inv-hist-pill ${tipoClass}">${escapar(m.tipo_movimiento)}</span></td>
+            <td class="inv-num-cell">${escapar(m.cantidad)}</td>
+            <td class="inv-num-cell inv-num-cell--muted">${escapar(m.stock_anterior)}</td>
+            <td class="inv-num-cell">${escapar(m.stock_nuevo)}</td>
+            <td>${escapar(m.motivo || '—')}</td>
+            <td>${escapar(`${m.nombre_usuario ?? ''} ${m.apellido_usuario ?? ''}`.trim() || 'Sistema')}</td>
           </tr>`;
         })
         .join('');
     } catch {
-      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#b91c1c;padding:2rem">Error de conexión.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="7" class="inv-empty-cell inv-empty-cell--err">Error de conexión al consultar el historial.</td></tr>`;
     }
   }
 
@@ -329,9 +695,27 @@ const backendUrlPublico = (
     document.getElementById('modal-historial').style.display = 'none';
   }
 
-  // ---------- listeners ----------
+  // ---------- Listeners ----------
   document.getElementById('buscar-inventario')?.addEventListener('input', renderInventario);
   document.getElementById('filtro-estado-stock')?.addEventListener('change', renderInventario);
+  document.getElementById('btn-exportar-inventario-csv')?.addEventListener('click', exportarCSV);
+
+  document.getElementById('kpi-card-bajo')?.addEventListener('click', () => {
+    const sel = document.getElementById('filtro-estado-stock');
+    if (!sel) return;
+    sel.value = sel.value === 'bajo' ? '' : 'bajo';
+    renderInventario();
+  });
+
+  document.querySelectorAll('.inv-chip[data-quick-qty]').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      const input = document.getElementById('stock-cantidad');
+      if (!input) return;
+      const actual = parseInt(input.value || '0', 10) || 0;
+      const add = parseInt(chip.dataset.quickQty || '0', 10);
+      input.value = String(actual + add);
+    });
+  });
 
   document.getElementById('btn-cerrar-modal-stock')?.addEventListener('click', cerrarModalStock);
   document.getElementById('btn-cancelar-stock')?.addEventListener('click', cerrarModalStock);
@@ -354,30 +738,1027 @@ const backendUrlPublico = (
     if (boton.dataset.accion === 'historial') abrirHistorial(id);
   });
 
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      cerrarModalStock();
+      cerrarHistorial();
+    }
+  });
+
+  actualizarKPIs();
   renderInventario();
 </script>
 
-<style>
-  #modal-stock.modal-overlay,
-  #modal-historial.modal-overlay {
-    align-items: flex-start;
-    overflow-y: auto;
-    padding: 1rem;
-  }
-
-  #modal-stock .modal-box,
-  #modal-historial .modal-box {
+<style is:global>
+  .inv-root {
     display: flex;
     flex-direction: column;
+    gap: 1.5rem;
+    padding-bottom: 2rem;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    color: #181c1f;
+  }
+
+  /* ─── Editorial Header + KPI Strip ─── */
+  .inv-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1.25rem;
+  }
+
+  .inv-header-left {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    min-width: 220px;
+  }
+
+  .inv-eyebrow-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+
+  .inv-eyebrow {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #3525cd;
+  }
+
+  .inv-eyebrow-dot {
+    color: #c7c4d8;
+    font-size: 12px;
+  }
+
+  .inv-eyebrow-sub {
+    font-size: 12px;
+    font-weight: 500;
+    color: #464555;
+  }
+
+  .inv-title {
+    margin: 0;
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+    font-size: clamp(1.65rem, 2.4vw, 2rem);
+    font-weight: 700;
+    line-height: 1.18;
+    letter-spacing: -0.02em;
+    color: #181c1f;
+  }
+
+  .inv-kpi-strip {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.85rem;
+    flex: 1 1 520px;
+    max-width: 720px;
+  }
+
+  .inv-kpi-card {
+    background: #ffffff;
+    border: 1px solid rgba(199, 196, 216, 0.45);
+    border-radius: 14px;
+    padding: 0.9rem 1rem;
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    min-width: 0;
+    box-shadow: 0 1px 4px rgba(24, 28, 31, 0.04);
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+    text-align: left;
+  }
+
+  .inv-kpi-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px rgba(53, 37, 205, 0.08);
+  }
+
+  .inv-kpi-card--btn {
+    cursor: pointer;
+    font-family: inherit;
+  }
+
+  .inv-kpi-card--btn:hover {
+    border-color: rgba(79, 70, 229, 0.4);
+  }
+
+  .inv-kpi-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .inv-kpi-icon .material-symbols-outlined {
+    font-size: 20px;
+  }
+
+  .inv-kpi-icon--indigo {
+    background: #e2dfff;
+    color: #3525cd;
+  }
+
+  .inv-kpi-icon--mint {
+    background: #6ffbbe;
+    color: #002113;
+  }
+
+  .inv-kpi-icon--warn {
+    background: #fef3c7;
+    color: #b45309;
+  }
+
+  .inv-kpi-icon--slate {
+    background: #d7e2ff;
+    color: #071b39;
+  }
+
+  .inv-kpi-body {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    gap: 0.12rem;
+  }
+
+  .inv-kpi-label {
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #464555;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .inv-kpi-val-row {
+    display: flex;
+    align-items: baseline;
+    gap: 0.4rem;
+    flex-wrap: nowrap;
+    min-width: 0;
+  }
+
+  .inv-kpi-val {
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+    font-size: clamp(1.2rem, 1.6vw, 1.55rem);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: #181c1f;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .inv-kpi-delta {
+    font-size: 11.5px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .inv-kpi-delta--ok {
+    color: #005338;
+  }
+
+  .inv-kpi-delta--warn {
+    color: #b45309;
+  }
+
+  /* ─── Filter Toolbar ─── */
+  .inv-toolbar {
+    background: #ffffff;
+    border: 1px solid rgba(199, 196, 216, 0.45);
+    border-radius: 14px;
+    padding: 0.9rem 1rem;
+    box-shadow: 0 1px 4px rgba(24, 28, 31, 0.04);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.85rem;
+  }
+
+  .inv-toolbar-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    flex: 1 1 360px;
+  }
+
+  .inv-search-wrap {
+    position: relative;
+    flex: 1 1 260px;
+    max-width: 440px;
+  }
+
+  .inv-search-icon {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 20px;
+    color: #464555;
+    pointer-events: none;
+  }
+
+  .inv-search-input {
+    width: 100%;
+    box-sizing: border-box;
+    background: #f1f4f8;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    padding: 0.62rem 0.9rem 0.62rem 2.5rem;
+    font-size: 14px;
+    color: #181c1f;
+    outline: none;
+    transition: background 0.2s, border-color 0.2s, box-shadow 0.2s;
+  }
+
+  .inv-search-input::placeholder {
+    color: rgba(70, 69, 85, 0.7);
+  }
+
+  .inv-search-input:focus {
+    background: #ffffff;
+    border-color: rgba(79, 70, 229, 0.45);
+    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+  }
+
+  .inv-select-wrap {
+    position: relative;
+    min-width: 195px;
+  }
+
+  .inv-select {
+    width: 100%;
+    appearance: none;
+    background: #f1f4f8;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    padding: 0.62rem 2.3rem 0.62rem 0.95rem;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: #181c1f;
+    cursor: pointer;
+    outline: none;
+    transition: background 0.2s, border-color 0.2s;
+  }
+
+  .inv-select:focus {
+    background: #ffffff;
+    border-color: rgba(79, 70, 229, 0.45);
+  }
+
+  .inv-select-arrow {
+    position: absolute;
+    right: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 20px;
+    color: #464555;
+    pointer-events: none;
+  }
+
+  .inv-btn-export {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    padding: 0.62rem 1rem;
+    border-radius: 10px;
+    border: 1px solid rgba(199, 196, 216, 0.55);
+    background: #f1f4f8;
+    color: #181c1f;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s, transform 0.15s;
+  }
+
+  .inv-btn-export:hover {
+    background: #e5e8ec;
+  }
+
+  .inv-btn-export:active {
+    transform: scale(0.97);
+  }
+
+  .inv-btn-export .material-symbols-outlined {
+    font-size: 18px;
+  }
+
+  /* ─── Data Table Card ─── */
+  .inv-table-card {
+    background: #ffffff;
+    border: 1px solid rgba(199, 196, 216, 0.45);
+    border-radius: 14px;
+    box-shadow: 0 1px 4px rgba(24, 28, 31, 0.04);
+    overflow: hidden;
+  }
+
+  .inv-table-scroll {
+    width: 100%;
+    overflow-x: auto;
+  }
+
+  .inv-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+  }
+
+  .inv-table thead tr {
+    background: #f1f4f8;
+    border-bottom: 1px solid rgba(199, 196, 216, 0.45);
+  }
+
+  .inv-table th {
+    padding: 0.85rem 1rem;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #464555;
+    white-space: nowrap;
+  }
+
+  .inv-table th:first-child,
+  .inv-table td:first-child {
+    padding-left: 1.35rem;
+  }
+
+  .inv-table th:last-child,
+  .inv-table td:last-child {
+    padding-right: 1.35rem;
+  }
+
+  .inv-th-right {
+    text-align: right;
+  }
+
+  .inv-row {
+    border-bottom: 1px solid rgba(224, 227, 231, 0.65);
+    transition: background 0.15s ease;
+  }
+
+  .inv-row:last-child {
+    border-bottom: none;
+  }
+
+  .inv-row:hover {
+    background: rgba(241, 244, 248, 0.72);
+  }
+
+  .inv-table td {
+    padding: 0.95rem 1rem;
+    vertical-align: middle;
+    font-size: 14px;
+    color: #181c1f;
+  }
+
+  .inv-table--compact td,
+  .inv-table--compact th {
+    padding: 0.72rem 0.85rem;
+    font-size: 13px;
+  }
+
+  /* Thumbnail */
+  .inv-thumb {
+    width: 48px;
+    height: 48px;
+    border-radius: 10px;
+    background: #f1f4f8;
+    border: 1px solid rgba(199, 196, 216, 0.4);
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.2s ease;
+  }
+
+  .inv-row:hover .inv-thumb {
+    transform: scale(1.04);
+  }
+
+  .inv-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .inv-thumb--empty {
+    color: #777587;
+  }
+
+  .inv-thumb--empty .material-symbols-outlined {
+    font-size: 22px;
+  }
+
+  /* Product Info */
+  .inv-prod-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    min-width: 140px;
+  }
+
+  .inv-prod-name {
+    font-weight: 600;
+    color: #181c1f;
+    line-height: 1.3;
+  }
+
+  .inv-prod-sku {
+    font-size: 12px;
+    color: #464555;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Category Pill */
+  .inv-cat-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.26rem 0.62rem;
+    border-radius: 7px;
+    background: #ebeef2;
+    color: #464555;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  /* Stock Meter */
+  .inv-stock-meter {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    width: 128px;
+  }
+
+  .inv-stock-top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+  }
+
+  .inv-stock-num {
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+    font-size: 15.5px;
+    font-weight: 700;
+    color: #181c1f;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .inv-stock-unit {
+    font-size: 12px;
+    color: #464555;
+  }
+
+  .inv-bar-track {
+    width: 100%;
+    height: 6px;
+    border-radius: 999px;
+    background: #e5e8ec;
+    overflow: hidden;
+  }
+
+  .inv-bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    transition: width 0.45s ease;
+  }
+
+  .inv-bar-fill--indigo {
+    background: #3525cd;
+  }
+
+  .inv-bar-fill--mint {
+    background: #005338;
+  }
+
+  .inv-bar-fill--warn {
+    background: #d97706;
+  }
+
+  .inv-bar-fill--err {
+    background: #ba1a1a;
+  }
+
+  .inv-num-cell {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: #181c1f;
+  }
+
+  .inv-num-cell--muted {
+    color: #464555;
+    font-weight: 500;
+  }
+
+  /* Status Badge */
+  .inv-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.28rem 0.7rem;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .inv-status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .inv-status--ok {
+    background: #6ffbbe;
+    color: #002113;
+  }
+
+  .inv-status--ok .inv-status-dot {
+    background: #005338;
+    animation: invPulse 2s infinite;
+  }
+
+  .inv-status--warn {
+    background: #fef3c7;
+    color: #92400e;
+  }
+
+  .inv-status--warn .inv-status-dot {
+    background: #d97706;
+  }
+
+  .inv-status--err {
+    background: #ffdad6;
+    color: #93000a;
+  }
+
+  .inv-status--err .inv-status-dot {
+    background: #ba1a1a;
+  }
+
+  @keyframes invPulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+  }
+
+  /* Action Buttons */
+  .inv-actions-cell {
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .inv-actions-wrap {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.5rem;
+  }
+
+  .inv-btn-add {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.5rem 0.85rem;
+    border-radius: 9px;
+    border: none;
+    background: #4f46e5;
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 2px 6px rgba(79, 70, 229, 0.22);
+    transition: background 0.18s, transform 0.18s, box-shadow 0.18s;
+  }
+
+  .inv-btn-add:hover {
+    background: #3525cd;
+    transform: translateY(-1px);
+    box-shadow: 0 6px 14px rgba(53, 37, 205, 0.26);
+  }
+
+  .inv-btn-add:active {
+    transform: translateY(0);
+  }
+
+  .inv-btn-add .material-symbols-outlined {
+    font-size: 16px;
+  }
+
+  .inv-btn-hist {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.5rem 0.8rem;
+    border-radius: 9px;
+    border: 1px solid rgba(199, 196, 216, 0.45);
+    background: #f1f4f8;
+    color: #181c1f;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.18s;
+  }
+
+  .inv-btn-hist:hover {
+    background: #e5e8ec;
+  }
+
+  .inv-btn-hist .material-symbols-outlined {
+    font-size: 16px;
+    color: #464555;
+  }
+
+  /* Empty State */
+  .inv-empty-cell {
+    text-align: center;
+    padding: 2.5rem 1rem !important;
+    color: #777587;
+  }
+
+  .inv-empty-cell--err {
+    color: #ba1a1a;
+  }
+
+  .inv-empty-state {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.45rem;
+  }
+
+  .inv-empty-state .material-symbols-outlined {
+    font-size: 32px;
+    color: #c7c4d8;
+  }
+
+  /* Toast */
+  .inv-toast {
+    position: fixed;
+    right: 24px;
+    bottom: 24px;
+    z-index: 1200;
+    background: #2d3134;
+    color: #eef1f5;
+    padding: 0.78rem 1.05rem;
+    border-radius: 12px;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.18);
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    font-size: 13.5px;
+    font-weight: 600;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(10px);
+    transition: opacity 0.25s ease, transform 0.25s ease;
+  }
+
+  .inv-toast.is-visible {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  .inv-toast-icon {
+    font-size: 20px;
+    color: #4edea3;
+  }
+
+  .inv-toast.is-error .inv-toast-icon {
+    color: #ffdad6;
+  }
+
+  /* ─── Modals ─── */
+  .inv-modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1100;
+    background: rgba(15, 23, 42, 0.48);
+    backdrop-filter: blur(4px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    overflow-y: auto;
+  }
+
+  .inv-modal-box {
+    background: #ffffff;
+    border-radius: 16px;
     width: 100%;
     max-height: calc(100dvh - 2rem);
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 24px 48px rgba(15, 23, 42, 0.22);
+    overflow: hidden;
     margin: auto;
   }
 
-  #modal-stock .modal-body,
-  #modal-historial .modal-body {
+  .inv-modal-box--sm {
+    max-width: 470px;
+  }
+
+  .inv-modal-box--lg {
+    max-width: 860px;
+  }
+
+  .inv-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 1.1rem 1.35rem;
+    border-bottom: 1px solid #ebeef2;
+  }
+
+  .inv-modal-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    min-width: 0;
+  }
+
+  .inv-modal-badge {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: #e2dfff;
+    color: #3525cd;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .inv-modal-badge--slate {
+    background: #d7e2ff;
+    color: #071b39;
+  }
+
+  .inv-modal-title {
+    margin: 0;
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+    font-size: 16.5px;
+    font-weight: 700;
+    color: #181c1f;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .inv-modal-close {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    border: none;
+    background: #f1f4f8;
+    color: #464555;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background 0.15s;
+  }
+
+  .inv-modal-close:hover {
+    background: #e5e8ec;
+    color: #181c1f;
+  }
+
+  .inv-modal-body {
+    padding: 1.25rem 1.35rem;
+    overflow-y: auto;
     flex: 1 1 auto;
     min-height: 0;
-    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .inv-modal-body--table {
+    padding: 0;
+  }
+
+  .inv-form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+
+  .inv-form-label {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #464555;
+  }
+
+  .inv-form-input {
+    width: 100%;
+    box-sizing: border-box;
+    background: #f1f4f8;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    padding: 0.68rem 0.9rem;
+    font-size: 14px;
+    font-family: inherit;
+    color: #181c1f;
+    outline: none;
+    transition: background 0.2s, border-color 0.2s, box-shadow 0.2s;
+  }
+
+  .inv-form-input:focus {
+    background: #ffffff;
+    border-color: rgba(79, 70, 229, 0.5);
+    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+  }
+
+  .inv-form-input--readonly {
+    background: #ebeef2;
+    color: #464555;
+    font-weight: 600;
+    cursor: not-allowed;
+  }
+
+  .inv-form-textarea {
+    resize: vertical;
+    min-height: 70px;
+  }
+
+  .inv-quick-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    margin-top: 0.2rem;
+  }
+
+  .inv-chip {
+    padding: 0.28rem 0.65rem;
+    border-radius: 999px;
+    border: 1px solid rgba(79, 70, 229, 0.22);
+    background: #e2dfff;
+    color: #3525cd;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s, transform 0.12s;
+  }
+
+  .inv-chip:hover {
+    background: #c3c0ff;
+    transform: translateY(-1px);
+  }
+
+  .inv-msg {
+    padding: 0.68rem 0.9rem;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .inv-msg--ok {
+    background: #6ffbbe;
+    color: #002113;
+  }
+
+  .inv-msg--err {
+    background: #ffdad6;
+    color: #93000a;
+  }
+
+  .inv-modal-footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.65rem;
+    padding: 0.95rem 1.35rem;
+    border-top: 1px solid #ebeef2;
+    background: #f7fafe;
+  }
+
+  .inv-btn-ghost {
+    padding: 0.58rem 1rem;
+    border-radius: 10px;
+    border: 1px solid rgba(199, 196, 216, 0.6);
+    background: #ffffff;
+    color: #464555;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+
+  .inv-btn-ghost:hover {
+    background: #f1f4f8;
+    color: #181c1f;
+  }
+
+  .inv-btn-primary {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.58rem 1.1rem;
+    border-radius: 10px;
+    border: none;
+    background: #4f46e5;
+    color: #ffffff;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.18s;
+  }
+
+  .inv-btn-primary:hover {
+    background: #3525cd;
+  }
+
+  .inv-btn-primary:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+  }
+
+  .inv-btn-primary .material-symbols-outlined {
+    font-size: 17px;
+  }
+
+  /* Historial pills */
+  .inv-hist-date {
+    white-space: nowrap;
+    color: #464555;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .inv-hist-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 700;
+    text-transform: capitalize;
+    white-space: nowrap;
+  }
+
+  .inv-hist-pill--ok {
+    background: #6ffbbe;
+    color: #002113;
+  }
+
+  .inv-hist-pill--err {
+    background: #ffdad6;
+    color: #93000a;
+  }
+
+  .inv-hist-pill--indigo {
+    background: #e2dfff;
+    color: #3525cd;
+  }
+
+  /* ─── Responsive ─── */
+  @media (max-width: 960px) {
+    .inv-kpi-strip {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      max-width: 100%;
+    }
+  }
+
+  @media (max-width: 720px) {
+    .inv-kpi-strip {
+      grid-template-columns: 1fr;
+    }
+
+    .inv-toolbar {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .inv-toolbar-filters {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .inv-search-wrap,
+    .inv-select-wrap {
+      max-width: none;
+      width: 100%;
+    }
+
+    .inv-btn-export {
+      width: 100%;
+    }
   }
 </style>

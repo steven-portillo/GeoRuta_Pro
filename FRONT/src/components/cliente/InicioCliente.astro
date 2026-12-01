@@ -1,13 +1,18 @@
 ---
 // src/components/cliente/InicioCliente.astro
+import { resolverUrlBackend } from '../../lib/Backend';
 
 interface PerfilCuenta {
   nombre: string;
   apellido: string;
   email: string;
+  imagenUrl?: string;
   fechaCreacion: string;
   estadoCuenta: string;
   activo: boolean;
+  esGoogle?: boolean;
+  totalPedidos?: number;
+  totalDirecciones?: number;
 }
 
 interface ProveedorCard {
@@ -24,31 +29,54 @@ interface Props {
 
 const { perfil, proveedores } = Astro.props;
 
-// Alterna fondos suaves y acentos de la paleta de marca.
-const COLORES_CARRUSEL = [
-  { fondo: '#fff7df', acento: '#a16207' },
-  { fondo: '#eaf2ff', acento: '#1d4ed8' },
-  { fondo: '#f3f7ff', acento: '#2563eb' },
+// Palos y acentos elegantes para la baraja de empresas destacadas
+const PALOS_BARAJA = [
+  { palo: '♠', acento: '#1d4ed8', suave: '#eff6ff', borde: '#bfdbfe' },
+  { palo: '♥', acento: '#e11d48', suave: '#fff1f2', borde: '#fecdd3' },
+  { palo: '♦', acento: '#059669', suave: '#ecfdf5', borde: '#a7f3d0' },
+  { palo: '♣', acento: '#4f46e5', suave: '#eef2ff', borde: '#c7d2fe' },
 ];
 
-const slides = proveedores.map((proveedor, indice) => ({
-  ...proveedor,
-  color: COLORES_CARRUSEL[indice % COLORES_CARRUSEL.length].fondo,
-  acento: COLORES_CARRUSEL[indice % COLORES_CARRUSEL.length].acento,
-}));
+const slides = proveedores.map((proveedor, indice) => {
+  const estilo = PALOS_BARAJA[indice % PALOS_BARAJA.length];
+  return {
+    ...proveedor,
+    palo: estilo.palo,
+    numero: String(indice + 1).padStart(2, '0'),
+    acento: estilo.acento,
+    suave: estilo.suave,
+    borde: estilo.borde,
+  };
+});
 
-// saludo segun la hora del servidor al momento del request (equivalente al que
-// calculaba el navegador con "new Date().getHours()" en el original)
+// saludo segun la hora del servidor al momento del request
 const hora = new Date().getHours();
 const saludoHora =
   hora >= 5 && hora < 12 ? '¡Buenos días!' : hora >= 12 && hora < 18 ? '¡Buenas tardes!' : '¡Buenas noches!';
 
-const fechaFormateada = perfil.fechaCreacion
-  ? new Intl.DateTimeFormat('es-CO', { day: '2-digit', month: 'short', year: 'numeric' }).format(
-      new Date(perfil.fechaCreacion),
-    )
-  : '—';
+const fechaParseada = perfil.fechaCreacion ? new Date(perfil.fechaCreacion) : null;
+const fechaValida = fechaParseada && !Number.isNaN(fechaParseada.getTime()) ? fechaParseada : null;
 
+const fechaFormateada = fechaValida
+  ? new Intl.DateTimeFormat('es-CO', { day: '2-digit', month: 'short', year: 'numeric' }).format(fechaValida)
+  : 'Reciente';
+
+let antiguedadTexto = 'Miembro activo en GeoRuta';
+if (fechaValida) {
+  const dias = Math.max(0, Math.floor((Date.now() - fechaValida.getTime()) / (1000 * 60 * 60 * 24)));
+  if (dias === 0) antiguedadTexto = 'Te uniste hoy';
+  else if (dias < 30) antiguedadTexto = `Hace ${dias} ${dias === 1 ? 'día' : 'días'}`;
+  else {
+    const meses = Math.floor(dias / 30);
+    antiguedadTexto = `Hace ${meses} ${meses === 1 ? 'mes' : 'meses'}`;
+  }
+}
+
+const totalPedidos = Number(perfil.totalPedidos ?? 0);
+const totalDirecciones = Number(perfil.totalDirecciones ?? 0);
+const fotoUsuario = resolverUrlBackend(perfil.imagenUrl ?? null);
+const inicialesUsuario =
+  `${perfil.nombre?.[0] ?? ''}${perfil.apellido?.[0] ?? ''}`.toUpperCase() || 'GR';
 ---
 
 <main class="inicio-dashboard">
@@ -68,37 +96,136 @@ const fechaFormateada = perfil.fechaCreacion
             <path d="M13.17 12 8.59 7.41 10 6l6 6-6 6-1.41-1.41z"></path>
           </svg>
         </a>
-        <a class="btn-contactanos" href="mailto:soporte@georuta.co">
-          <svg viewBox="0 0 24 24" fill="currentColor">
-            <path
-              d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"
-            ></path>
+        <a
+          class="btn-contactanos btn-whatsapp"
+          href="https://wa.me/573212442618?text=Hola%20GeoRuta%2C%20necesito%20ayuda%20con%20mi%20pedido"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12.03 2C6.5 2 2 6.48 2 12c0 1.77.46 3.5 1.34 5.02L2 22l5.12-1.34A9.97 9.97 0 0 0 12.03 22C17.56 22 22 17.52 22 12S17.56 2 12.03 2Zm5.84 14.13c-.25.7-1.44 1.34-2 1.42-.52.08-1.18.11-1.91-.12-.44-.14-1-.33-1.73-.65-3.04-1.31-5.02-4.38-5.17-4.58-.15-.2-1.23-1.64-1.23-3.13 0-1.49.78-2.22 1.06-2.52.28-.3.61-.38.81-.38.2 0 .4 0 .58.01.19.01.44-.07.69.52.25.61.86 2.1.93 2.25.08.15.13.33.03.53-.1.2-.15.33-.3.5-.15.18-.32.4-.45.53-.15.15-.31.32-.13.62.18.3.78 1.29 1.68 2.09 1.16 1.03 2.13 1.35 2.43 1.5.3.15.48.13.66-.08.18-.2.76-.88.96-1.18.2-.3.4-.25.68-.15.28.1 1.76.83 2.06.98.3.15.5.23.58.35.07.13.07.73-.18 1.43Z"></path>
           </svg>
-          Contáctanos
+          WhatsApp
         </a>
       </div>
     </div>
-    <div class="saludo-visual" aria-hidden="true">
-      <span class="visual-anillo visual-anillo-externo"></span>
-      <span class="visual-anillo visual-anillo-interno"></span>
-      <span class="visual-destello visual-destello-uno"></span>
-      <span class="visual-destello visual-destello-dos"></span>
-      <div class="visual-ruta">
-        <svg viewBox="0 0 220 132" fill="none">
-          <path d="M26 99C57 99 54 35 98 35s37 62 92 62" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-dasharray="2 9"></path>
-          <circle cx="27" cy="99" r="7" fill="#fbbf24"></circle>
-          <circle cx="190" cy="97" r="7" fill="#93c5fd"></circle>
-        </svg>
+    <div class="saludo-visual">
+      <div class="hero-shop-card" id="hero-interactive-card">
+        <div class="hero-spotlight" id="hero-spotlight" aria-hidden="true"></div>
+
+        <!-- Fondo animado detallado (siempre presente; queda visible si no hay foto o si la foto falla) -->
+        <div class={`hero-anim-scene ${fotoUsuario ? 'con-foto' : ''}`} id="hero-anim-scene">
+          <div class="anim-grid" aria-hidden="true"></div>
+          <div class="anim-ring anim-ring-1" aria-hidden="true"></div>
+          <div class="anim-ring anim-ring-2" aria-hidden="true"></div>
+          <div class="anim-ring anim-ring-3" aria-hidden="true"></div>
+
+          <svg class="anim-route-svg" viewBox="0 0 360 180" fill="none" aria-hidden="true">
+            <path
+              id="hero-route-path"
+              d="M28 136 C 95 136, 98 48, 178 52 C 254 56, 250 124, 332 108"
+              stroke="rgba(147, 197, 253, 0.35)"
+              stroke-width="3"
+              stroke-linecap="round"
+            />
+            <path
+              class="anim-route-dash"
+              d="M28 136 C 95 136, 98 48, 178 52 C 254 56, 250 124, 332 108"
+              stroke="url(#heroRouteGrad)"
+              stroke-width="3.5"
+              stroke-linecap="round"
+              stroke-dasharray="10 12"
+            />
+            <defs>
+              <linearGradient id="heroRouteGrad" x1="28" y1="136" x2="332" y2="108" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#60a5fa" />
+                <stop offset="1" stop-color="#34d399" />
+              </linearGradient>
+            </defs>
+            <circle cx="28" cy="136" r="6" fill="#60a5fa" />
+            <circle cx="332" cy="108" r="6" fill="#34d399" />
+            <circle r="6" fill="#ffffff" class="anim-route-dot">
+              <animateMotion
+                dur="4.8s"
+                repeatCount="indefinite"
+                path="M28 136 C 95 136, 98 48, 178 52 C 254 56, 250 124, 332 108"
+              />
+            </circle>
+          </svg>
+
+          {fotoUsuario ? (
+            <img
+              src={fotoUsuario}
+              alt={`Foto de ${perfil.nombre} ${perfil.apellido}`}
+              class="hero-shop-img"
+              id="hero-user-photo"
+            />
+          ) : null}
+
+          <div class="hero-avatar-center" id="hero-avatar-fallback" style={fotoUsuario ? 'display:none;' : ''}>
+            <div class="hero-avatar-orb">
+              <span>{inicialesUsuario}</span>
+            </div>
+            <p class="hero-avatar-name">{perfil.nombre} {perfil.apellido}</p>
+            <a href="/cliente/perfil" class="hero-avatar-cta">Añadir foto de perfil →</a>
+          </div>
+        </div>
+
+        <div class="hero-shop-overlay"></div>
+
+        <!-- Badge superior con estado en vivo -->
+        <div class="hero-shop-float hero-shop-float-top">
+          <span class="radar-wrap">
+            <span class="radar-ping"></span>
+            <span class="radar-core"></span>
+          </span>
+          <div>
+            <strong id="hero-live-title">{perfil.estadoCuenta || 'Cuenta activa'}</strong>
+            <small id="hero-live-sub">Tu panel de compras GeoRuta</small>
+          </div>
+        </div>
+
+        <!-- Panel inferior interactivo de accesos rápidos -->
+        <div class="hero-quick-dock" role="navigation" aria-label="Accesos rápidos del cliente">
+          <a
+            href="/cliente/catalogo"
+            class="hero-dock-btn activo"
+            data-preview-title="Catálogo en vivo"
+            data-preview-sub="Explora distribuidoras y arma tu pedido"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
+              <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path>
+              <line x1="3" y1="6" x2="21" y2="6"></line>
+              <path d="M16 10a4 4 0 0 1-8 0"></path>
+            </svg>
+            <span>Catálogo</span>
+          </a>
+          <a
+            href="/cliente/pedidos"
+            class="hero-dock-btn"
+            data-preview-title="Tus pedidos"
+            data-preview-sub="Revisa entregas activas y tu historial"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
+              <path d="m4 7 8-4 8 4-8 4-8-4Z"></path>
+              <path d="M4 7v10l8 4 8-4V7M12 11v10"></path>
+            </svg>
+            <span>Pedidos</span>
+          </a>
+          <a
+            href="/cliente/mapa"
+            class="hero-dock-btn"
+            data-preview-title="Mapa GPS en vivo"
+            data-preview-sub="Sigue tu camión repartidor en tiempo real"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
+              <path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"></path>
+              <circle cx="12" cy="10" r="2.5"></circle>
+            </svg>
+            <span>Mapa GPS</span>
+          </a>
+        </div>
       </div>
-      <div class="visual-camion">
-        <svg viewBox="0 0 48 48" fill="none">
-          <path d="M7 13.5A2.5 2.5 0 0 1 9.5 11h18a2.5 2.5 0 0 1 2.5 2.5V18h5.2c1.1 0 2.1.5 2.8 1.4l3.5 4.6c.3.4.5.9.5 1.5v8a2.5 2.5 0 0 1-2.5 2.5H38a5 5 0 0 1-9.8 0h-8.4a5 5 0 0 1-9.8 0H9.5A2.5 2.5 0 0 1 7 33.5v-20Z" fill="currentColor"></path>
-          <path d="M30 21h5.2c.3 0 .6.1.8.4l3.1 4.1H30V21Z" fill="#bfdbfe"></path>
-          <circle cx="15" cy="35" r="3" fill="#1e3a8a"></circle>
-          <circle cx="33" cy="35" r="3" fill="#1e3a8a"></circle>
-        </svg>
-      </div>
-      <span class="visual-etiqueta">Tu próxima compra empieza aquí</span>
     </div>
   </div>
 </div>
@@ -158,176 +285,274 @@ const fechaFormateada = perfil.fechaCreacion
   </div>
 </div>
 
-<!-- ── carrusel de proveedores ── -->
+<!-- ── baraja de empresas destacadas ── -->
 {slides.length > 0 && (
-  <div class="seccion-carrusel">
+  <section class="seccion-carrusel seccion-baraja" aria-label="Empresas destacadas">
     <div class="encabezado-seccion">
-      <span class="titulo-seccion">Empresas destacadas</span>
+      <div class="encabezado-titulo-grupo">
+        <span class="titulo-seccion">Empresas destacadas</span>
+        <span class="baraja-contador" id="baraja-contador">1 / {slides.length}</span>
+      </div>
       <a class="enlace-seccion" href="/cliente/catalogo">Ver catálogo →</a>
     </div>
-    <div class="carrusel-wrap">
-      <button class="carrusel-btn carrusel-prev" id="btn-carrusel-prev" aria-label="Anterior">
-        <svg viewBox="0 0 24 24"><path d="M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z"></path></svg>
+
+    <div class="baraja-wrap" id="baraja-wrap" tabindex="0">
+      <button type="button" class="baraja-nav baraja-prev" id="btn-carrusel-prev" aria-label="Empresa anterior">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z"></path></svg>
       </button>
 
-      <div class="carrusel-viewport">
-        <div class="carrusel-track" id="carrusel-track">
-          {slides.map((slide) => (
-            <div
-              class="carrusel-slide"
-              style={`--slide-color:${slide.color};--slide-acento:${slide.acento}`}
-            >
-              {slide.logoUrl && (
-                <img
-                  src={slide.logoUrl}
-                  alt=""
-                  class="slide-logo-fondo"
-                  aria-hidden="true"
-                />
-              )}
-              <div class="slide-velo"></div>
-              <div class="slide-contenido">
-                <div class="slide-imagen-wrap">
-                  {slide.logoUrl ? (
-                    <img
-                      src={slide.logoUrl}
-                      alt={slide.nombre}
-                      class="slide-imagen"
-                      data-color={slide.acento}
-                    />
-                  ) : (
-                    <div
-                      class="slide-placeholder"
-                      style={`background:${slide.acento}22;border:3px solid ${slide.acento}44;color:${slide.acento}`}
-                    >
-                      {slide.nombre.charAt(0).toUpperCase()}
-                    </div>
-                  )}
+      <div class="baraja-escenario" id="baraja-escenario">
+        {slides.map((slide, indice) => (
+          <article
+            class={`baraja-carta ${indice === 0 ? 'es-activa' : ''}`}
+            data-index={indice}
+            data-href={`/cliente/catalogo?empresa=${slide.id}`}
+            style={`--carta-acento:${slide.acento};--carta-suave:${slide.suave};--carta-borde:${slide.borde}`}
+          >
+            <span class="carta-esquina carta-esquina-sup" aria-hidden="true">
+              <small>{slide.numero}</small>
+              <b>{slide.palo}</b>
+            </span>
+
+            <div class="carta-cuerpo">
+              <div class="carta-logo-caja">
+                {slide.logoUrl ? (
+                  <img
+                    src={slide.logoUrl}
+                    alt={slide.nombre}
+                    class="carta-logo-img"
+                    data-color={slide.acento}
+                  />
+                ) : (
+                  <div class="carta-logo-placeholder">
+                    {slide.nombre.charAt(0).toUpperCase()}
+                  </div>
+                )}
+              </div>
+
+              <div class="carta-info">
+                <div class="carta-tag">
+                  <span class="carta-tag-dot"></span>
+                  Distribuidora verificada
                 </div>
-                <div class="slide-texto">
-                  <div class="slide-tag">Empresa destacada</div>
-                  <h2 class="slide-nombre">{slide.nombre}</h2>
-                  <p class="slide-desc">{slide.descripcion || 'Proveedor de GeoRuta'}</p>
-                  <a class="slide-btn" href={`/cliente/catalogo?empresa=${slide.id}`}>
-                    Ver productos <span aria-hidden="true">→</span>
+                <h2 class="carta-nombre">{slide.nombre}</h2>
+                <p class="carta-desc">
+                  {slide.descripcion || 'Abastecimiento directo con catálogo actualizado, pagos seguros y rastreo GPS en vivo.'}
+                </p>
+                <div class="carta-pie">
+                  <div class="carta-chips">
+                    <span>Stock en vivo</span>
+                    <span>Wompi · GPS</span>
+                  </div>
+                  <a class="carta-btn" href={`/cliente/catalogo?empresa=${slide.id}`}>
+                    Explorar <span aria-hidden="true">→</span>
                   </a>
                 </div>
               </div>
             </div>
-          ))}
-        </div>
-      </div>
 
-      <button class="carrusel-btn carrusel-next" id="btn-carrusel-next" aria-label="Siguiente">
-        <svg viewBox="0 0 24 24"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"></path></svg>
-      </button>
-
-      <div class="carrusel-dots" id="carrusel-dots">
-        {slides.map((_, indice) => (
-          <button class={`carrusel-dot ${indice === 0 ? 'activo' : ''}`} aria-label={`Ir a slide ${indice + 1}`}></button>
+            <span class="carta-esquina carta-esquina-inf" aria-hidden="true">
+              <small>{slide.numero}</small>
+              <b>{slide.palo}</b>
+            </span>
+          </article>
         ))}
       </div>
+
+      <button type="button" class="baraja-nav baraja-next" id="btn-carrusel-next" aria-label="Empresa siguiente">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"></path></svg>
+      </button>
     </div>
-  </div>
+
+    {slides.length > 1 && (
+      <div class="baraja-dots" id="carrusel-dots">
+        {slides.map((slide, indice) => (
+          <button
+            type="button"
+            class={`baraja-dot ${indice === 0 ? 'activo' : ''}`}
+            aria-label={`Ver ${slide.nombre}`}
+          ></button>
+        ))}
+      </div>
+    )}
+  </section>
 )}
 
 <!-- ── mis datos ── -->
-<div class="seccion-datos">
-  <div class="encabezado-seccion">
-    <span class="titulo-seccion">Mis datos</span>
-    <a class="enlace-seccion" href="/cliente/perfil">Editar perfil →</a>
+<section class="seccion-datos" aria-label="Resumen de mi cuenta">
+  <div class="encabezado-seccion encabezado-datos">
+    <div>
+      <span class="titulo-seccion">Mis datos</span>
+      <p class="subtitulo-datos">Resumen de tu perfil, antigüedad y actividad en GeoRuta</p>
+    </div>
+    <a class="enlace-datos-btn" href="/cliente/perfil">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="15" height="15" aria-hidden="true">
+        <path d="M12 20h9"></path>
+        <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+      </svg>
+      <span>Editar perfil</span>
+    </a>
   </div>
+
   <div class="grilla-datos">
-    <div class="dato-card">
-      <div class="dato-icono">
-        <svg viewBox="0 0 24 24">
-          <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"></path>
-        </svg>
+    <div class="dato-card dato-card-azul">
+      <div class="dato-card-top">
+        <div class="dato-icono dato-icono-azul">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"></path>
+          </svg>
+        </div>
+        <span class="dato-badge dato-badge-azul">{perfil.esGoogle ? 'Google' : 'Cliente'}</span>
       </div>
       <div class="dato-info">
-        <div class="dato-label">Nombre</div>
-        <div class="dato-valor">{perfil.nombre} {perfil.apellido}</div>
+        <div class="dato-label">Titular de cuenta</div>
+        <div class="dato-valor">{`${perfil.nombre} ${perfil.apellido}`.trim() || 'Cliente GeoRuta'}</div>
+        <div class="dato-meta">Perfil personal verificado</div>
       </div>
     </div>
 
-    <div class="dato-card">
-      <div class="dato-icono">
-        <svg viewBox="0 0 24 24">
-          <path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"></path>
-        </svg>
+    <div class="dato-card dato-card-indigo">
+      <div class="dato-card-top">
+        <div class="dato-icono dato-icono-indigo">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"></path>
+          </svg>
+        </div>
+        <span class="dato-badge dato-badge-indigo">Verificado</span>
       </div>
       <div class="dato-info">
-        <div class="dato-label">Correo</div>
-        <div class="dato-valor">{perfil.email}</div>
+        <div class="dato-label">Correo electrónico</div>
+        <div class="dato-valor dato-valor-email" title={perfil.email}>{perfil.email || 'Sin correo'}</div>
+        <div class="dato-meta">Recibos y alertas de entrega</div>
       </div>
     </div>
 
-    <div class="dato-card">
-      <div class="dato-icono">
-        <svg viewBox="0 0 24 24">
-          <path d="M19 3h-1V1h-2v2H8V1H6v2H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V8h14v11zM7 10h5v5H7z"></path>
-        </svg>
+    <div class="dato-card dato-card-amber">
+      <div class="dato-card-top">
+        <div class="dato-icono dato-icono-amber">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M19 3h-1V1h-2v2H8V1H6v2H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V8h14v11zM7 10h5v5H7z"></path>
+          </svg>
+        </div>
+        <span class="dato-badge dato-badge-amber">Antigüedad</span>
       </div>
       <div class="dato-info">
         <div class="dato-label">Miembro desde</div>
         <div class="dato-valor">{fechaFormateada}</div>
+        <div class="dato-meta">{antiguedadTexto}</div>
       </div>
     </div>
 
-    <div class="dato-card">
-      <div class={`dato-icono ${perfil.activo ? 'dato-icono-verde' : ''}`}>
-        <svg viewBox="0 0 24 24">
-          <path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-2 16l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z"></path>
-        </svg>
+    <div class="dato-card dato-card-verde">
+      <div class="dato-card-top">
+        <div class={`dato-icono ${perfil.activo ? 'dato-icono-verde' : 'dato-icono-rojo'}`}>
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-2 16l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z"></path>
+          </svg>
+        </div>
+        <span class={`dato-estado-pill ${perfil.activo ? 'activo' : 'inactivo'}`}>
+          <span class="dot"></span>
+          {perfil.activo ? 'Activa' : 'Inactiva'}
+        </span>
       </div>
       <div class="dato-info">
-        <div class="dato-label">Estado de cuenta</div>
+        <div class="dato-label">Estado y actividad</div>
         <div class={`dato-valor ${perfil.activo ? 'dato-verde' : 'dato-rojo'}`}>{perfil.estadoCuenta}</div>
+        <div class="dato-meta">
+          {totalPedidos} {totalPedidos === 1 ? 'pedido' : 'pedidos'} · {totalDirecciones} {totalDirecciones === 1 ? 'dirección' : 'direcciones'}
+        </div>
       </div>
     </div>
   </div>
-</div>
+</section>
 
-<!-- ── boton flotante movil (solo visible en responsive, ver estilos) ── -->
-<a class="btn-contactanos-flotante" href="mailto:soporte@georuta.co" title="Contáctanos">
-  <svg viewBox="0 0 24 24" fill="white">
-    <path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-2 12H6v-2h12v2zm0-3H6V9h12v2zm0-3H6V6h12v2z"></path>
+<!-- ── boton flotante movil (WhatsApp) ── -->
+<a
+  class="btn-contactanos-flotante btn-whatsapp-flotante"
+  href="https://wa.me/573212442618?text=Hola%20GeoRuta%2C%20necesito%20ayuda%20con%20mi%20pedido"
+  target="_blank"
+  rel="noopener noreferrer"
+  title="Escribir por WhatsApp"
+  aria-label="Escribir por WhatsApp"
+>
+  <svg viewBox="0 0 24 24" fill="white" aria-hidden="true">
+    <path d="M12.03 2C6.5 2 2 6.48 2 12c0 1.77.46 3.5 1.34 5.02L2 22l5.12-1.34A9.97 9.97 0 0 0 12.03 22C17.56 22 22 17.52 22 12S17.56 2 12.03 2Zm5.84 14.13c-.25.7-1.44 1.34-2 1.42-.52.08-1.18.11-1.91-.12-.44-.14-1-.33-1.73-.65-3.04-1.31-5.02-4.38-5.17-4.58-.15-.2-1.23-1.64-1.23-3.13 0-1.49.78-2.22 1.06-2.52.28-.3.61-.38.81-.38.2 0 .4 0 .58.01.19.01.44-.07.69.52.25.61.86 2.1.93 2.25.08.15.13.33.03.53-.1.2-.15.33-.3.5-.15.18-.32.4-.45.53-.15.15-.31.32-.13.62.18.3.78 1.29 1.68 2.09 1.16 1.03 2.13 1.35 2.43 1.5.3.15.48.13.66-.08.18-.2.76-.88.96-1.18.2-.3.4-.25.68-.15.28.1 1.76.83 2.06.98.3.15.5.23.58.35.07.13.07.73-.18 1.43Z"></path>
   </svg>
 </a>
 </main>
 
 <script>
-  // carrusel: todos los slides ya vienen renderizados desde el servidor, este script
-  // solo mueve el track con transform (nada de fetch, a diferencia del original)
+  // Baraja de póker interactiva para Empresas destacadas
   let slideActual = 0;
   let intervalo: ReturnType<typeof setInterval> | null = null;
+  let inicioTouchX: number | null = null;
 
-  function totalSlides(): number {
-    return document.querySelectorAll('.carrusel-slide').length;
+  const cartasBaraja = Array.from(document.querySelectorAll<HTMLElement>('.baraja-carta'));
+  const puntosBaraja = Array.from(document.querySelectorAll<HTMLElement>('.baraja-dot'));
+  const contadorBaraja = document.getElementById('baraja-contador');
+  const barajaWrap = document.getElementById('baraja-wrap');
+
+  function distanciaCircular(indice: number, activo: number, total: number): number {
+    let diff = indice - activo;
+    if (total > 2) {
+      if (diff > total / 2) diff -= total;
+      if (diff < -total / 2) diff += total;
+    } else if (total === 2) {
+      diff = indice === activo ? 0 : 1;
+    }
+    return diff;
+  }
+
+  function renderizarBaraja(): void {
+    const total = cartasBaraja.length;
+    if (total === 0) return;
+
+    cartasBaraja.forEach((carta, i) => {
+      const diff = distanciaCircular(i, slideActual, total);
+      let pos = 'hidden';
+      if (diff === 0) pos = 'center';
+      else if (diff === -1) pos = 'left-1';
+      else if (diff === 1) pos = 'right-1';
+      else if (diff === -2) pos = 'left-2';
+      else if (diff === 2) pos = 'right-2';
+
+      carta.dataset.pos = pos;
+      carta.classList.toggle('es-activa', diff === 0);
+      carta.setAttribute('aria-hidden', diff === 0 ? 'false' : 'true');
+    });
+
+    puntosBaraja.forEach((punto, i) => {
+      punto.classList.toggle('activo', i === slideActual);
+    });
+
+    if (contadorBaraja) {
+      contadorBaraja.textContent = `${slideActual + 1} / ${total}`;
+    }
   }
 
   function irASlide(indice: number): void {
-    const total = totalSlides();
+    const total = cartasBaraja.length;
     if (total === 0) return;
     slideActual = (indice + total) % total;
+    renderizarBaraja();
+  }
 
-    const track = document.getElementById('carrusel-track');
-    if (track) track.style.transform = `translateX(-${slideActual * 100}%)`;
-
-    document.querySelectorAll('.carrusel-dot').forEach((punto, i) => {
-      punto.classList.toggle('activo', i === slideActual);
-    });
+  function detenerAutoplay(): void {
+    if (intervalo) {
+      clearInterval(intervalo);
+      intervalo = null;
+    }
   }
 
   function iniciarAutoplay(): void {
-    if (intervalo) clearInterval(intervalo);
-    if (totalSlides() > 1) {
-      intervalo = setInterval(() => irASlide(slideActual + 1), 4000);
+    detenerAutoplay();
+    if (cartasBaraja.length > 1 && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      intervalo = setInterval(() => irASlide(slideActual + 1), 5000);
     }
   }
 
   function moverCarrusel(direccion: number): void {
-    if (intervalo) clearInterval(intervalo);
+    detenerAutoplay();
     irASlide(slideActual + direccion);
     iniciarAutoplay();
   }
@@ -335,32 +560,106 @@ const fechaFormateada = perfil.fechaCreacion
   document.getElementById('btn-carrusel-prev')?.addEventListener('click', () => moverCarrusel(-1));
   document.getElementById('btn-carrusel-next')?.addEventListener('click', () => moverCarrusel(1));
 
-  document.querySelectorAll('.carrusel-dot').forEach((punto, indice) => {
+  puntosBaraja.forEach((punto, indice) => {
     punto.addEventListener('click', () => {
-      if (intervalo) clearInterval(intervalo);
+      detenerAutoplay();
       irASlide(indice);
       iniciarAutoplay();
     });
   });
 
-  // si el logo del proveedor no carga, lo reemplaza por el mismo placeholder
-  // (inicial del nombre) que se usa cuando no hay logoUrl
-  document.querySelectorAll<HTMLImageElement>('.slide-imagen').forEach((img) => {
+  // Clic en cartas laterales para traerlas al centro; clic en la carta activa abre sus productos
+  cartasBaraja.forEach((carta, indice) => {
+    carta.addEventListener('click', (e) => {
+      if (indice !== slideActual) {
+        e.preventDefault();
+        detenerAutoplay();
+        irASlide(indice);
+        iniciarAutoplay();
+        return;
+      }
+      if ((e.target as HTMLElement)?.closest('a')) return;
+      const destino = carta.dataset.href;
+      if (destino) window.location.href = destino;
+    });
+  });
+
+  // Navegación por teclado y swipe táctil
+  barajaWrap?.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft') { e.preventDefault(); moverCarrusel(-1); }
+    if (e.key === 'ArrowRight') { e.preventDefault(); moverCarrusel(1); }
+  });
+  barajaWrap?.addEventListener('pointerenter', detenerAutoplay);
+  barajaWrap?.addEventListener('pointerleave', iniciarAutoplay);
+  barajaWrap?.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch') inicioTouchX = e.clientX;
+  });
+  barajaWrap?.addEventListener('pointerup', (e) => {
+    if (inicioTouchX === null) return;
+    const dx = e.clientX - inicioTouchX;
+    inicioTouchX = null;
+    if (Math.abs(dx) > 40) moverCarrusel(dx < 0 ? 1 : -1);
+  });
+
+  // Fallback de logo en carta
+  document.querySelectorAll<HTMLImageElement>('.carta-logo-img').forEach((img) => {
     img.addEventListener('error', () => {
       const contenedor = img.parentElement;
-      const color = img.dataset.color ?? '#1d4ed8';
       const inicial = (img.alt || '?').charAt(0).toUpperCase();
       if (contenedor) {
-        contenedor.innerHTML = `<div class="slide-placeholder" style="background:${color}22;border:3px solid ${color}44;color:${color}">${inicial}</div>`;
+        contenedor.innerHTML = `<div class="carta-logo-placeholder">${inicial}</div>`;
       }
     });
   });
 
-  document.querySelectorAll<HTMLImageElement>('.slide-logo-fondo').forEach((img) => {
-    img.addEventListener('error', () => img.remove());
+  renderizarBaraja();
+  iniciarAutoplay();
+
+  // interactividad de la tarjeta del hero: fallback de foto, luz reactiva y preview de accesos
+  const heroCard = document.getElementById('hero-interactive-card');
+  const heroSpotlight = document.getElementById('hero-spotlight');
+  const heroPhoto = document.getElementById('hero-user-photo') as HTMLImageElement | null;
+  const heroFallback = document.getElementById('hero-avatar-fallback');
+  const heroScene = document.getElementById('hero-anim-scene');
+  const liveTitle = document.getElementById('hero-live-title');
+  const liveSub = document.getElementById('hero-live-sub');
+
+  heroPhoto?.addEventListener('error', () => {
+    heroPhoto.remove();
+    heroScene?.classList.remove('con-foto');
+    if (heroFallback) heroFallback.style.display = 'flex';
   });
 
-  iniciarAutoplay();
+  if (heroCard && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    heroCard.addEventListener('pointermove', (e) => {
+      const rect = heroCard.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      const rx = ((y / rect.height) - 0.5) * -7;
+      const ry = ((x / rect.width) - 0.5) * 7;
+      heroCard.style.transform = `perspective(900px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+      if (heroSpotlight) {
+        heroSpotlight.style.background = `radial-gradient(280px circle at ${x}px ${y}px, rgba(96, 165, 250, 0.28), transparent 70%)`;
+        heroSpotlight.style.opacity = '1';
+      }
+    });
+
+    heroCard.addEventListener('pointerleave', () => {
+      heroCard.style.transform = '';
+      if (heroSpotlight) heroSpotlight.style.opacity = '0';
+    });
+  }
+
+  document.querySelectorAll<HTMLElement>('.hero-dock-btn').forEach((btn) => {
+    const activar = () => {
+      document.querySelectorAll('.hero-dock-btn').forEach((b) => b.classList.remove('activo'));
+      btn.classList.add('activo');
+      if (liveTitle && btn.dataset.previewTitle) liveTitle.textContent = btn.dataset.previewTitle;
+      if (liveSub && btn.dataset.previewSub) liveSub.textContent = btn.dataset.previewSub;
+    };
+    btn.addEventListener('pointerenter', activar);
+    btn.addEventListener('focus', activar);
+  });
 </script>
 
 <style>
@@ -822,6 +1121,8 @@ const fechaFormateada = perfil.fechaCreacion
 
     .btn-contactanos-flotante {
       display: flex;
+      bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+      right: 16px;
     }
 
     .slide-imagen-wrap {
@@ -1247,5 +1548,1107 @@ const fechaFormateada = perfil.fechaCreacion
     .inicio-dashboard .slide-btn { padding: 0.68rem 0.9rem; font-size: 0.75rem; }
     .inicio-dashboard .carrusel-prev { left: -11px; }
     .inicio-dashboard .carrusel-next { right: -11px; }
+  }
+
+  /* ══════════════════════════════════════════════════════════
+     REDISEÑO INICIO CLIENTE (Alineado con la Landing de GeoRuta)
+     ══════════════════════════════════════════════════════════ */
+  .inicio-dashboard {
+    gap: 28px;
+    padding: 0 0 1rem;
+    width: 100%;
+  }
+
+  .inicio-dashboard::before {
+    display: none;
+  }
+
+  .inicio-dashboard .saludo-banner {
+    min-height: 0;
+    padding: clamp(24px, 3vw, 40px);
+    border-radius: 26px;
+    background: linear-gradient(135deg, #ffffff 0%, #eff4ff 62%, #ecfdf5 100%);
+    border: 1px solid var(--cli-border, #dce4f5);
+    box-shadow: var(--cli-shadow-sm);
+    color: var(--cli-ink, #0d1c2e);
+  }
+
+  .inicio-dashboard .saludo-banner::before,
+  .inicio-dashboard .saludo-banner::after {
+    display: none;
+  }
+
+  .inicio-dashboard .saludo-contenido {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1.05fr 0.95fr;
+    align-items: center;
+    gap: clamp(24px, 4vw, 52px);
+  }
+
+  .inicio-dashboard .saludo-texto {
+    max-width: 620px;
+  }
+
+  .inicio-dashboard .saludo-hora {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: rgba(16, 185, 129, 0.12);
+    border: 1px solid rgba(16, 185, 129, 0.3);
+    color: #065f46;
+    font-family: var(--cli-font-display);
+    font-size: 0.82rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: none;
+    margin-bottom: 16px;
+  }
+
+  .inicio-dashboard .saludo-punto {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #10b981;
+    animation: cliPulseLive 2s infinite;
+  }
+
+  .inicio-dashboard .saludo-nombre {
+    font-family: var(--cli-font-display);
+    font-size: clamp(2.2rem, 3.8vw, 3.35rem);
+    font-weight: 800;
+    line-height: 1.08;
+    letter-spacing: -0.035em;
+    color: var(--cli-ink, #0d1c2e);
+    margin-bottom: 14px;
+  }
+
+  .inicio-dashboard .saludo-nombre span {
+    background: linear-gradient(90deg, #1d4ed8, #006e2d);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    text-decoration: none;
+  }
+
+  .inicio-dashboard .saludo-nombre span::after {
+    display: none;
+  }
+
+  .inicio-dashboard .saludo-sub {
+    font-size: 1.04rem;
+    color: var(--cli-muted, #526075);
+    max-width: 52ch;
+    line-height: 1.65;
+    margin-bottom: 24px;
+  }
+
+  .inicio-dashboard .saludo-acciones {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .inicio-dashboard .btn-explorar {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 48px;
+    padding: 0 22px;
+    border-radius: 12px;
+    background: var(--cli-brand, #1d4ed8);
+    color: #ffffff;
+    font-size: 0.96rem;
+    font-weight: 700;
+    text-decoration: none;
+    box-shadow: 0 10px 24px rgba(29, 78, 216, 0.28);
+    transition: background 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .inicio-dashboard .btn-explorar:hover {
+    background: var(--cli-brand-dark, #0037b0);
+    transform: translateY(-2px);
+    box-shadow: 0 14px 30px rgba(29, 78, 216, 0.34);
+  }
+
+  .inicio-dashboard .btn-explorar svg {
+    width: 19px;
+    height: 19px;
+  }
+
+  .inicio-dashboard .btn-contactanos {
+    min-height: 48px;
+    padding: 0 20px;
+    border-radius: 12px;
+    background: #16a34a;
+    border: 1px solid #15803d;
+    color: #ffffff;
+    font-size: 0.94rem;
+    font-weight: 700;
+    backdrop-filter: none;
+    box-shadow: 0 8px 20px rgba(22, 163, 74, 0.25);
+    transition: background 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .inicio-dashboard .btn-contactanos:hover {
+    background: #15803d;
+    border-color: #166534;
+    color: #ffffff;
+    transform: translateY(-2px);
+    box-shadow: 0 12px 24px rgba(22, 163, 74, 0.34);
+  }
+
+  .inicio-dashboard .btn-contactanos svg {
+    width: 19px;
+    height: 19px;
+  }
+
+  .btn-whatsapp-flotante {
+    background: #16a34a;
+    box-shadow: 0 6px 18px rgba(22, 163, 74, 0.4);
+  }
+
+  /* Vitrina fotográfica animada de compras y entrega (#4) */
+  .inicio-dashboard .saludo-visual {
+    position: relative;
+    width: 100%;
+    height: auto;
+    border-radius: 0;
+    background: none;
+    border: none;
+    box-shadow: none;
+    padding: 0;
+    transform: none;
+    display: block;
+  }
+
+  .inicio-dashboard .saludo-visual:hover {
+    transform: none;
+  }
+
+  .hero-shop-card {
+    position: relative;
+    border-radius: 26px;
+    overflow: hidden;
+    height: 340px;
+    border: 3px solid #ffffff;
+    background: linear-gradient(140deg, #0d1c2e 0%, #15317a 55%, #065f46 100%);
+    box-shadow: 0 22px 48px rgba(13, 28, 46, 0.18);
+    transition: transform 0.2s ease, box-shadow 0.25s ease;
+    will-change: transform;
+  }
+
+  .hero-spotlight {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s ease;
+  }
+
+  .hero-anim-scene {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  .anim-grid {
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(147, 197, 253, 0.08) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(147, 197, 253, 0.08) 1px, transparent 1px);
+    background-size: 32px 32px;
+    pointer-events: none;
+  }
+
+  .anim-ring {
+    position: absolute;
+    border-radius: 50%;
+    border: 1px solid rgba(147, 197, 253, 0.18);
+    pointer-events: none;
+  }
+
+  .anim-ring-1 { width: 150px; height: 150px; animation: cliPulseRing 5s ease-in-out infinite; }
+  .anim-ring-2 { width: 250px; height: 250px; animation: cliPulseRing 5s ease-in-out infinite 1.2s; }
+  .anim-ring-3 { width: 350px; height: 350px; animation: cliPulseRing 5s ease-in-out infinite 2.4s; }
+
+  @keyframes cliPulseRing {
+    0%, 100% { transform: scale(0.96); opacity: 0.35; }
+    50% { transform: scale(1.06); opacity: 0.85; }
+  }
+
+  .anim-route-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  .anim-route-dash {
+    animation: cliDashFlow 2.6s linear infinite;
+  }
+
+  @keyframes cliDashFlow {
+    to { stroke-dashoffset: -44; }
+  }
+
+  .hero-shop-img {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: transform 0.65s cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+
+  .hero-shop-card:hover .hero-shop-img {
+    transform: scale(1.05);
+  }
+
+  .hero-avatar-center {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    padding-bottom: 34px;
+  }
+
+  .hero-avatar-orb {
+    width: 92px;
+    height: 92px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.22), rgba(59, 130, 246, 0.35));
+    border: 2px solid rgba(255, 255, 255, 0.55);
+    backdrop-filter: blur(12px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--cli-font-display);
+    font-size: 2rem;
+    font-weight: 800;
+    color: #ffffff;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
+    animation: cliFloat 4.8s ease-in-out infinite;
+  }
+
+  .hero-avatar-name {
+    margin: 12px 0 4px;
+    font-family: var(--cli-font-display);
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: #ffffff;
+  }
+
+  .hero-avatar-cta {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #a7f3d0;
+    text-decoration: none;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: rgba(16, 185, 129, 0.16);
+    border: 1px solid rgba(16, 185, 129, 0.35);
+    transition: background 0.2s ease, transform 0.2s ease;
+  }
+
+  .hero-avatar-cta:hover {
+    background: rgba(16, 185, 129, 0.3);
+    transform: translateY(-1px);
+  }
+
+  .hero-shop-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    background: linear-gradient(180deg, rgba(13, 28, 46, 0.14) 0%, rgba(13, 28, 46, 0.72) 100%);
+    pointer-events: none;
+  }
+
+  .hero-shop-float {
+    position: absolute;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 10px 14px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.9);
+    box-shadow: 0 12px 28px rgba(13, 28, 46, 0.2);
+  }
+
+  .hero-shop-float strong {
+    display: block;
+    font-family: var(--cli-font-display);
+    font-size: 0.88rem;
+    font-weight: 800;
+    color: var(--cli-ink, #0d1c2e);
+    line-height: 1.2;
+  }
+
+  .hero-shop-float small {
+    display: block;
+    font-size: 0.76rem;
+    color: var(--cli-muted, #526075);
+    margin-top: 2px;
+  }
+
+  .hero-shop-float-top {
+    top: 16px;
+    left: 16px;
+    animation: cliFloat 5.2s ease-in-out infinite;
+  }
+
+  .hero-quick-dock {
+    position: absolute;
+    left: 16px;
+    right: 16px;
+    bottom: 16px;
+    z-index: 4;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    padding: 6px;
+    border-radius: 16px;
+    background: rgba(13, 28, 46, 0.78);
+    backdrop-filter: blur(14px);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+  }
+
+  .hero-dock-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 9px 10px;
+    border-radius: 11px;
+    color: #cbd5e1;
+    font-size: 0.82rem;
+    font-weight: 700;
+    text-decoration: none;
+    transition: background 0.2s ease, color 0.2s ease, transform 0.2s ease;
+  }
+
+  .hero-dock-btn:hover,
+  .hero-dock-btn.activo {
+    background: linear-gradient(135deg, #1d4ed8, #10b981);
+    color: #ffffff;
+    transform: translateY(-1px);
+  }
+
+  .radar-wrap {
+    position: relative;
+    width: 14px;
+    height: 14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .radar-ping {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: #10b981;
+    animation: cliRadar 2.2s ease-out infinite;
+  }
+
+  .radar-core {
+    position: relative;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #059669;
+  }
+
+  .shop-badge-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #1d4ed8, #006e2d);
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  /* Títulos de sección legibles */
+  .inicio-dashboard .encabezado-seccion {
+    margin-bottom: 14px;
+  }
+
+  .inicio-dashboard .titulo-seccion {
+    font-family: var(--cli-font-display);
+    font-size: 1.45rem;
+    font-weight: 800;
+    letter-spacing: -0.025em;
+    color: var(--cli-ink, #0d1c2e);
+  }
+
+  .inicio-dashboard .enlace-seccion {
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: var(--cli-brand, #1d4ed8);
+    transition: transform 0.2s ease, color 0.2s ease;
+  }
+
+  .inicio-dashboard .enlace-seccion:hover {
+    color: var(--cli-brand-dark, #0037b0);
+    transform: translateX(3px);
+  }
+
+  /* Tarjetas de beneficios estilo Landing (con acento superior y hover 3D) (#5) */
+  .inicio-dashboard .seccion-perks {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+    padding: 0;
+    border: none;
+    margin: 0;
+  }
+
+  .inicio-dashboard .perk-card {
+    position: relative;
+    overflow: hidden;
+    background: #ffffff;
+    border: 1px solid var(--cli-border, #dce4f5);
+    border-radius: 20px;
+    padding: 20px;
+    box-shadow: var(--cli-shadow-xs);
+    transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+  }
+
+  .inicio-dashboard .perk-card::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 72px;
+    height: 72px;
+    border-bottom-left-radius: 999px;
+    background: rgba(29, 78, 216, 0.05);
+    pointer-events: none;
+    transition: transform 0.35s ease;
+  }
+
+  .inicio-dashboard .perk-card:hover {
+    transform: translateY(-5px);
+    border-color: rgba(29, 78, 216, 0.45);
+    box-shadow: var(--cli-shadow-md);
+  }
+
+  .inicio-dashboard .perk-card:hover::after {
+    transform: scale(1.25);
+  }
+
+  .inicio-dashboard .perk-titulo {
+    font-family: var(--cli-font-display);
+    font-size: 1.02rem;
+    font-weight: 800;
+    color: var(--cli-ink, #0d1c2e);
+    margin-bottom: 6px;
+  }
+
+  .inicio-dashboard .perk-desc {
+    font-size: 0.88rem;
+    color: var(--cli-muted, #526075);
+    line-height: 1.55;
+  }
+
+  /* ── Baraja de póker compacta (Empresas destacadas) ── */
+  .inicio-dashboard .seccion-baraja {
+    padding: 0;
+    margin-bottom: 0;
+  }
+
+  .encabezado-titulo-grupo {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .baraja-contador {
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1d4ed8;
+    font-size: 0.74rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .baraja-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 8px 46px 10px;
+    border-radius: 22px;
+    background: radial-gradient(ellipse at center, #eef4ff 0%, #f8fafc 72%);
+    border: 1px solid var(--cli-border, #dce4f5);
+    overflow: hidden;
+    outline: none;
+  }
+
+  .baraja-escenario {
+    position: relative;
+    width: 100%;
+    height: 205px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    perspective: 1100px;
+  }
+
+  .baraja-carta {
+    position: absolute;
+    width: min(500px, 86%);
+    height: 176px;
+    border-radius: 20px;
+    background: linear-gradient(135deg, #ffffff 0%, var(--carta-suave, #eff6ff) 100%);
+    border: 1.5px solid var(--carta-borde, #bfdbfe);
+    box-shadow: 0 14px 32px rgba(15, 23, 42, 0.11);
+    padding: 16px 26px;
+    display: flex;
+    align-items: center;
+    transition:
+      transform 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 0.32s ease,
+      box-shadow 0.32s ease,
+      filter 0.32s ease;
+    will-change: transform, opacity;
+    user-select: none;
+  }
+
+  .baraja-carta[data-pos="center"] {
+    transform: translateX(0) translateY(0) rotate(0deg) scale(1);
+    opacity: 1;
+    z-index: 10;
+    cursor: pointer;
+    box-shadow: 0 18px 40px rgba(15, 23, 42, 0.14), 0 0 0 2px #ffffff inset;
+  }
+
+  .baraja-carta[data-pos="left-1"] {
+    transform: translateX(-54%) translateY(8px) rotate(-7.5deg) scale(0.88);
+    opacity: 0.78;
+    z-index: 7;
+    cursor: pointer;
+    filter: saturate(0.85);
+  }
+
+  .baraja-carta[data-pos="right-1"] {
+    transform: translateX(54%) translateY(8px) rotate(7.5deg) scale(0.88);
+    opacity: 0.78;
+    z-index: 7;
+    cursor: pointer;
+    filter: saturate(0.85);
+  }
+
+  .baraja-carta[data-pos="left-1"]:hover {
+    transform: translateX(-56%) translateY(2px) rotate(-6deg) scale(0.91);
+    opacity: 0.94;
+  }
+
+  .baraja-carta[data-pos="right-1"]:hover {
+    transform: translateX(56%) translateY(2px) rotate(6deg) scale(0.91);
+    opacity: 0.94;
+  }
+
+  .baraja-carta[data-pos="left-2"] {
+    transform: translateX(-88%) translateY(18px) rotate(-13.5deg) scale(0.76);
+    opacity: 0.42;
+    z-index: 4;
+    cursor: pointer;
+    filter: saturate(0.65);
+  }
+
+  .baraja-carta[data-pos="right-2"] {
+    transform: translateX(88%) translateY(18px) rotate(13.5deg) scale(0.76);
+    opacity: 0.42;
+    z-index: 4;
+    cursor: pointer;
+    filter: saturate(0.65);
+  }
+
+  .baraja-carta[data-pos="hidden"] {
+    transform: translateX(0) translateY(24px) scale(0.68);
+    opacity: 0;
+    z-index: 1;
+    pointer-events: none;
+  }
+
+  .carta-esquina {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    line-height: 1;
+    color: var(--carta-acento, #1d4ed8);
+    font-family: var(--cli-font-display);
+    pointer-events: none;
+  }
+
+  .carta-esquina small {
+    font-size: 0.64rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+  }
+
+  .carta-esquina b {
+    font-size: 0.85rem;
+    margin-top: 1px;
+  }
+
+  .carta-esquina-sup {
+    top: 10px;
+    left: 11px;
+  }
+
+  .carta-esquina-inf {
+    bottom: 10px;
+    right: 11px;
+    transform: rotate(180deg);
+  }
+
+  .carta-cuerpo {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    width: 100%;
+    min-width: 0;
+    padding: 0 8px;
+  }
+
+  .carta-logo-caja {
+    width: 82px;
+    height: 82px;
+    border-radius: 16px;
+    background: #ffffff;
+    border: 1px solid var(--carta-borde, #dce4f5);
+    box-shadow: 0 6px 16px rgba(15, 23, 42, 0.08);
+    padding: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    overflow: hidden;
+  }
+
+  .carta-logo-img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+  }
+
+  :global(.carta-logo-placeholder) {
+    width: 100%;
+    height: 100%;
+    border-radius: 10px;
+    background: var(--carta-suave, #eff6ff);
+    color: var(--carta-acento, #1d4ed8);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--cli-font-display);
+    font-size: 1.9rem;
+    font-weight: 800;
+  }
+
+  .carta-info {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .carta-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: var(--carta-acento, #1d4ed8);
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+  }
+
+  .carta-tag-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--carta-acento, #1d4ed8);
+  }
+
+  .carta-nombre {
+    margin: 0;
+    font-family: var(--cli-font-display);
+    font-size: 1.24rem;
+    font-weight: 800;
+    color: var(--cli-ink, #0d1c2e);
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .carta-desc {
+    margin: 0;
+    font-size: 0.8rem;
+    color: var(--cli-muted, #526075);
+    line-height: 1.4;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .carta-pie {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 6px;
+  }
+
+  .carta-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .carta-chips span {
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.9);
+    border: 1px solid #e2e8f0;
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: #475569;
+  }
+
+  .carta-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 7px 14px;
+    border-radius: 10px;
+    background: var(--carta-acento, #1d4ed8);
+    color: #ffffff;
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+    box-shadow: 0 6px 14px rgba(15, 23, 42, 0.14);
+    transition: transform 0.18s ease, filter 0.18s ease;
+  }
+
+  .carta-btn:hover {
+    filter: brightness(1.08);
+    transform: translateY(-1px);
+  }
+
+  .baraja-nav {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 15;
+    width: 38px;
+    height: 38px;
+    border-radius: 999px;
+    border: 1px solid #dce4f5;
+    background: #ffffff;
+    color: #0d1c2e;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.1);
+    transition: background-color 0.18s ease, color 0.18s ease, transform 0.18s ease;
+  }
+
+  .baraja-nav svg {
+    width: 20px;
+    height: 20px;
+    fill: currentColor;
+  }
+
+  .baraja-nav:hover {
+    background: #1d4ed8;
+    border-color: #1d4ed8;
+    color: #ffffff;
+    transform: translateY(-50%) scale(1.06);
+  }
+
+  .baraja-prev { left: 12px; }
+  .baraja-next { right: 12px; }
+
+  .baraja-dots {
+    display: flex;
+    justify-content: center;
+    gap: 6px;
+    margin-top: 10px;
+  }
+
+  .baraja-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    border: none;
+    padding: 0;
+    background: #cbd5e1;
+    cursor: pointer;
+    transition: width 0.24s ease, background-color 0.24s ease;
+  }
+
+  .baraja-dot.activo {
+    width: 24px;
+    background: #1d4ed8;
+  }
+
+  /* ── Tarjetas enriquecidas de "Mis datos" ── */
+  .inicio-dashboard .seccion-datos {
+    background: #ffffff;
+    border: 1px solid var(--cli-border, #dce4f5);
+    border-radius: 22px;
+    padding: 22px 24px;
+    box-shadow: var(--cli-shadow-xs);
+    margin-bottom: 0;
+  }
+
+  .encabezado-datos {
+    align-items: center;
+    margin-bottom: 18px !important;
+  }
+
+  .subtitulo-datos {
+    margin: 3px 0 0;
+    font-size: 0.84rem;
+    color: var(--cli-muted, #526075);
+  }
+
+  .enlace-datos-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 8px 14px;
+    border-radius: 10px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1d4ed8;
+    font-size: 0.82rem;
+    font-weight: 700;
+    text-decoration: none;
+    transition: background-color 0.18s ease, transform 0.18s ease;
+  }
+
+  .enlace-datos-btn:hover {
+    background: #dbeafe;
+    transform: translateY(-1px);
+  }
+
+  .inicio-dashboard .grilla-datos {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .inicio-dashboard .dato-card {
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    background: #f8faff;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    padding: 16px 18px;
+    transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+  }
+
+  .inicio-dashboard .dato-card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+  }
+
+  .dato-card-azul::before { background: linear-gradient(90deg, #2563eb, #60a5fa); }
+  .dato-card-indigo::before { background: linear-gradient(90deg, #4f46e5, #818cf8); }
+  .dato-card-amber::before { background: linear-gradient(90deg, #d97706, #fbbf24); }
+  .dato-card-verde::before { background: linear-gradient(90deg, #059669, #34d399); }
+
+  .inicio-dashboard .dato-card:hover {
+    transform: translateY(-3px);
+    background: #ffffff;
+    border-color: #cbd5e1;
+    box-shadow: 0 12px 24px rgba(15, 23, 42, 0.07);
+  }
+
+  .dato-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .inicio-dashboard .dato-icono {
+    width: 38px;
+    height: 38px;
+    border-radius: 11px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .inicio-dashboard .dato-icono svg {
+    width: 19px;
+    height: 19px;
+  }
+
+  .dato-icono-azul { background: #dbeafe; color: #1d4ed8; }
+  .dato-icono-indigo { background: #e0e7ff; color: #4338ca; }
+  .dato-icono-amber { background: #fef3c7; color: #b45309; }
+  .dato-icono-verde { background: #d1fae5; color: #047857; }
+  .dato-icono-rojo { background: #fee2e2; color: #b91c1c; }
+
+  .dato-badge {
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 700;
+  }
+
+  .dato-badge-azul { background: #eff6ff; color: #1d4ed8; }
+  .dato-badge-indigo { background: #eef2ff; color: #4338ca; }
+  .dato-badge-amber { background: #fffbeb; color: #b45309; }
+
+  .dato-estado-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 700;
+  }
+
+  .dato-estado-pill .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+  }
+
+  .dato-estado-pill.activo { background: #ecfdf5; color: #047857; }
+  .dato-estado-pill.activo .dot { background: #10b981; }
+  .dato-estado-pill.inactivo { background: #fee2e2; color: #b91c1c; }
+  .dato-estado-pill.inactivo .dot { background: #ef4444; }
+
+  .inicio-dashboard .dato-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .inicio-dashboard .dato-label {
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--cli-muted, #64748b);
+  }
+
+  .inicio-dashboard .dato-valor {
+    font-family: var(--cli-font-display);
+    font-size: 1.02rem;
+    font-weight: 800;
+    color: var(--cli-ink, #0d1c2e);
+    line-height: 1.3;
+  }
+
+  .dato-valor-email {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .dato-meta {
+    margin-top: 3px;
+    font-size: 0.76rem;
+    color: #64748b;
+  }
+
+  .inicio-dashboard .dato-verde { color: #047857; }
+  .inicio-dashboard .dato-rojo { color: #b91c1c; }
+
+  @media (max-width: 1024px) {
+    .inicio-dashboard .saludo-contenido {
+      grid-template-columns: 1fr;
+    }
+
+    .inicio-dashboard .seccion-perks,
+    .inicio-dashboard .grilla-datos {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .baraja-carta[data-pos="left-2"],
+    .baraja-carta[data-pos="right-2"] {
+      opacity: 0;
+      pointer-events: none;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .hero-shop-card {
+      height: 260px;
+    }
+
+    .baraja-wrap {
+      padding: 8px 34px 10px;
+    }
+
+    .baraja-escenario {
+      height: 192px;
+    }
+
+    .baraja-carta {
+      width: 96%;
+      height: 168px;
+      padding: 14px 18px;
+    }
+
+    .carta-logo-caja {
+      width: 60px;
+      height: 60px;
+    }
+
+    .carta-chips {
+      display: none;
+    }
+
+    .inicio-dashboard .seccion-perks,
+    .inicio-dashboard .grilla-datos {
+      grid-template-columns: 1fr;
+    }
   }
 </style>

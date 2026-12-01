@@ -1,10 +1,12 @@
 import { conexion } from "../conexion.ts";
+import { EmpresaPerfil } from "../Admin/EmpresaPerfilModel.ts";
 
 export class CatalogoCliente {
   static async ListarEmpresas() {
+    await EmpresaPerfil.AsegurarColumnaTelefono();
     return await conexion.query(
       `SELECT e.id_empresa AS id, e.nombre, e.logo_url AS logoUrl,
-              e.descripcion, NULL AS portadaUrl,
+              e.descripcion, e.telefono, NULL AS portadaUrl,
               e.color_primario, e.color_acento
        FROM empresas e
        WHERE e.estado = 1

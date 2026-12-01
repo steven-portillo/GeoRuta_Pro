@@ -1,5 +1,8 @@
 ---
-
+// src/components/admin/PedidosAdmin.astro
+// Panel de Gestión de Pedidos de Administrador con paleta índigo/slate/menta de referencia:
+// barra superior de filtros, 4 KPIs clicables, tabla operacional con pills Material Symbols
+// y modal completo de detalle (ítems, totales, mapa Leaflet, asignar repartidor y cambio de estado).
 
 export interface PedidoAdmin {
   id: number;
@@ -34,94 +37,159 @@ const { pedidosIniciales, metricasIniciales } = Astro.props;
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
-<div class="encabezado-sec">
-  <span class="titulo-sec">Gestión de pedidos</span>
-  <div style="display:flex;gap:8px">
-    <input class="input-busqueda" type="text" placeholder="Buscar cliente o #pedido..." id="buscar-pedido" />
-    <select class="input-busqueda" id="filtro-estado" style="width:160px">
-      <option value="">Todos los estados</option>
-      <option value="Pendiente">Pendiente</option>
-      <option value="En preparacion">En preparación</option>
-      <option value="En transito">En tránsito</option>
-      <option value="Entregado">Entregado</option>
-      <option value="Cancelado">Cancelado</option>
-    </select>
-  </div>
+<div class="ped-page-stack">
+  <!-- ══ 1. BARRA SUPERIOR DE TÍTULO Y FILTROS ══ -->
+  <section class="ped-top-bar">
+    <div class="ped-title-block">
+      <span class="ped-eyebrow">OPERACIONES EN TIEMPO REAL</span>
+      <h1>Gestión de pedidos</h1>
+    </div>
+
+    <div class="ped-filters-row">
+      <div class="ped-search-pill">
+        <span class="material-symbols-outlined">search</span>
+        <input
+          type="text"
+          id="buscar-pedido"
+          placeholder="Buscar cliente o #pedido..."
+          autocomplete="off"
+        />
+      </div>
+
+      <div class="ped-select-pill">
+        <span class="material-symbols-outlined">filter_list</span>
+        <select id="filtro-estado" aria-label="Filtrar pedidos por estado">
+          <option value="">Todos los estados</option>
+          <option value="Pendiente">Pendiente</option>
+          <option value="En preparacion">En preparación</option>
+          <option value="En transito">En tránsito</option>
+          <option value="Entregado">Entregado</option>
+          <option value="Cancelado">Cancelado</option>
+        </select>
+        <span class="material-symbols-outlined ped-select-arrow">expand_more</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══ 2. 4 TARJETAS KPI INTERACTIVAS ══ -->
+  <section class="ped-kpi-grid">
+    <!-- Pendientes -->
+    <button type="button" class="ped-kpi-card" data-quick-status="Pendiente">
+      <div class="ped-kpi-bar secondary"></div>
+      <div class="ped-kpi-head">
+        <span class="ped-kpi-label">PENDIENTES</span>
+        <div class="ped-kpi-ico secondary">
+          <span class="material-symbols-outlined">schedule</span>
+        </div>
+      </div>
+      <div class="ped-kpi-val" id="m-pendientes">{metricasIniciales.pendientes}</div>
+      <div class="ped-kpi-sub">Requieren acción</div>
+    </button>
+
+    <!-- En Tránsito -->
+    <button type="button" class="ped-kpi-card" data-quick-status="En transito">
+      <div class="ped-kpi-bar primary"></div>
+      <div class="ped-kpi-head">
+        <span class="ped-kpi-label">EN TRÁNSITO</span>
+        <div class="ped-kpi-ico primary">
+          <span class="material-symbols-outlined">local_shipping</span>
+        </div>
+      </div>
+      <div class="ped-kpi-val" id="m-transito">{metricasIniciales.enTransito}</div>
+      <div class="ped-kpi-sub primary">
+        <span class="ped-live-dot"></span>
+        <span>En camino</span>
+      </div>
+    </button>
+
+    <!-- Entregados Hoy -->
+    <button type="button" class="ped-kpi-card" data-quick-status="Entregado">
+      <div class="ped-kpi-bar tertiary"></div>
+      <div class="ped-kpi-head">
+        <span class="ped-kpi-label">ENTREGADOS HOY</span>
+        <div class="ped-kpi-ico tertiary">
+          <span class="material-symbols-outlined">check_circle</span>
+        </div>
+      </div>
+      <div class="ped-kpi-val" id="m-entregados">{metricasIniciales.entregadosHoy}</div>
+      <div class="ped-kpi-sub tertiary">
+        <span class="material-symbols-outlined">trending_up</span>
+        <span>vs ayer</span>
+      </div>
+    </button>
+
+    <!-- Cancelados -->
+    <button type="button" class="ped-kpi-card" data-quick-status="Cancelado">
+      <div class="ped-kpi-bar error"></div>
+      <div class="ped-kpi-head">
+        <span class="ped-kpi-label">CANCELADOS</span>
+        <div class="ped-kpi-ico error">
+          <span class="material-symbols-outlined">cancel</span>
+        </div>
+      </div>
+      <div class="ped-kpi-val" id="m-cancelados">{metricasIniciales.canceladosMes}</div>
+      <div class="ped-kpi-sub">Este mes</div>
+    </button>
+  </section>
+
+  <!-- ══ 3. TABLA OPERACIONAL DE PEDIDOS ══ -->
+  <section class="ped-table-card">
+    <div class="ped-table-scroll">
+      <table class="ped-table">
+        <thead>
+          <tr>
+            <th>PEDIDO</th>
+            <th>CLIENTE</th>
+            <th style="text-align:center">ÍTEMS</th>
+            <th>TOTAL</th>
+            <th>MÉTODO</th>
+            <th>PAGO</th>
+            <th>ESTADO</th>
+            <th>REPARTIDOR</th>
+            <th style="text-align:right">ACCIONES</th>
+          </tr>
+        </thead>
+        <tbody id="tbody-pedidos">
+          <tr><td colspan="9" class="ped-empty-cell">Cargando pedidos...</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="adm-pagination" id="pag-pedidos-admin" role="navigation" aria-label="Paginación de pedidos" hidden></div>
+  </section>
 </div>
 
-<div class="grilla-metricas">
-  <div class="metrica-card accent-amber">
-    <div class="metrica-label">Pendientes</div>
-    <div class="metrica-valor" id="m-pendientes">{metricasIniciales.pendientes}</div>
-    <div class="metrica-sub">Requieren acción</div>
-  </div>
-  <div class="metrica-card accent-azul">
-    <div class="metrica-label">En tránsito</div>
-    <div class="metrica-valor" id="m-transito">{metricasIniciales.enTransito}</div>
-    <div class="metrica-sub">En camino</div>
-  </div>
-  <div class="metrica-card">
-    <div class="metrica-label">Entregados hoy</div>
-    <div class="metrica-valor" id="m-entregados">{metricasIniciales.entregadosHoy}</div>
-    <div class="metrica-sub up">↑ vs ayer</div>
-  </div>
-  <div class="metrica-card accent-rojo">
-    <div class="metrica-label">Cancelados</div>
-    <div class="metrica-valor" id="m-cancelados">{metricasIniciales.canceladosMes}</div>
-    <div class="metrica-sub">Este mes</div>
-  </div>
-</div>
-
-<div class="panel-card">
-  <table class="tabla-admin">
-    <thead>
-      <tr>
-        <th>Pedido</th>
-        <th>Cliente</th>
-        <th>Ítems</th>
-        <th>Total</th>
-        <th>Método</th>
-        <th>Pago</th>
-        <th>Estado</th>
-        <th>Repartidor</th>
-        <th>Acciones</th>
-      </tr>
-    </thead>
-    <tbody id="tbody-pedidos">
-      <tr><td colspan="9" style="text-align:center;color:#94a3b8;padding:2rem">Cargando pedidos...</td></tr>
-    </tbody>
-  </table>
-</div>
-
-<!-- modal detalle (unificado con acciones) -->
-<div class="modal-overlay" id="modal-det-admin" style="display:none">
-  <div class="modal-box" style="max-width:960px;max-height:92vh;overflow-y:auto">
-    <div class="modal-header">
-      <h2 class="modal-titulo" id="det-admin-titulo">Detalle del pedido</h2>
-      <button class="modal-cerrar" id="btn-cerrar-detalle">
-        <svg viewBox="0 0 24 24">
-          <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" />
-        </svg>
+<!-- ══ MODAL DETALLE DE PEDIDO (UNIFICADO CON ACCIONES REALES) ══ -->
+<div class="modal-overlay ped-modal-overlay" id="modal-det-admin" style="display:none">
+  <div class="modal-box ped-modal-box" style="max-width:920px;max-height:92vh;overflow-y:auto">
+    <div class="ped-modal-header">
+      <div>
+        <span class="ped-eyebrow">RESUMEN DEL PEDIDO</span>
+        <h2 class="ped-modal-titulo" id="det-admin-titulo">Detalle del pedido</h2>
+      </div>
+      <button class="ped-modal-close" id="btn-cerrar-detalle" type="button" aria-label="Cerrar detalle">
+        <span class="material-symbols-outlined">close</span>
       </button>
     </div>
 
-    <div class="modal-body" style="gap:1rem">
+    <div class="modal-body ped-modal-body">
       <div id="det-admin-cabecera" class="det-admin-cabecera"></div>
 
-      <table class="tabla-admin" id="det-admin-tabla">
-        <thead>
-          <tr>
-            <th>Producto</th>
-            <th>Cat.</th>
-            <th style="text-align:center">Cant.</th>
-            <th style="text-align:right">P. unit.</th>
-            <th style="text-align:right">Subtotal</th>
-          </tr>
-        </thead>
-        <tbody id="det-admin-items"></tbody>
-      </table>
+      <div class="ped-detail-table-wrap">
+        <table class="ped-table ped-detail-table" id="det-admin-tabla">
+          <thead>
+            <tr>
+              <th>Producto</th>
+              <th>Cat.</th>
+              <th style="text-align:center">Cant.</th>
+              <th style="text-align:right">P. unit.</th>
+              <th style="text-align:right">Subtotal</th>
+            </tr>
+          </thead>
+          <tbody id="det-admin-items"></tbody>
+        </table>
+      </div>
 
-      <div id="det-admin-totales" style="text-align:right;font-size:.85rem;padding:.5rem 0"></div>
+      <div id="det-admin-totales" class="ped-detail-totales"></div>
 
       <div id="det-admin-mapa" class="det-admin-mapa" style="display:none"></div>
 
@@ -130,61 +198,87 @@ const { pedidosIniciales, metricasIniciales } = Astro.props;
       <div id="det-admin-acciones" class="det-admin-acciones">
         <div id="accion-aprobar" style="display:none">
           <div class="det-admin-accion-label">Acción disponible</div>
-          <button class="btn-primario" data-accion="En preparacion" style="width:100%">✓ Aprobar pedido</button>
+          <button class="ped-btn-action indigo" data-accion="En preparacion" type="button">
+            <span class="material-symbols-outlined">check_circle</span>
+            <span>Aprobar pedido</span>
+          </button>
         </div>
 
         <div id="accion-asignar" style="display:none">
           <div class="det-admin-accion-label">Asignar repartidor</div>
           <div id="lista-repartidores-asignar" class="lista-repartidores-asignar">
-            <p style="color:#94a3b8;text-align:center;padding:1rem">Cargando repartidores...</p>
+            <p class="ped-muted-center">Cargando repartidores...</p>
           </div>
           <div class="form-grupo">
-            <label class="form-label">Notas para el repartidor (opcional)</label>
+            <label class="form-label" for="asignar-notas">Notas para el repartidor (opcional)</label>
             <input class="form-input" id="asignar-notas" placeholder="Ej: tocar el timbre del apartamento 302" />
           </div>
           <div id="msg-asignar" style="display:none;margin-top:.5rem"></div>
-          <button class="btn-primario" id="btn-confirmar-asignar" disabled style="width:100%;margin-top:.5rem">
-            🚚 Asignar repartidor
+          <button class="ped-btn-action indigo" id="btn-confirmar-asignar" disabled type="button" style="margin-top:.5rem">
+            <span class="material-symbols-outlined">local_shipping</span>
+            <span>Asignar repartidor</span>
           </button>
         </div>
 
         <div id="accion-entregado" style="display:none">
           <div class="det-admin-accion-label">Acción disponible</div>
-          <button class="btn-primario" data-accion="Entregado" style="width:100%;background:#16a34a">
-            ✅ Marcar como entregado
+          <button class="ped-btn-action mint" data-accion="Entregado" type="button">
+            <span class="material-symbols-outlined">task_alt</span>
+            <span>Marcar como entregado</span>
           </button>
         </div>
 
         <div id="accion-cancelar" style="display:none">
-          <button class="btn-peligro" data-accion="Cancelado" style="width:100%">✕ Cancelar pedido</button>
+          <button class="ped-btn-action danger" data-accion="Cancelado" type="button">
+            <span class="material-symbols-outlined">cancel</span>
+            <span>Cancelar pedido</span>
+          </button>
         </div>
 
         <div id="det-admin-msg" style="display:none;font-size:.82rem;padding:.6rem .9rem;border-radius:8px;font-weight:600"></div>
       </div>
     </div>
 
-    <div class="modal-footer">
-      <button class="btn-secundario" id="btn-cerrar-detalle-footer">Cerrar</button>
+    <div class="ped-modal-footer">
+      <button class="ped-btn-close-footer" id="btn-cerrar-detalle-footer" type="button">Cerrar</button>
     </div>
   </div>
 </div>
 
 <script define:vars={{ pedidosIniciales }}>
   let pedidos = pedidosIniciales;
-  let pedidoAbierto = null; // id del pedido cuyo detalle esta abierto
+  let pedidoAbierto = null;
   let repartidorSeleccionado = null;
   let mapaDetalle = null;
-
-  const badgeEstado = {
-    Pendiente: { clase: 'badge-amber', icono: '⏳' },
-    'En preparacion': { clase: 'badge-azul', icono: '📦' },
-    'En transito': { clase: 'badge-azul', icono: '🚚' },
-    'En tránsito': { clase: 'badge-azul', icono: '🚚' },
-    Entregado: { clase: 'badge-verde', icono: '✅' },
-    Cancelado: { clase: 'badge-slate', icono: '❌' },
-  };
+  let paginaPedidos = 1;
+  const PEDIDOS_POR_PAGINA = 10;
 
   const fmt = (n) => '$' + Number(n).toLocaleString('es-CO');
+
+  function normalizarEstado(valor) {
+    return String(valor || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim();
+  }
+
+  function renderBadgeEstado(estado) {
+    const norm = normalizarEstado(estado);
+    if (norm === 'entregado') {
+      return `<span class="ped-pill mint"><span class="material-symbols-outlined filled">task_alt</span><span>Entregado</span></span>`;
+    }
+    if (norm === 'en transito' || norm === 'en camino') {
+      return `<span class="ped-pill indigo"><span class="ped-dot-pulse"></span><span>${estado}</span></span>`;
+    }
+    if (norm === 'en preparacion') {
+      return `<span class="ped-pill indigo"><span class="material-symbols-outlined">inventory_2</span><span>${estado}</span></span>`;
+    }
+    if (norm === 'cancelado') {
+      return `<span class="ped-pill danger"><span class="material-symbols-outlined">cancel</span><span>Cancelado</span></span>`;
+    }
+    return `<span class="ped-pill slate"><span class="material-symbols-outlined">hourglass_top</span><span>${estado}</span></span>`;
+  }
 
   // ============================================================
   // lista + metricas
@@ -208,48 +302,107 @@ const { pedidosIniciales, metricasIniciales } = Astro.props;
     renderPedidos();
   }
 
-  function renderPedidos() {
+  function renderPaginacionPedidos(total, totalPaginas) {
+    const pagEl = document.getElementById('pag-pedidos-admin');
+    if (!pagEl) return;
+    if (total <= 0 || totalPaginas <= 1) {
+      pagEl.hidden = true;
+      pagEl.innerHTML = '';
+      return;
+    }
+    const inicio = (paginaPedidos - 1) * PEDIDOS_POR_PAGINA + 1;
+    const fin = Math.min(total, paginaPedidos * PEDIDOS_POR_PAGINA);
+    const paginas = [];
+    for (let i = 1; i <= totalPaginas; i++) {
+      if (i === 1 || i === totalPaginas || Math.abs(i - paginaPedidos) <= 1) paginas.push(i);
+      else if (paginas[paginas.length - 1] !== '...') paginas.push('...');
+    }
+    pagEl.hidden = false;
+    pagEl.innerHTML = `
+      <span class="adm-pag-info">Mostrando <strong>${inicio}–${fin}</strong> de <strong>${total}</strong> pedidos</span>
+      <div class="adm-pag-controls">
+        <button type="button" class="adm-pag-btn" data-pag="${paginaPedidos - 1}" ${paginaPedidos <= 1 ? 'disabled' : ''}>← Anterior</button>
+        ${paginas.map((n) => n === '...' ? '<span class="adm-pag-ellipsis">…</span>' : `<button type="button" class="adm-pag-btn ${n === paginaPedidos ? 'is-active' : ''}" data-pag="${n}">${n}</button>`).join('')}
+        <button type="button" class="adm-pag-btn" data-pag="${paginaPedidos + 1}" ${paginaPedidos >= totalPaginas ? 'disabled' : ''}>Siguiente →</button>
+      </div>`;
+    pagEl.querySelectorAll('button[data-pag]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const dest = Number(btn.getAttribute('data-pag'));
+        if (!Number.isFinite(dest) || dest < 1 || dest > totalPaginas || dest === paginaPedidos) return;
+        paginaPedidos = dest;
+        renderPedidos(false);
+        document.querySelector('.ped-table-card')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
+    });
+  }
+
+  function renderPedidos(reiniciarPagina = false) {
+    if (reiniciarPagina) paginaPedidos = 1;
     const tbody = document.getElementById('tbody-pedidos');
     if (!tbody) return;
 
-    const texto = document.getElementById('buscar-pedido')?.value.toLowerCase() ?? '';
-    const estadoFiltro = document.getElementById('filtro-estado')?.value ?? '';
+    const texto = document.getElementById('buscar-pedido')?.value.toLowerCase().trim() ?? '';
+    const estadoFiltro = normalizarEstado(document.getElementById('filtro-estado')?.value ?? '');
 
-    const filtrados = pedidos.filter(
-      (p) =>
-        (p.cliente.toLowerCase().includes(texto) || String(p.id).includes(texto)) &&
-        (!estadoFiltro || p.estado === estadoFiltro),
-    );
+    const filtrados = pedidos.filter((p) => {
+      const matchTexto =
+        !texto ||
+        String(p.cliente || '').toLowerCase().includes(texto) ||
+        `#ped-${p.id}`.includes(texto) ||
+        String(p.id).includes(texto);
+      const matchEstado = !estadoFiltro || normalizarEstado(p.estado) === estadoFiltro;
+      return matchTexto && matchEstado;
+    });
 
     if (!filtrados.length) {
-      tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;color:#94a3b8;padding:2rem">No hay pedidos registrados.</td></tr>`;
+      renderPaginacionPedidos(0, 0);
+      tbody.innerHTML = `<tr><td colspan="9" class="ped-empty-cell">No hay pedidos que coincidan con el filtro.</td></tr>`;
       return;
     }
 
-    tbody.innerHTML = filtrados
-      .map((p) => {
-        const est = badgeEstado[p.estado] || { clase: 'badge-slate', icono: '📋' };
-        const pagoBadge = p.pagoConfirmado
-          ? '<span class="badge badge-verde">✅ Confirmado</span>'
-          : '<span class="badge badge-amber">⏳ Pendiente</span>';
-        const metodoTxt = p.metodoPago === 'online' ? '💳 Online' : '💵 Contra entrega';
-        const repartidorTxt = p.repartidor
-          ? `<span style="font-size:.75rem;color:var(--gris-600)">🚴 ${p.repartidor}</span>`
-          : '<span style="font-size:.72rem;color:#94a3b8">Sin asignar</span>';
+    const total = filtrados.length;
+    const totalPaginas = Math.max(1, Math.ceil(total / PEDIDOS_POR_PAGINA));
+    if (paginaPedidos > totalPaginas) paginaPedidos = totalPaginas;
+    const inicio = (paginaPedidos - 1) * PEDIDOS_POR_PAGINA;
+    const visibles = filtrados.slice(inicio, inicio + PEDIDOS_POR_PAGINA);
 
-        return `<tr>
-          <td class="celda-mono">#PED-${p.id}<div style="font-size:.68rem;color:#94a3b8">${p.fecha}</div></td>
-          <td style="font-weight:600">${p.cliente}</td>
-          <td style="text-align:center">${p.totalItems}</td>
-          <td style="font-weight:700">${fmt(p.total)}</td>
-          <td style="font-size:.8rem">${metodoTxt}</td>
+    tbody.innerHTML = visibles
+      .map((p) => {
+        const pagoBadge = p.pagoConfirmado
+          ? '<span class="ped-pill mint"><span class="material-symbols-outlined filled">check_circle</span><span>Confirmado</span></span>'
+          : '<span class="ped-pill slate"><span class="material-symbols-outlined">hourglass_top</span><span>Pendiente</span></span>';
+
+        const metodoHtml =
+          p.metodoPago === 'online'
+            ? '<span class="ped-method"><span class="material-symbols-outlined indigo">credit_card</span><span>Online</span></span>'
+            : '<span class="ped-method"><span class="material-symbols-outlined mint">payments</span><span>Contra entrega</span></span>';
+
+        const repartidorHtml = p.repartidor
+          ? `<span class="ped-driver"><span class="material-symbols-outlined">two_wheeler</span><span>${p.repartidor}</span></span>`
+          : '<span class="ped-unassigned">Sin asignar</span>';
+
+        return `<tr class="ped-row">
+          <td>
+            <div class="ped-id">#PED-${p.id}</div>
+            <div class="ped-date">${p.fecha}</div>
+          </td>
+          <td class="ped-client">${p.cliente}</td>
+          <td class="ped-items">${p.totalItems}</td>
+          <td class="ped-total">${fmt(p.total)}</td>
+          <td>${metodoHtml}</td>
           <td>${pagoBadge}</td>
-          <td><span class="badge ${est.clase}">${est.icono} ${p.estado}</span></td>
-          <td>${repartidorTxt}</td>
-          <td><button class="btn-secundario" style="font-size:.72rem;padding:.3rem .65rem" data-accion="detalle" data-id="${p.id}">🔍 Detalle</button></td>
+          <td>${renderBadgeEstado(p.estado)}</td>
+          <td>${repartidorHtml}</td>
+          <td style="text-align:right">
+            <button class="ped-btn-detalle" data-accion="detalle" data-id="${p.id}" type="button">
+              <span class="material-symbols-outlined">visibility</span>
+              <span>Detalle</span>
+            </button>
+          </td>
         </tr>`;
       })
       .join('');
+    renderPaginacionPedidos(total, totalPaginas);
   }
 
   // ============================================================
@@ -264,7 +417,7 @@ const { pedidosIniciales, metricasIniciales } = Astro.props;
     document.getElementById('det-admin-mapa').style.display = 'none';
 
     document.getElementById('det-admin-titulo').textContent = `Pedido #PED-${id}`;
-    document.getElementById('det-admin-cabecera').innerHTML = '<span style="color:#94a3b8">Cargando...</span>';
+    document.getElementById('det-admin-cabecera').innerHTML = '<span style="color:#777587">Cargando...</span>';
     document.getElementById('det-admin-items').innerHTML = '';
     document.getElementById('det-admin-totales').innerHTML = '';
     document.getElementById('modal-det-admin').style.display = 'flex';
@@ -273,7 +426,7 @@ const { pedidosIniciales, metricasIniciales } = Astro.props;
       const res = await fetch(`/api/auth/admin/pedidos/${id}`);
       const data = await res.json();
       if (!data.success) {
-        document.getElementById('det-admin-cabecera').innerHTML = `<span style="color:#ef4444">Error: ${data.message}</span>`;
+        document.getElementById('det-admin-cabecera').innerHTML = `<span style="color:#ba1a1a">Error: ${data.message}</span>`;
         return;
       }
 
@@ -284,24 +437,24 @@ const { pedidosIniciales, metricasIniciales } = Astro.props;
       document.getElementById('det-admin-cabecera').innerHTML = `
         <div>
           <div class="det-admin-mini-label">Cliente</div>
-          <div style="font-weight:600">${c.cliente}</div>
-          <div style="font-size:.75rem;color:#94a3b8">${c.clienteEmail}</div>
+          <div style="font-weight:700;color:#181c1f">${c.cliente}</div>
+          <div style="font-size:.78rem;color:#777587">${c.clienteEmail}</div>
         </div>
         <div>
           <div class="det-admin-mini-label">Fecha</div>
-          <div style="font-size:.82rem">${c.fecha}</div>
+          <div style="font-size:.84rem;color:#181c1f">${c.fecha}</div>
         </div>
         <div>
           <div class="det-admin-mini-label">Pago</div>
-          <div style="font-size:.82rem">${c.metodoPago === 'online' ? '💳 Online' : '💵 Contra entrega'}</div>
+          <div style="font-size:.84rem;color:#181c1f">${c.metodoPago === 'online' ? 'Online' : 'Contra entrega'}</div>
         </div>
         <div>
           <div class="det-admin-mini-label">Estado pago</div>
-          <div style="font-size:.82rem">${c.estadoPago}</div>
+          <div style="font-size:.84rem;color:#181c1f">${c.estadoPago}</div>
         </div>
         <div style="grid-column:1/-1">
-          <div class="det-admin-mini-label">Dirección</div>
-          <div style="font-size:.82rem">📍 ${c.direccion}</div>
+          <div class="det-admin-mini-label">Dirección de entrega</div>
+          <div style="font-size:.84rem;color:#181c1f">${c.direccion}</div>
         </div>`;
 
       let subtotal = 0;
@@ -309,32 +462,32 @@ const { pedidosIniciales, metricasIniciales } = Astro.props;
         .map((it) => {
           subtotal += it.subtotal;
           const img = it.imagenUrl
-            ? `<img src="${it.imagenUrl}" style="width:32px;height:32px;object-fit:contain;border-radius:6px;border:1px solid var(--gris-200);margin-right:6px;vertical-align:middle">`
+            ? `<img src="${it.imagenUrl}" style="width:32px;height:32px;object-fit:contain;border-radius:6px;border:1px solid #e5e8ec;margin-right:8px;vertical-align:middle">`
             : '';
           return `<tr>
-            <td>${img}<span style="font-weight:500">${it.nombre}</span></td>
-            <td style="font-size:.75rem;color:#94a3b8">${it.categoria}</td>
+            <td>${img}<span style="font-weight:600;color:#181c1f">${it.nombre}</span></td>
+            <td style="font-size:.78rem;color:#777587">${it.categoria}</td>
             <td style="text-align:center">${it.cantidad}</td>
             <td style="text-align:right">${fmt(it.precioUnitario)}</td>
-            <td style="text-align:right;font-weight:600">${fmt(it.subtotal)}</td>
+            <td style="text-align:right;font-weight:700;color:#181c1f">${fmt(it.subtotal)}</td>
           </tr>`;
         })
         .join('');
 
       const envio = Number(c.total) - subtotal;
       document.getElementById('det-admin-totales').innerHTML = `
-        <div style="display:inline-flex;flex-direction:column;gap:4px;min-width:200px;text-align:right">
-          <div style="font-size:.8rem;color:#94a3b8">Subtotal: <strong>${fmt(subtotal)}</strong></div>
-          <div style="font-size:.8rem;color:#94a3b8">Envío: <strong>${fmt(envio > 0 ? envio : 8000)}</strong></div>
-          <div style="font-size:1rem;font-weight:700;color:var(--gris-900);border-top:1px solid var(--gris-200);padding-top:4px;margin-top:2px">
+        <div style="display:inline-flex;flex-direction:column;gap:4px;min-width:210px;text-align:right">
+          <div style="font-size:.82rem;color:#464555">Subtotal: <strong>${fmt(subtotal)}</strong></div>
+          <div style="font-size:.82rem;color:#464555">Envío: <strong>${fmt(envio > 0 ? envio : 8000)}</strong></div>
+          <div style="font-size:1.05rem;font-weight:800;color:#3525cd;border-top:1px solid #e5e8ec;padding-top:6px;margin-top:2px">
             Total: ${fmt(c.total)}
           </div>
         </div>`;
 
       if (c.repartidor) {
         const el = document.getElementById('det-admin-rep');
-        el.innerHTML = `🚴 Repartidor asignado: <strong>${c.repartidor}</strong>`;
-        el.style.display = 'block';
+        el.innerHTML = `<span class="material-symbols-outlined" style="font-size:18px;vertical-align:middle;margin-right:6px">two_wheeler</span> Repartidor asignado: <strong>${c.repartidor}</strong>`;
+        el.style.display = 'flex';
       }
 
       if (c.latitud && c.longitud) {
@@ -350,7 +503,7 @@ const { pedidosIniciales, metricasIniciales } = Astro.props;
             16,
           );
           window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' }).addTo(mapaDetalle);
-          window.L.circleMarker([c.latitud, c.longitud], { radius: 10, fillColor: '#2563eb', color: '#fff', weight: 3, fillOpacity: 1 }).addTo(
+          window.L.circleMarker([c.latitud, c.longitud], { radius: 10, fillColor: '#4f46e5', color: '#fff', weight: 3, fillOpacity: 1 }).addTo(
             mapaDetalle,
           );
           mapaDetalle.invalidateSize();
@@ -386,20 +539,20 @@ const { pedidosIniciales, metricasIniciales } = Astro.props;
     if (msg) msg.style.display = 'none';
 
     const lista = document.getElementById('lista-repartidores-asignar');
-    lista.innerHTML = '<p style="color:#94a3b8;text-align:center;padding:1rem">Cargando...</p>';
+    lista.innerHTML = '<p class="ped-muted-center">Cargando...</p>';
 
     try {
       const res = await fetch('/api/auth/admin/repartidores/disponibles');
       const data = await res.json();
       if (!data.success || !data.data.length) {
-        lista.innerHTML = `<p style="color:#94a3b8;text-align:center;padding:1rem">No hay repartidores registrados.</p>`;
+        lista.innerHTML = `<p class="ped-muted-center">No hay repartidores registrados.</p>`;
         return;
       }
       lista.innerHTML = data.data
         .map((r) => {
           const ini = `${r.nombre[0]}${r.apellido?.[0] || ''}`.toUpperCase();
           const avatarHtml = r.imagenUrl
-            ? `<img src="${r.imagenUrl}" style="width:38px;height:38px;border-radius:50%;object-fit:cover;border:2px solid var(--gris-200)">`
+            ? `<img src="${r.imagenUrl}" style="width:38px;height:38px;border-radius:50%;object-fit:cover;border:2px solid #e5e8ec">`
             : `<div class="rep-avatar-mini">${ini}</div>`;
           const disponibleBadge = r.disponible
             ? '<span class="badge-disponible">Disponible</span>'
@@ -407,8 +560,8 @@ const { pedidosIniciales, metricasIniciales } = Astro.props;
           return `<div class="rep-asignar-item" id="rep-item-${r.id}" data-id="${r.id}">
             ${avatarHtml}
             <div style="flex:1;min-width:0">
-              <div style="font-weight:600;font-size:.85rem">${r.nombre} ${r.apellido}</div>
-              <div style="font-size:.73rem;color:#94a3b8">${r.telefono || ''}</div>
+              <div style="font-weight:600;font-size:.85rem;color:#181c1f">${r.nombre} ${r.apellido}</div>
+              <div style="font-size:.74rem;color:#777587">${r.telefono || ''}</div>
             </div>
             ${disponibleBadge}
           </div>`;
@@ -416,7 +569,7 @@ const { pedidosIniciales, metricasIniciales } = Astro.props;
         .join('');
     } catch (error) {
       console.error('Error al cargar repartidores disponibles:', error);
-      lista.innerHTML = `<p style="color:#ef4444;padding:1rem">Error al cargar repartidores.</p>`;
+      lista.innerHTML = `<p style="color:#ba1a1a;padding:1rem">Error al cargar repartidores.</p>`;
     }
   }
 
@@ -442,15 +595,15 @@ const { pedidosIniciales, metricasIniciales } = Astro.props;
       });
       const data = await res.json();
       if (data.success) {
-        msg.textContent = '✅ ' + data.message;
+        msg.textContent = '✓ ' + data.message;
         msg.className = 'admin-msg-ok';
         msg.style.display = 'block';
         setTimeout(() => {
           cerrarDetalle();
           refrescarPedidos();
-        }, 1400);
+        }, 1200);
       } else {
-        msg.textContent = '❌ ' + data.message;
+        msg.textContent = '✗ ' + data.message;
         msg.className = 'admin-msg-err';
         msg.style.display = 'block';
         btn.textContent = 'Asignar repartidor';
@@ -458,7 +611,7 @@ const { pedidosIniciales, metricasIniciales } = Astro.props;
       }
     } catch (error) {
       console.error('Error al asignar el repartidor:', error);
-      msg.textContent = '❌ Error de conexión.';
+      msg.textContent = '✗ Error de conexión.';
       msg.className = 'admin-msg-err';
       msg.style.display = 'block';
       btn.textContent = 'Asignar repartidor';
@@ -483,20 +636,20 @@ const { pedidosIniciales, metricasIniciales } = Astro.props;
       const data = await res.json();
       msg.style.display = 'block';
       if (data.success) {
-        msg.textContent = `✅ ${data.message}`;
+        msg.textContent = `✓ ${data.message}`;
         msg.className = 'admin-msg-ok';
         await refrescarPedidos();
         if (nuevoEstado === 'Cancelado' || nuevoEstado === 'Entregado') {
-          setTimeout(cerrarDetalle, 1200);
+          setTimeout(cerrarDetalle, 1100);
         } else {
-          setTimeout(() => abrirDetalle(pedidoAbierto), 900);
+          setTimeout(() => abrirDetalle(pedidoAbierto), 800);
         }
       } else {
-        msg.textContent = `❌ ${data.message}`;
+        msg.textContent = `✗ ${data.message}`;
         msg.className = 'admin-msg-err';
       }
     } catch {
-      msg.textContent = '❌ Error de conexión.';
+      msg.textContent = '✗ Error de conexión.';
       msg.className = 'admin-msg-err';
       msg.style.display = 'block';
     }
@@ -510,6 +663,17 @@ const { pedidosIniciales, metricasIniciales } = Astro.props;
   document.getElementById('btn-cerrar-detalle')?.addEventListener('click', cerrarDetalle);
   document.getElementById('btn-cerrar-detalle-footer')?.addEventListener('click', cerrarDetalle);
   document.getElementById('btn-confirmar-asignar')?.addEventListener('click', confirmarAsignacion);
+
+  // Clic en KPI cards para filtrar rápido por estado (doble clic vuelve a todos)
+  document.querySelectorAll('.ped-kpi-card[data-quick-status]').forEach((card) => {
+    card.addEventListener('click', () => {
+      const sel = document.getElementById('filtro-estado');
+      if (!sel) return;
+      const target = card.getAttribute('data-quick-status') || '';
+      sel.value = sel.value === target ? '' : target;
+      renderPedidos();
+    });
+  });
 
   document.getElementById('modal-det-admin')?.addEventListener('click', function (e) {
     if (e.target === this) cerrarDetalle();
@@ -534,109 +698,556 @@ const { pedidosIniciales, metricasIniciales } = Astro.props;
 </script>
 
 <style>
+  .ped-page-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    width: 100%;
+  }
+
+  /* ── 1. Top bar ── */
+  .ped-top-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding-top: 4px;
+  }
+
+  .ped-eyebrow {
+    display: block;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: #777587;
+    text-transform: uppercase;
+  }
+
+  .ped-title-block h1 {
+    font-family: var(--adm-font-display);
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    color: #181c1f;
+    margin: 2px 0 0;
+  }
+
+  .ped-filters-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .ped-search-pill,
+  .ped-select-pill {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    background: #ffffff;
+    border: 1px solid #e5e8ec;
+    border-radius: 10px;
+    height: 40px;
+    padding: 0 12px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    transition: box-shadow 0.18s ease, border-color 0.18s ease;
+  }
+
+  .ped-search-pill {
+    width: 280px;
+    max-width: 100%;
+  }
+
+  .ped-search-pill:focus-within,
+  .ped-select-pill:focus-within {
+    border-color: #4f46e5;
+    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+  }
+
+  .ped-search-pill .material-symbols-outlined,
+  .ped-select-pill .material-symbols-outlined {
+    font-size: 18px;
+    color: #777587;
+    margin-right: 7px;
+  }
+
+  .ped-search-pill input {
+    width: 100%;
+    border: none;
+    outline: none;
+    background: transparent;
+    font-size: 13.5px;
+    color: #181c1f;
+    font-family: inherit;
+  }
+
+  .ped-select-pill select {
+    appearance: none;
+    border: none;
+    outline: none;
+    background: transparent;
+    padding-right: 22px;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: #181c1f;
+    cursor: pointer;
+    font-family: inherit;
+  }
+
+  .ped-select-arrow {
+    position: absolute;
+    right: 8px;
+    margin-right: 0 !important;
+    pointer-events: none;
+  }
+
+  /* ── 2. 4 KPI Cards ── */
+  .ped-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 18px;
+  }
+
+  .ped-kpi-card {
+    position: relative;
+    overflow: hidden;
+    text-align: left;
+    background: #ffffff;
+    border: 1px solid #e5e8ec;
+    border-radius: 14px;
+    padding: 20px 22px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    cursor: pointer;
+    font-family: inherit;
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  }
+
+  .ped-kpi-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 12px 24px rgba(24, 28, 31, 0.08);
+    border-color: #c7c4d8;
+  }
+
+  .ped-kpi-bar {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+  }
+
+  .ped-kpi-bar.secondary { background: #c6d7fe; }
+  .ped-kpi-bar.primary { background: #4f46e5; }
+  .ped-kpi-bar.tertiary { background: #006e4b; }
+  .ped-kpi-bar.error { background: #ba1a1a; }
+
+  .ped-kpi-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+  }
+
+  .ped-kpi-label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: #464555;
+  }
+
+  .ped-kpi-ico {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    display: grid;
+    place-items: center;
+  }
+
+  .ped-kpi-ico .material-symbols-outlined { font-size: 18px; }
+  .ped-kpi-ico.secondary { background: #d7e2ff; color: #071b39; }
+  .ped-kpi-ico.primary { background: #e2dfff; color: #0f0069; }
+  .ped-kpi-ico.tertiary { background: #6ffbbe; color: #002113; }
+  .ped-kpi-ico.error { background: #ffdad6; color: #93000a; }
+
+  .ped-kpi-val {
+    font-family: var(--adm-font-display);
+    font-size: 28px;
+    font-weight: 700;
+    color: #181c1f;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.15;
+    margin-bottom: 4px;
+  }
+
+  .ped-kpi-sub {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    color: #464555;
+  }
+
+  .ped-kpi-sub.primary { color: #3525cd; font-weight: 600; }
+  .ped-kpi-sub.tertiary { color: #005338; font-weight: 600; }
+  .ped-kpi-sub .material-symbols-outlined { font-size: 14px; }
+
+  .ped-live-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: #3525cd;
+  }
+
+  /* ── 3. Tabla de pedidos ── */
+  .ped-table-card {
+    background: #ffffff;
+    border: 1px solid #e5e8ec;
+    border-radius: 14px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    overflow: hidden;
+  }
+
+  .ped-table-scroll { width: 100%; overflow-x: auto; }
+
+  .ped-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+  }
+
+  .ped-table thead tr { background: #f1f4f8; }
+  .ped-table thead th {
+    padding: 13px 16px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: #464555;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .ped-table :global(tbody td) {
+    padding: 14px 16px;
+    border-top: 1px solid #f1f4f8;
+    font-size: 13.5px;
+    color: #181c1f;
+    vertical-align: middle;
+  }
+
+  .ped-table :global(tbody tr.ped-row:hover) {
+    background: rgba(241, 244, 248, 0.72);
+  }
+
+  .ped-table :global(.ped-id) {
+    font-weight: 700;
+    color: #181c1f;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ped-table :global(.ped-date) {
+    font-size: 11.5px;
+    color: #777587;
+    margin-top: 2px;
+  }
+
+  .ped-table :global(.ped-client) { font-weight: 500; }
+  .ped-table :global(.ped-items) { text-align: center; font-variant-numeric: tabular-nums; }
+  .ped-table :global(.ped-total) { font-weight: 700; font-variant-numeric: tabular-nums; }
+
+  .ped-table :global(.ped-method),
+  .ped-table :global(.ped-driver) {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: #464555;
+    font-size: 13px;
+  }
+
+  .ped-table :global(.ped-method .material-symbols-outlined),
+  .ped-table :global(.ped-driver .material-symbols-outlined) {
+    font-size: 16px;
+  }
+
+  .ped-table :global(.ped-method .indigo),
+  .ped-table :global(.ped-driver .material-symbols-outlined) { color: #3525cd; }
+  .ped-table :global(.ped-method .mint) { color: #005338; }
+  .ped-table :global(.ped-unassigned) { font-size: 12px; color: #777587; }
+
+  .ped-table :global(.ped-pill) {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .ped-table :global(.ped-pill .material-symbols-outlined) { font-size: 14px; }
+  .ped-table :global(.ped-pill .material-symbols-outlined.filled) { font-variation-settings: 'FILL' 1; }
+  .ped-table :global(.ped-pill.mint) { background: #6ffbbe; color: #002113; }
+  .ped-table :global(.ped-pill.indigo) { background: #e2dfff; color: #0f0069; }
+  .ped-table :global(.ped-pill.slate) { background: #d7e2ff; color: #071b39; }
+  .ped-table :global(.ped-pill.danger) { background: #ffdad6; color: #93000a; }
+
+  .ped-table :global(.ped-dot-pulse) {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: #3525cd;
+  }
+
+  .ped-table :global(.ped-btn-detalle) {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 12px;
+    border-radius: 8px;
+    border: none;
+    background: #f1f4f8;
+    color: #181c1f;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.16s ease, color 0.16s ease;
+  }
+
+  .ped-table :global(.ped-btn-detalle .material-symbols-outlined) { font-size: 16px; }
+  .ped-table :global(.ped-btn-detalle:hover) {
+    background: #4f46e5;
+    color: #ffffff;
+  }
+
+  .ped-empty-cell,
+  .ped-table :global(.ped-empty-cell) {
+    text-align: center;
+    color: #777587;
+    padding: 32px !important;
+  }
+
+  /* ── 4. Modal de detalle ── */
+  .ped-modal-overlay {
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 2600 !important;
+    background: rgba(24, 28, 31, 0.48);
+    backdrop-filter: blur(5px);
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+
+  .ped-modal-box {
+    width: 100%;
+    background: #ffffff;
+    border-radius: 16px;
+    border: 1px solid #e5e8ec;
+    box-shadow: 0 24px 60px rgba(24, 28, 31, 0.22);
+    overflow: hidden;
+  }
+
+  .ped-modal-header {
+    padding: 18px 22px;
+    border-bottom: 1px solid #f1f4f8;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .ped-modal-titulo {
+    font-family: var(--adm-font-display);
+    font-size: 20px;
+    font-weight: 700;
+    color: #181c1f;
+    margin: 2px 0 0;
+  }
+
+  .ped-modal-close {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    border: none;
+    background: #f1f4f8;
+    color: #464555;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+  }
+  .ped-modal-close:hover { background: #e5e8ec; color: #181c1f; }
+
+  .ped-modal-body {
+    padding: 20px 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
   .det-admin-cabecera {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0.75rem;
-    padding: 0.85rem;
-    background: var(--gris-50);
-    border-radius: 10px;
-    font-size: 0.83rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    padding: 14px 16px;
+    background: #f1f4f8;
+    border-radius: 12px;
   }
 
   .det-admin-mini-label {
-    font-size: 0.65rem;
+    font-size: 10.5px;
     font-weight: 700;
-    color: #94a3b8;
+    color: #777587;
     text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-bottom: 2px;
   }
+
+  .ped-detail-table-wrap {
+    border: 1px solid #e5e8ec;
+    border-radius: 12px;
+    overflow: hidden;
+  }
+
+  .ped-detail-totales { text-align: right; }
 
   .det-admin-mapa {
     height: 200px;
-    border-radius: 10px;
+    border-radius: 12px;
     overflow: hidden;
-    border: 1px solid var(--gris-200);
+    border: 1px solid #e5e8ec;
   }
 
   .det-admin-rep {
-    font-size: 0.82rem;
-    padding: 0.65rem 0.9rem;
-    border-radius: 8px;
-    background: var(--azul-50);
-    color: var(--azul-700);
+    align-items: center;
+    font-size: 13px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: #e2dfff;
+    color: #0f0069;
   }
 
   .det-admin-acciones {
-    border-top: 1px solid var(--gris-200);
-    padding-top: 1rem;
+    border-top: 1px solid #e5e8ec;
+    padding-top: 14px;
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
+    gap: 10px;
   }
 
   .det-admin-accion-label {
-    font-size: 0.8rem;
+    font-size: 11px;
     font-weight: 700;
-    color: var(--gris-500);
+    color: #464555;
     text-transform: uppercase;
-    letter-spacing: 0.04em;
-    margin-bottom: 0.5rem;
+    letter-spacing: 0.05em;
+    margin-bottom: 6px;
   }
+
+  .ped-btn-action {
+    width: 100%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 10px 16px;
+    border-radius: 10px;
+    border: none;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: filter 0.16s ease, transform 0.16s ease;
+  }
+
+  .ped-btn-action:disabled { opacity: 0.55; cursor: not-allowed; }
+  .ped-btn-action.indigo { background: #4f46e5; color: #ffffff; }
+  .ped-btn-action.mint { background: #006e4b; color: #ffffff; }
+  .ped-btn-action.danger { background: #ffdad6; color: #93000a; }
+  .ped-btn-action:hover:not(:disabled) { filter: brightness(1.06); transform: translateY(-1px); }
 
   .lista-repartidores-asignar {
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
-    max-height: 260px;
+    gap: 8px;
+    max-height: 240px;
     overflow-y: auto;
-    margin-bottom: 0.5rem;
+    margin-bottom: 8px;
   }
 
-  .rep-asignar-item {
+  .ped-muted-center { text-align: center; color: #777587; padding: 14px; }
+
+  .lista-repartidores-asignar :global(.rep-asignar-item) {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
-    padding: 0.75rem;
-    border: 2px solid var(--gris-200);
+    gap: 12px;
+    padding: 10px 12px;
+    border: 1.5px solid #e5e8ec;
     border-radius: 10px;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
   }
 
-  .rep-asignar-item-activo {
-    border-color: var(--azul-500) !important;
-    background: var(--azul-50);
+  .lista-repartidores-asignar :global(.rep-asignar-item-activo) {
+    border-color: #4f46e5 !important;
+    background: #e2dfff;
   }
 
-  .rep-avatar-mini {
+  .lista-repartidores-asignar :global(.rep-avatar-mini) {
     width: 38px;
     height: 38px;
     border-radius: 50%;
-    background: linear-gradient(135deg, var(--azul-600), var(--violeta-600));
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-weight: 800;
-    font-size: 0.75rem;
-    color: white;
+    background: linear-gradient(135deg, #3525cd, #4f46e5);
+    display: grid;
+    place-items: center;
+    font-weight: 700;
+    font-size: 12px;
+    color: #ffffff;
     flex-shrink: 0;
   }
 
-  .badge-disponible {
-    font-size: 0.65rem;
+  .lista-repartidores-asignar :global(.badge-disponible) {
+    font-size: 11px;
     font-weight: 700;
-    background: var(--verde-100);
-    color: #166534;
-    padding: 2px 8px;
-    border-radius: 100px;
+    background: #6ffbbe;
+    color: #002113;
+    padding: 3px 9px;
+    border-radius: 999px;
   }
 
-  .badge-ocupado {
-    font-size: 0.65rem;
+  .lista-repartidores-asignar :global(.badge-ocupado) {
+    font-size: 11px;
     font-weight: 700;
-    background: var(--amber-100);
-    color: #92400e;
-    padding: 2px 8px;
-    border-radius: 100px;
+    background: #d7e2ff;
+    color: #071b39;
+    padding: 3px 9px;
+    border-radius: 999px;
+  }
+
+  .ped-modal-footer {
+    padding: 14px 22px;
+    border-top: 1px solid #f1f4f8;
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .ped-btn-close-footer {
+    padding: 9px 18px;
+    border-radius: 9px;
+    border: none;
+    background: #4f46e5;
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .ped-btn-close-footer:hover { background: #3525cd; }
+
+  @media (max-width: 1180px) {
+    .ped-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+
+  @media (max-width: 640px) {
+    .ped-kpi-grid { grid-template-columns: 1fr; }
+    .ped-search-pill { width: 100%; }
+    .det-admin-cabecera { grid-template-columns: 1fr; }
   }
 </style>

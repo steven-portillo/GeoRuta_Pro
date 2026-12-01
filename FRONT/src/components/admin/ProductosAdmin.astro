@@ -1,9 +1,8 @@
 ---
 // src/components/admin/ProductosAdmin.astro
-// panel de productos del admin — puerto de Views/Admin/Productos.cshtml + la parte de
-// productos de Script_Admin.js, adaptado a los campos reales que devuelve el backend deno
-// (id_producto, imagen_url, id_categoria, categoria, activo) en vez de los que usaba el c#
-// original (id, imagenUrl, idCategoria, activo booleano)
+// Catálogo de productos de Administrador con paleta índigo/slate/menta de referencia:
+// pestañas con indicador deslizante, buscador + filtro de categoría, vista Tabla / Cuadrícula
+// y modal completo de crear/editar con galería multi-imagen conectada al backend real.
 
 export interface ProductoAdmin {
   id_producto: number;
@@ -36,75 +35,113 @@ const backendUrlPublico = (
 ).replace(/\/+$/, '');
 ---
 
-<div class="encabezado-sec">
-  <span class="titulo-sec">Catálogo de productos</span>
-  <button class="btn-primario" id="btn-abrir-modal-producto">
-    <svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" /></svg>
-    Agregar producto
-  </button>
+<div class="prd-page-stack">
+  <!-- ══ 1. CABECERA ══ -->
+  <section class="prd-top-bar">
+    <div class="prd-title-block">
+      <span class="prd-eyebrow">GESTIÓN DE INVENTARIO</span>
+      <h1>Catálogo de productos</h1>
+    </div>
+    <button class="prd-btn-add" id="btn-abrir-modal-producto" type="button">
+      <span class="material-symbols-outlined">add</span>
+      <span>Agregar producto</span>
+    </button>
+  </section>
+
+  <!-- ══ 2. PESTAÑAS + FILTROS + SELECTOR DE VISTA ══ -->
+  <section class="prd-controls-card">
+    <div class="prd-tabs-bar" id="prd-tabs-bar">
+      <button id="tab-activos" class="prd-tab is-active" data-tab="activos" type="button">
+        <span class="material-symbols-outlined filled mint">check_box</span>
+        <span>Activos</span>
+        <span id="count-activos" class="prd-tab-count is-active">0</span>
+      </button>
+      <button id="tab-inactivos" class="prd-tab" data-tab="inactivos" type="button">
+        <span class="material-symbols-outlined danger">cancel</span>
+        <span>Inactivos</span>
+        <span id="count-inactivos" class="prd-tab-count">0</span>
+      </button>
+      <div class="prd-tab-indicator" id="prd-tab-indicator"></div>
+    </div>
+
+    <div class="prd-filter-row">
+      <div class="prd-filter-left">
+        <div class="prd-search-box">
+          <span class="material-symbols-outlined">search</span>
+          <input type="text" id="buscar-producto" placeholder="Buscar producto..." autocomplete="off" />
+        </div>
+
+        <div class="prd-select-box">
+          <select id="filtro-categoria" aria-label="Filtrar por categoría">
+            <option value="">Todas las categorías</option>
+            {categoriasIniciales.map((c) => (
+              <option value={c.nombre}>{c.nombre}</option>
+            ))}
+          </select>
+          <span class="material-symbols-outlined">expand_more</span>
+        </div>
+      </div>
+
+      <div class="prd-view-toggle" role="group" aria-label="Modo de visualización">
+        <button type="button" id="view-table-btn" class="is-active" aria-label="Vista de tabla">
+          <span class="material-symbols-outlined">table_rows</span>
+          <span>Tabla</span>
+        </button>
+        <button type="button" id="view-grid-btn" aria-label="Vista de cuadrícula">
+          <span class="material-symbols-outlined">grid_view</span>
+          <span>Cuadrícula</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══ 3. VISTA TABLA ══ -->
+  <section class="prd-table-card" id="prd-table-view">
+    <div class="prd-table-scroll">
+      <table class="prd-table">
+        <thead>
+          <tr>
+            <th>IMAGEN</th>
+            <th>PRODUCTO</th>
+            <th>CATEGORÍA</th>
+            <th>PRECIO</th>
+            <th>STOCK</th>
+            <th>ESTADO</th>
+            <th style="text-align:right">ACCIONES</th>
+          </tr>
+        </thead>
+        <tbody id="tbody-productos">
+          <tr><td colspan="7" class="prd-empty-cell">Cargando productos...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ══ 4. VISTA CUADRÍCULA ══ -->
+  <section class="prd-grid-view" id="prd-grid-view" hidden></section>
+
+  <!-- ══ 5. PAGINACIÓN ══ -->
+  <div class="adm-pagination adm-pagination--card" id="pag-productos-admin" role="navigation" aria-label="Paginación de productos" hidden></div>
 </div>
 
-<!-- pestanas de estado -->
-<div class="tabs-productos">
-  <button id="tab-activos" class="tab-producto tab-activo" data-tab="activos">
-    ✅ Activos <span id="count-activos" class="tab-contador tab-contador-activo">0</span>
-  </button>
-  <button id="tab-inactivos" class="tab-producto" data-tab="inactivos">
-    ❌ Inactivos <span id="count-inactivos" class="tab-contador">0</span>
-  </button>
-</div>
-
-<!-- busqueda y filtro -->
-<div class="barra-filtros">
-  <input class="input-busqueda" type="text" placeholder="Buscar producto..." id="buscar-producto" style="width:260px" />
-  <select class="input-busqueda" id="filtro-categoria" style="width:180px">
-    <option value="">Todas las categorías</option>
-    {categoriasIniciales.map((c) => (
-      <option value={c.nombre}>{c.nombre}</option>
-    ))}
-  </select>
-</div>
-
-<!-- tabla -->
-<div class="panel-card">
-  <table class="tabla-admin">
-    <thead>
-      <tr>
-        <th>Imagen</th>
-        <th>Producto</th>
-        <th>Categoría</th>
-        <th>Precio</th>
-        <th>Stock</th>
-        <th>Estado</th>
-        <th>Acciones</th>
-      </tr>
-    </thead>
-    <tbody id="tbody-productos">
-      <tr><td colspan="7" style="text-align:center;color:#94a3b8;padding:2rem">Cargando productos...</td></tr>
-    </tbody>
-  </table>
-</div>
-
-<!-- modal agregar / editar -->
-<div class="modal-overlay" id="modal-producto" style="display:none">
-  <div class="modal-box" style="max-width:560px">
-    <div class="modal-header">
+<!-- ══ MODAL AGREGAR / EDITAR PRODUCTO ══ -->
+<div class="modal-overlay prd-modal-overlay" id="modal-producto" style="display:none">
+  <div class="modal-box prd-modal-box" style="max-width:560px">
+    <div class="modal-header prd-modal-head">
       <h2 class="modal-titulo" id="modal-titulo-txt">Agregar producto</h2>
-      <button class="modal-cerrar" id="btn-cerrar-modal-producto">
-        <svg viewBox="0 0 24 24">
-          <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" />
-        </svg>
+      <button class="modal-cerrar prd-modal-close" id="btn-cerrar-modal-producto" type="button" aria-label="Cerrar">
+        <span class="material-symbols-outlined">close</span>
       </button>
     </div>
 
-    <div class="modal-body">
+    <div class="modal-body prd-modal-body">
       <div class="prod-imagen-zona" id="prod-imagen-zona">
         <div class="prod-imagen-preview" id="prod-imagen-preview">
           <svg viewBox="0 0 24 24" style="width:36px;height:36px;fill:#94a3b8">
             <path d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z" />
           </svg>
           <span>Haz clic para agregar imagen</span>
-          <span style="font-size:0.72rem;color:#cbd5e1">Puedes seleccionar varias · JPG, PNG, WEBP · máx. 3MB cada una</span>
+          <span style="font-size:0.72rem;color:#94a3b8">Puedes seleccionar varias · JPG, PNG, WEBP · máx. 3MB cada una</span>
         </div>
         <input type="file" id="prod-imagen" accept="image/jpeg,image/png,image/webp" multiple style="display:none" />
       </div>
@@ -151,24 +188,24 @@ const backendUrlPublico = (
       <div id="msg-producto" style="display:none"></div>
     </div>
 
-    <div class="modal-footer">
-      <button class="btn-secundario" id="btn-cancelar-producto">Cancelar</button>
-      <button class="btn-primario" id="btn-guardar-prod">Guardar producto</button>
+    <div class="modal-footer prd-modal-foot">
+      <button class="btn-secundario" id="btn-cancelar-producto" type="button">Cancelar</button>
+      <button class="btn-primario prd-btn-save" id="btn-guardar-prod" type="button">Guardar producto</button>
     </div>
   </div>
 </div>
 
 <script define:vars={{ productosIniciales, categoriasIniciales, backendUrlPublico }}>
-  // ============================================================
-  // estado local del componente (arranca con lo que trajo el ssr)
-  // ============================================================
   let productos = productosIniciales;
   let categorias = categoriasIniciales;
   let tabActual = 'activos';
+  let modoVista = 'tabla';
+  let paginaActual = 1;
+  const PRODUCTOS_POR_PAGINA = 12;
   let urlsImagenesSeleccionadas = [];
 
   const svgSinImagen = `
-    <svg viewBox="0 0 24 24" style="width:36px;height:36px;fill:#94a3b8">
+    <svg viewBox="0 0 24 24" style="width:28px;height:28px;fill:#94a3b8">
       <path d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0
       1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5
       12l4.5 6H5l3.5-4.5z"/></svg>`;
@@ -178,9 +215,15 @@ const backendUrlPublico = (
     return `${backendUrlPublico}${url.startsWith('/') ? url : `/${url}`}`;
   }
 
-  // ============================================================
-  // llamadas al backend (via proxies bff en /api/auth/admin/*)
-  // ============================================================
+  function actualizarIndicadorTab() {
+    const btnActivo = document.getElementById(tabActual === 'activos' ? 'tab-activos' : 'tab-inactivos');
+    const indicador = document.getElementById('prd-tab-indicator');
+    if (btnActivo && indicador) {
+      indicador.style.left = btnActivo.offsetLeft + 'px';
+      indicador.style.width = btnActivo.offsetWidth + 'px';
+    }
+  }
+
   async function refrescarProductos() {
     const res = await fetch('/api/auth/admin/productos');
     const data = await res.json();
@@ -204,12 +247,48 @@ const backendUrlPublico = (
     }
   }
 
+  function renderPaginacionProductos(total, totalPaginas) {
+    const pagEl = document.getElementById('pag-productos-admin');
+    if (!pagEl) return;
+    if (total <= 0 || totalPaginas <= 1) {
+      pagEl.hidden = true;
+      pagEl.innerHTML = '';
+      return;
+    }
+    const inicio = (paginaActual - 1) * PRODUCTOS_POR_PAGINA + 1;
+    const fin = Math.min(total, paginaActual * PRODUCTOS_POR_PAGINA);
+    const paginas = [];
+    for (let i = 1; i <= totalPaginas; i++) {
+      if (i === 1 || i === totalPaginas || Math.abs(i - paginaActual) <= 1) paginas.push(i);
+      else if (paginas[paginas.length - 1] !== '...') paginas.push('...');
+    }
+    pagEl.hidden = false;
+    pagEl.innerHTML = `
+      <span class="adm-pag-info">Mostrando <strong>${inicio}–${fin}</strong> de <strong>${total}</strong> productos</span>
+      <div class="adm-pag-controls">
+        <button type="button" class="adm-pag-btn" data-pag="${paginaActual - 1}" ${paginaActual <= 1 ? 'disabled' : ''}>← Anterior</button>
+        ${paginas.map((n) => n === '...' ? '<span class="adm-pag-ellipsis">…</span>' : `<button type="button" class="adm-pag-btn ${n === paginaActual ? 'is-active' : ''}" data-pag="${n}">${n}</button>`).join('')}
+        <button type="button" class="adm-pag-btn" data-pag="${paginaActual + 1}" ${paginaActual >= totalPaginas ? 'disabled' : ''}>Siguiente →</button>
+      </div>`;
+    pagEl.querySelectorAll('button[data-pag]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const dest = Number(btn.getAttribute('data-pag'));
+        if (!Number.isFinite(dest) || dest < 1 || dest > totalPaginas || dest === paginaActual) return;
+        paginaActual = dest;
+        renderProductos(false);
+        document.querySelector('.prd-controls-card')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
+    });
+  }
+
   // ============================================================
-  // render de la tabla
+  // render tabla + cuadricula
   // ============================================================
-  function renderProductos() {
+  function renderProductos(reiniciarPagina = false) {
+    if (reiniciarPagina) paginaActual = 1;
     const tbody = document.getElementById('tbody-productos');
-    if (!tbody) return;
+    const gridView = document.getElementById('prd-grid-view');
+    if (!tbody || !gridView) return;
 
     const activos = productos.filter((p) => p.activo);
     const inactivos = productos.filter((p) => !p.activo);
@@ -218,64 +297,142 @@ const backendUrlPublico = (
     if (elCA) elCA.textContent = String(activos.length);
     if (elCI) elCI.textContent = String(inactivos.length);
 
-    const texto = document.getElementById('buscar-producto')?.value.toLowerCase() ?? '';
+    const texto = document.getElementById('buscar-producto')?.value.toLowerCase().trim() ?? '';
     const catFiltro = document.getElementById('filtro-categoria')?.value ?? '';
 
     const filtrados = productos.filter(
       (p) =>
         (tabActual === 'activos' ? p.activo : !p.activo) &&
-        p.nombre.toLowerCase().includes(texto) &&
+        (p.nombre.toLowerCase().includes(texto) || (p.descripcion ?? '').toLowerCase().includes(texto)) &&
         (!catFiltro || p.categoria === catFiltro),
     );
 
     if (!filtrados.length) {
-      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#94a3b8;padding:2rem">
-        No hay productos en esta categoría.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="7" class="prd-empty-cell">
+        <div class="prd-empty-box">
+          <div class="prd-empty-ico"><span class="material-symbols-outlined">inventory_2</span></div>
+          <strong>No hay productos en esta vista</strong>
+          <span>Ajusta los filtros de búsqueda o cambia de pestaña.</span>
+        </div>
+      </td></tr>`;
+      gridView.innerHTML = `<div class="prd-empty-card">
+        <div class="prd-empty-ico"><span class="material-symbols-outlined">inventory_2</span></div>
+        <strong>No hay productos en esta vista</strong>
+        <span>Ajusta los filtros de búsqueda o cambia de pestaña.</span>
+      </div>`;
+      renderPaginacionProductos(0, 0);
+      actualizarIndicadorTab();
       return;
     }
 
-    tbody.innerHTML = filtrados
+    const total = filtrados.length;
+    const totalPaginas = Math.max(1, Math.ceil(total / PRODUCTOS_POR_PAGINA));
+    if (paginaActual > totalPaginas) paginaActual = totalPaginas;
+    const inicio = (paginaActual - 1) * PRODUCTOS_POR_PAGINA;
+    const visibles = filtrados.slice(inicio, inicio + PRODUCTOS_POR_PAGINA);
+
+    tbody.innerHTML = visibles
       .map((p) => {
-        const imagen = p.imagen_url
-          ? `<img src="${resolverImagenProducto(p.imagen_url)}" style="width:44px;height:44px;object-fit:contain;border-radius:6px;border:1px solid #e2e8f0">`
-          : `<div style="width:44px;height:44px;border-radius:6px;background:#f1f5f9;display:flex;align-items:center;justify-content:center;margin:0 auto">${svgSinImagen}</div>`;
+        const imgHtml = p.imagen_url
+          ? `<div class="prd-thumb"><img src="${resolverImagenProducto(p.imagen_url)}" alt="${p.nombre}" /></div>`
+          : `<div class="prd-thumb is-empty">${svgSinImagen}</div>`;
 
-        const colorStock = p.stock === 0 ? 'var(--rojo-500)' : p.stock < 10 ? '#d97706' : 'var(--slate-700)';
-        const iconoStock = p.stock === 0 ? '⚠' : p.stock < 10 ? '↓' : '';
+        const stockClass = p.stock === 0 ? 'is-zero' : p.stock < 10 ? 'is-low' : 'is-ok';
+        const estadoHtml = p.activo
+          ? '<span class="prd-status is-active"><span class="dot"></span>Activo</span>'
+          : '<span class="prd-status is-inactive"><span class="dot"></span>Inactivo</span>';
 
-        return `
-        <tr style="opacity:${p.activo ? '1' : '0.65'}">
-          <td style="text-align:center">${imagen}</td>
+        return `<tr class="prd-row" style="opacity:${p.activo ? '1' : '0.72'}">
+          <td>${imgHtml}</td>
           <td>
-            <div style="font-weight:600;color:var(--slate-800)">${p.nombre}</div>
-            ${p.descripcion ? `<div style="font-size:0.72rem;color:var(--slate-400);margin-top:2px">${p.descripcion}</div>` : ''}
+            <div class="prd-name">${p.nombre}</div>
+            ${p.descripcion ? `<div class="prd-desc">${p.descripcion}</div>` : ''}
           </td>
-          <td>${p.categoria}</td>
-          <td style="font-weight:600">$${Number(p.precio).toLocaleString('es-CO')}</td>
-          <td><span style="font-weight:600;color:${colorStock}">${p.stock} uds ${iconoStock}</span></td>
-          <td><span class="badge ${p.activo ? 'badge-verde' : 'badge-slate'}">${p.activo ? 'Activo' : 'Inactivo'}</span></td>
+          <td><span class="prd-cat-pill">${p.categoria}</span></td>
+          <td class="prd-price">$${Number(p.precio).toLocaleString('es-CO')}</td>
           <td>
-            <div style="display:flex;gap:6px">
-              <button class="btn-secundario" data-accion="editar" data-id="${p.id_producto}">Editar</button>
-              <button class="${p.activo ? 'btn-peligro' : 'btn-primario'}" data-accion="toggle" data-id="${p.id_producto}">
-                ${p.activo ? 'Desactivar' : 'Activar'}</button>
+            <span class="prd-stock-pill ${stockClass}">
+              <span class="dot"></span>
+              <span>${p.stock} uds</span>
+            </span>
+          </td>
+          <td>${estadoHtml}</td>
+          <td style="text-align:right">
+            <div class="prd-row-actions">
+              <button class="prd-btn-edit" data-accion="editar" data-id="${p.id_producto}" type="button">Editar</button>
+              <button class="${p.activo ? 'prd-btn-danger' : 'prd-btn-activate'}" data-accion="toggle" data-id="${p.id_producto}" type="button">
+                ${p.activo ? 'Desactivar' : 'Activar'}
+              </button>
             </div>
           </td>
         </tr>`;
       })
       .join('');
+
+    gridView.innerHTML = visibles
+      .map((p) => {
+        const imgHtml = p.imagen_url
+          ? `<div class="prd-card-thumb"><img src="${resolverImagenProducto(p.imagen_url)}" alt="${p.nombre}" /></div>`
+          : `<div class="prd-card-thumb is-empty">${svgSinImagen}</div>`;
+        const estadoHtml = p.activo
+          ? '<span class="prd-status is-active"><span class="dot"></span>Activo</span>'
+          : '<span class="prd-status is-inactive"><span class="dot"></span>Inactivo</span>';
+
+        return `<article class="prd-grid-card" style="opacity:${p.activo ? '1' : '0.75'}">
+          <div class="prd-gc-head">
+            <div class="prd-gc-id">
+              ${imgHtml}
+              <div>
+                <h3>${p.nombre}</h3>
+                <span>${p.categoria}</span>
+              </div>
+            </div>
+            ${estadoHtml}
+          </div>
+          <div class="prd-gc-metrics">
+            <div>
+              <span class="lbl">PRECIO</span>
+              <strong class="price">$${Number(p.precio).toLocaleString('es-CO')}</strong>
+            </div>
+            <div style="text-align:right">
+              <span class="lbl">STOCK</span>
+              <strong class="stock">${p.stock} uds</strong>
+            </div>
+          </div>
+          <div class="prd-gc-actions">
+            <button class="prd-btn-edit" data-accion="editar" data-id="${p.id_producto}" type="button">Editar</button>
+            <button class="${p.activo ? 'prd-btn-danger' : 'prd-btn-activate'}" data-accion="toggle" data-id="${p.id_producto}" type="button">
+              ${p.activo ? 'Desactivar' : 'Activar'}
+            </button>
+          </div>
+        </article>`;
+      })
+      .join('');
+
+    renderPaginacionProductos(total, totalPaginas);
+    actualizarIndicadorTab();
   }
 
-  // ============================================================
-  // pestanas activos / inactivos
-  // ============================================================
   function cambiarTab(tab) {
     tabActual = tab;
-    document.getElementById('tab-activos')?.classList.toggle('tab-activo', tab === 'activos');
-    document.getElementById('tab-inactivos')?.classList.toggle('tab-activo', tab === 'inactivos');
-    document.getElementById('count-activos')?.classList.toggle('tab-contador-activo', tab === 'activos');
-    document.getElementById('count-inactivos')?.classList.toggle('tab-contador-activo', tab === 'inactivos');
-    renderProductos();
+    paginaActual = 1;
+    document.getElementById('tab-activos')?.classList.toggle('is-active', tab === 'activos');
+    document.getElementById('tab-inactivos')?.classList.toggle('is-active', tab === 'inactivos');
+    document.getElementById('count-activos')?.classList.toggle('is-active', tab === 'activos');
+    document.getElementById('count-inactivos')?.classList.toggle('is-active', tab === 'inactivos');
+    renderProductos(true);
+  }
+
+  function cambiarVista(modo) {
+    modoVista = modo;
+    const tv = document.getElementById('prd-table-view');
+    const gv = document.getElementById('prd-grid-view');
+    const bT = document.getElementById('view-table-btn');
+    const bG = document.getElementById('view-grid-btn');
+    if (tv) tv.hidden = modo !== 'tabla';
+    if (gv) gv.hidden = modo !== 'cuadricula';
+    bT?.classList.toggle('is-active', modo === 'tabla');
+    bG?.classList.toggle('is-active', modo === 'cuadricula');
   }
 
   // ============================================================
@@ -287,7 +444,7 @@ const backendUrlPublico = (
     urlsImagenesSeleccionadas = [];
     if (preview) {
       preview.innerHTML = `${svgSinImagen}<span>Haz clic para agregar imagen</span>
-        <span style="font-size:0.72rem;color:#cbd5e1">Puedes seleccionar varias · JPG, PNG, WEBP · máx. 3MB cada una</span>`;
+        <span style="font-size:0.72rem;color:#94a3b8">Puedes seleccionar varias · JPG, PNG, WEBP · máx. 3MB cada una</span>`;
     }
     const galeriaActual = document.getElementById('prod-galeria-actual');
     const listaActual = document.getElementById('prod-galeria-lista');
@@ -429,20 +586,14 @@ const backendUrlPublico = (
       anterior.className = 'prod-carrusel-nav prod-carrusel-anterior';
       anterior.setAttribute('aria-label', 'Ver imagen anterior');
       anterior.textContent = '‹';
-      anterior.addEventListener('click', (evento) => {
-        evento.stopPropagation();
-        actualizar(-1);
-      });
+      anterior.addEventListener('click', (evento) => { evento.stopPropagation(); actualizar(-1); });
 
       const siguiente = document.createElement('button');
       siguiente.type = 'button';
       siguiente.className = 'prod-carrusel-nav prod-carrusel-siguiente';
       siguiente.setAttribute('aria-label', 'Ver imagen siguiente');
       siguiente.textContent = '›';
-      siguiente.addEventListener('click', (evento) => {
-        evento.stopPropagation();
-        actualizar(1);
-      });
+      siguiente.addEventListener('click', (evento) => { evento.stopPropagation(); actualizar(1); });
       marco.append(anterior, siguiente);
     }
 
@@ -464,16 +615,13 @@ const backendUrlPublico = (
 
   async function eliminarImagenProducto(idProducto, idImagen) {
     if (!confirm('¿Eliminar esta imagen del producto? Esta acción no se puede deshacer.')) return;
-
     const galeriaActual = document.getElementById('prod-galeria-actual');
     const listaActual = document.getElementById('prod-galeria-lista');
     const boton = listaActual?.querySelector('.prod-carrusel-eliminar');
     if (boton) boton.disabled = true;
 
     try {
-      const res = await fetch(`/api/auth/admin/productos/${idProducto}?idImagen=${idImagen}`, {
-        method: 'DELETE',
-      });
+      const res = await fetch(`/api/auth/admin/productos/${idProducto}?idImagen=${idImagen}`, { method: 'DELETE' });
       const data = await res.json();
       if (!res.ok || !data.success) {
         mostrarMensaje('✗ ' + (data.message ?? 'No se pudo eliminar la imagen.'), false);
@@ -483,7 +631,7 @@ const backendUrlPublico = (
       const detalleRes = await fetch(`/api/auth/admin/productos/${idProducto}`);
       const detalle = await detalleRes.json();
       if (!detalleRes.ok || !detalle.success) {
-        mostrarMensaje('✓ Imagen eliminada, pero no se pudo actualizar la galería. Cierra y vuelve a abrir el producto.', true);
+        mostrarMensaje('✓ Imagen eliminada, pero no se pudo actualizar la galería.', true);
         return;
       }
 
@@ -510,9 +658,6 @@ const backendUrlPublico = (
     }
   }
 
-  // ============================================================
-  // mensajes de resultado dentro del modal
-  // ============================================================
   function mostrarMensaje(texto, ok) {
     const el = document.getElementById('msg-producto');
     if (!el) return;
@@ -526,9 +671,6 @@ const backendUrlPublico = (
     if (el) el.style.display = 'none';
   }
 
-  // ============================================================
-  // guardar (crear o editar) — form-data por la imagen opcional
-  // ============================================================
   async function guardarProducto() {
     const nombre = document.getElementById('prod-nombre')?.value.trim() ?? '';
     const idCategoria = document.getElementById('prod-categoria')?.value ?? '';
@@ -565,9 +707,7 @@ const backendUrlPublico = (
       formData.append('descripcion', desc);
       for (const archivo of archivos) formData.append('imagenes', archivo);
 
-      const ruta = idProd
-        ? `/api/auth/admin/productos/${idProd}`
-        : '/api/auth/admin/productos';
+      const ruta = idProd ? `/api/auth/admin/productos/${idProd}` : '/api/auth/admin/productos';
       const res = await fetch(ruta, { method: idProd ? 'PUT' : 'POST', body: formData });
       const data = await res.json();
 
@@ -586,32 +726,29 @@ const backendUrlPublico = (
     }
   }
 
-  // ============================================================
-  // activar / desactivar
-  // ============================================================
   async function toggleProducto(id) {
     const producto = productos.find((x) => x.id_producto === id);
     if (!producto) return;
-    const accion = producto.activo ? 'desactivar' : 'activar';
-    if (!confirm(`¿Deseas ${accion} este producto?`)) return;
+    const estaActivo = Boolean(Number(producto.activo));
+    const nuevoEstado = estaActivo ? 0 : 1;
+    const accion = estaActivo ? 'desactivar' : 'activar';
+    if (!confirm(`¿Deseas ${accion} "${producto.nombre}"?`)) return;
 
     try {
       const res = await fetch('/api/auth/admin/productos/toggle', {
-        method: 'POST',
+        method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ idProducto: id }),
+        body: JSON.stringify({ id, estado: nuevoEstado }),
       });
       const data = await res.json();
-      if (data.success) await refrescarProductos();
-      else alert('Error: ' + data.message);
+      if (res.ok && data.success) await refrescarProductos();
+      else alert('Error: ' + (data.message ?? 'No se pudo cambiar el estado'));
     } catch {
       alert('Error de conexión.');
     }
   }
 
-  // ============================================================
   // listeners
-  // ============================================================
   document.getElementById('btn-abrir-modal-producto')?.addEventListener('click', abrirModalCrear);
   document.getElementById('btn-cerrar-modal-producto')?.addEventListener('click', cerrarModal);
   document.getElementById('btn-cancelar-producto')?.addEventListener('click', cerrarModal);
@@ -625,25 +762,490 @@ const backendUrlPublico = (
   document.getElementById('filtro-categoria')?.addEventListener('change', renderProductos);
   document.getElementById('tab-activos')?.addEventListener('click', () => cambiarTab('activos'));
   document.getElementById('tab-inactivos')?.addEventListener('click', () => cambiarTab('inactivos'));
+  document.getElementById('view-table-btn')?.addEventListener('click', () => cambiarVista('tabla'));
+  document.getElementById('view-grid-btn')?.addEventListener('click', () => cambiarVista('cuadricula'));
 
   document.getElementById('modal-producto')?.addEventListener('click', function (e) {
     if (e.target === this) cerrarModal();
   });
 
-  // delegacion de eventos para los botones editar/toggle que se regeneran en cada render
-  document.getElementById('tbody-productos')?.addEventListener('click', (e) => {
+  function delegarAcciones(e) {
     const boton = e.target.closest('button[data-accion]');
     if (!boton) return;
     const id = Number(boton.dataset.id);
     if (boton.dataset.accion === 'editar') abrirModalEditar(id);
     if (boton.dataset.accion === 'toggle') toggleProducto(id);
-  });
+  }
+
+  document.getElementById('tbody-productos')?.addEventListener('click', delegarAcciones);
+  document.getElementById('prd-grid-view')?.addEventListener('click', delegarAcciones);
+  window.addEventListener('resize', actualizarIndicadorTab);
 
   renderProductos();
 </script>
 
 <style>
+  .prd-page-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    width: 100%;
+  }
+
+  /* ── 1. Cabecera ── */
+  .prd-top-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding-top: 4px;
+  }
+
+  .prd-eyebrow {
+    display: block;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: #3525cd;
+    text-transform: uppercase;
+  }
+
+  .prd-title-block h1 {
+    font-family: var(--adm-font-display);
+    font-size: clamp(24px, 2.5vw, 30px);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: #181c1f;
+    margin: 2px 0 0;
+  }
+
+  .prd-btn-add {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 18px;
+    border: none;
+    border-radius: 10px;
+    background: #4f46e5;
+    color: #ffffff;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(79, 70, 229, 0.25);
+    transition: background-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
+  }
+
+  .prd-btn-add:hover {
+    background: #3525cd;
+    transform: translateY(-2px);
+    box-shadow: 0 8px 18px rgba(53, 37, 205, 0.3);
+  }
+
+  .prd-btn-add .material-symbols-outlined { font-size: 20px; }
+
+  /* ── 2. Tabs & filtros ── */
+  .prd-controls-card {
+    background: #ffffff;
+    border: 1px solid #e5e8ec;
+    border-radius: 14px;
+    padding: 16px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .prd-tabs-bar {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    padding: 0 14px;
+    border-radius: 10px;
+    background: rgba(241, 244, 248, 0.7);
+  }
+
+  .prd-tab {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 12px 2px;
+    border: none;
+    background: transparent;
+    color: #464555;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: color 0.18s ease;
+  }
+
+  .prd-tab.is-active { color: #3525cd; }
+  .prd-tab .material-symbols-outlined { font-size: 18px; }
+  .prd-tab .material-symbols-outlined.filled { font-variation-settings: 'FILL' 1; }
+  .prd-tab .material-symbols-outlined.mint { color: #005338; }
+  .prd-tab .material-symbols-outlined.danger { color: #ba1a1a; }
+
+  .prd-tab-count {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #e5e8ec;
+    color: #464555;
+    font-size: 11.5px;
+    font-weight: 700;
+  }
+
+  .prd-tab-count.is-active { background: #e2dfff; color: #3323cc; }
+
+  .prd-tab-indicator {
+    position: absolute;
+    bottom: 0;
+    left: 14px;
+    height: 2.5px;
+    width: 96px;
+    border-radius: 999px;
+    background: #4f46e5;
+    transition: left 0.28s cubic-bezier(0.22, 1, 0.36, 1), width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .prd-filter-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .prd-filter-left {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    flex: 1;
+  }
+
+  .prd-search-box {
+    position: relative;
+    flex: 1;
+    min-width: 220px;
+    max-width: 380px;
+  }
+
+  .prd-search-box .material-symbols-outlined {
+    position: absolute;
+    left: 11px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 19px;
+    color: #777587;
+    pointer-events: none;
+  }
+
+  .prd-search-box input {
+    width: 100%;
+    height: 40px;
+    padding: 0 14px 0 38px;
+    border-radius: 9px;
+    border: 1px solid transparent;
+    background: #f1f4f8;
+    color: #181c1f;
+    font-size: 13.5px;
+    font-family: inherit;
+  }
+
+  .prd-search-box input:focus {
+    outline: none;
+    background: #ffffff;
+    border-color: #4f46e5;
+    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+  }
+
+  .prd-select-box {
+    position: relative;
+    min-width: 200px;
+  }
+
+  .prd-select-box select {
+    width: 100%;
+    height: 40px;
+    appearance: none;
+    padding: 0 34px 0 14px;
+    border-radius: 9px;
+    border: 1px solid transparent;
+    background: #f1f4f8;
+    color: #181c1f;
+    font-size: 13.5px;
+    cursor: pointer;
+    font-family: inherit;
+  }
+
+  .prd-select-box .material-symbols-outlined {
+    position: absolute;
+    right: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 19px;
+    color: #777587;
+    pointer-events: none;
+  }
+
+  .prd-view-toggle {
+    display: inline-flex;
+    padding: 4px;
+    border-radius: 10px;
+    background: #f1f4f8;
+    gap: 4px;
+  }
+
+  .prd-view-toggle button {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 10px;
+    border-radius: 7px;
+    border: none;
+    background: transparent;
+    color: #464555;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.16s ease, color 0.16s ease;
+  }
+
+  .prd-view-toggle button .material-symbols-outlined { font-size: 17px; }
+  .prd-view-toggle button.is-active {
+    background: #ffffff;
+    color: #3525cd;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+  }
+
+  /* ── 3. Tabla ── */
+  .prd-table-card {
+    background: #ffffff;
+    border: 1px solid #e5e8ec;
+    border-radius: 14px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    overflow: hidden;
+  }
+
+  .prd-table-card[hidden],
+  .prd-grid-view[hidden] { display: none; }
+
+  .prd-table-scroll { width: 100%; overflow-x: auto; }
+
+  .prd-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+  }
+
+  .prd-table thead tr { background: #f1f4f8; }
+  .prd-table thead th {
+    padding: 13px 16px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: #464555;
+    text-transform: uppercase;
+  }
+
+  .prd-table :global(tbody td) {
+    padding: 14px 16px;
+    border-top: 1px solid #f1f4f8;
+    vertical-align: middle;
+  }
+
+  .prd-table :global(tbody tr.prd-row:hover) { background: rgba(241, 244, 248, 0.72); }
+
+  .prd-table :global(.prd-thumb) {
+    width: 48px;
+    height: 48px;
+    border-radius: 10px;
+    background: #f1f4f8;
+    overflow: hidden;
+    display: grid;
+    place-items: center;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+  }
+  .prd-table :global(.prd-thumb img) { width: 100%; height: 100%; object-fit: cover; }
+
+  .prd-table :global(.prd-name) { font-family: var(--adm-font-display); font-size: 15px; font-weight: 700; color: #181c1f; }
+  .prd-table :global(.prd-desc) { font-size: 12px; color: #464555; margin-top: 2px; max-width: 260px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .prd-table :global(.prd-cat-pill) {
+    display: inline-flex;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #c6d7fe;
+    color: #4c5d7f;
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .prd-table :global(.prd-price) { font-weight: 700; color: #181c1f; font-variant-numeric: tabular-nums; }
+
+  .prd-table :global(.prd-stock-pill) {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 7px;
+    background: #f1f4f8;
+    color: #181c1f;
+    font-size: 12px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .prd-table :global(.prd-stock-pill .dot) { width: 6px; height: 6px; border-radius: 999px; background: #4f46e5; }
+  .prd-table :global(.prd-stock-pill.is-low .dot) { background: #d97706; }
+  .prd-table :global(.prd-stock-pill.is-zero) { background: #ffdad6; color: #93000a; }
+  .prd-table :global(.prd-stock-pill.is-zero .dot) { background: #ba1a1a; }
+
+  .prd-table :global(.prd-status),
+  .prd-grid-view :global(.prd-status) {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .prd-table :global(.prd-status .dot),
+  .prd-grid-view :global(.prd-status .dot) { width: 6px; height: 6px; border-radius: 999px; }
+  .prd-table :global(.prd-status.is-active),
+  .prd-grid-view :global(.prd-status.is-active) { background: #6ffbbe; color: #002113; }
+  .prd-table :global(.prd-status.is-active .dot),
+  .prd-grid-view :global(.prd-status.is-active .dot) { background: #005338; }
+  .prd-table :global(.prd-status.is-inactive),
+  .prd-grid-view :global(.prd-status.is-inactive) { background: #e5e8ec; color: #464555; }
+  .prd-table :global(.prd-status.is-inactive .dot),
+  .prd-grid-view :global(.prd-status.is-inactive .dot) { background: #777587; }
+
+  .prd-table :global(.prd-row-actions) { display: inline-flex; align-items: center; gap: 7px; }
+
+  .prd-table :global(.prd-btn-edit),
+  .prd-grid-view :global(.prd-btn-edit) {
+    padding: 6px 12px;
+    border-radius: 8px;
+    border: none;
+    background: #f1f4f8;
+    color: #181c1f;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+  }
+  .prd-table :global(.prd-btn-edit:hover),
+  .prd-grid-view :global(.prd-btn-edit:hover) { background: #e5e8ec; }
+
+  .prd-table :global(.prd-btn-danger),
+  .prd-grid-view :global(.prd-btn-danger) {
+    padding: 6px 12px;
+    border-radius: 8px;
+    border: none;
+    background: #ffdad6;
+    color: #93000a;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .prd-table :global(.prd-btn-activate),
+  .prd-grid-view :global(.prd-btn-activate) {
+    padding: 6px 12px;
+    border-radius: 8px;
+    border: none;
+    background: #4f46e5;
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  /* ── 4. Grid view ── */
+  .prd-grid-view {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+  }
+
+  .prd-grid-view :global(.prd-grid-card) {
+    background: #ffffff;
+    border: 1px solid #e5e8ec;
+    border-radius: 14px;
+    padding: 18px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    transition: transform 0.18s ease, box-shadow 0.18s ease;
+  }
+  .prd-grid-view :global(.prd-grid-card:hover) {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 24px rgba(24, 28, 31, 0.08);
+  }
+  .prd-grid-view :global(.prd-gc-head) { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  .prd-grid-view :global(.prd-gc-id) { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .prd-grid-view :global(.prd-card-thumb) {
+    width: 54px;
+    height: 54px;
+    border-radius: 10px;
+    background: #f1f4f8;
+    overflow: hidden;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+  .prd-grid-view :global(.prd-card-thumb img) { width: 100%; height: 100%; object-fit: cover; }
+  .prd-grid-view :global(.prd-gc-id h3) { font-family: var(--adm-font-display); font-size: 15px; font-weight: 700; color: #181c1f; margin: 0; }
+  .prd-grid-view :global(.prd-gc-id span) { font-size: 12px; color: #464555; }
+
+  .prd-grid-view :global(.prd-gc-metrics) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: rgba(241, 244, 248, 0.7);
+  }
+  .prd-grid-view :global(.prd-gc-metrics .lbl) { display: block; font-size: 10px; font-weight: 700; letter-spacing: 0.06em; color: #464555; }
+  .prd-grid-view :global(.prd-gc-metrics .price) { font-family: var(--adm-font-display); font-size: 18px; color: #181c1f; }
+  .prd-grid-view :global(.prd-gc-metrics .stock) { font-size: 13.5px; color: #3525cd; }
+
+  .prd-grid-view :global(.prd-gc-actions) { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+  .prd-table :global(.prd-empty-cell),
+  .prd-grid-view :global(.prd-empty-card) {
+    text-align: center;
+    padding: 36px 16px;
+    grid-column: 1 / -1;
+    background: #ffffff;
+    border-radius: 14px;
+  }
+  .prd-table :global(.prd-empty-ico),
+  .prd-grid-view :global(.prd-empty-ico) {
+    width: 48px;
+    height: 48px;
+    border-radius: 999px;
+    background: #f1f4f8;
+    color: #777587;
+    display: grid;
+    place-items: center;
+    margin: 0 auto 8px;
+  }
+  .prd-table :global(.prd-empty-box strong),
+  .prd-grid-view :global(.prd-empty-card strong) { display: block; color: #181c1f; font-size: 15px; }
+  .prd-table :global(.prd-empty-box span),
+  .prd-grid-view :global(.prd-empty-card span) { display: block; color: #464555; font-size: 13px; margin-top: 3px; }
+
+  /* ── Modal producto ── */
   #modal-producto.modal-overlay {
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 2600 !important;
+    background: rgba(24, 28, 31, 0.48);
+    backdrop-filter: blur(5px);
     align-items: flex-start;
     overflow-y: auto;
     padding: 1rem;
@@ -653,63 +1255,17 @@ const backendUrlPublico = (
     display: flex;
     flex-direction: column;
     width: min(560px, 100%);
-    max-height: calc(100vh - 2rem);
     max-height: calc(100dvh - 2rem);
     margin: auto;
+    border-radius: 16px;
+    border: 1px solid #e5e8ec;
   }
 
-  #modal-producto .modal-header,
-  #modal-producto .modal-footer {
-    flex: 0 0 auto;
-  }
+  #modal-producto .modal-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+  .prd-modal-close { border: none; background: #f1f4f8; width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; cursor: pointer; }
+  .prd-btn-save { background: #4f46e5 !important; }
+  .prd-btn-save:hover { background: #3525cd !important; }
 
-  #modal-producto .modal-body {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-  }
-
-  .tabs-productos {
-    display: flex;
-    gap: 0;
-    margin-bottom: 1rem;
-    border-bottom: 2px solid #e2e8f0;
-  }
-
-  .tab-producto {
-    padding: 0.6rem 1.4rem;
-    font-weight: 600;
-    font-size: 0.88rem;
-    border: none;
-    background: none;
-    cursor: pointer;
-    border-bottom: 2px solid transparent;
-    margin-bottom: -2px;
-    color: #94a3b8;
-    font-family: var(--fuente);
-  }
-
-  .tab-producto.tab-activo {
-    border-bottom-color: #3b82f6;
-    color: #3b82f6;
-  }
-
-  .tab-contador {
-    font-size: 0.78rem;
-    background: #f1f5f9;
-    color: #64748b;
-    border-radius: 999px;
-    padding: 1px 8px;
-    margin-left: 4px;
-  }
-
-  .tab-contador-activo {
-    background: #dbeafe;
-    color: #1d4ed8;
-  }
-
-  .prod-galeria-actual { margin: 0.75rem 0 1rem; }
   .prod-galeria-actual { margin: 0.75rem 0 1rem; }
   .prod-galeria-lista { margin-top: 0.5rem; }
   :global(.prod-carrusel) { width: 100%; }
@@ -721,36 +1277,26 @@ const backendUrlPublico = (
     width: 100%;
     height: clamp(150px, 28vh, 220px);
     overflow: hidden;
-    border: 1px solid var(--secondary-200, #e2e8f0);
+    border: 1px solid #e5e8ec;
     border-radius: 12px;
-    background: var(--white, #fff);
+    background: #ffffff;
   }
-
-  :global(.prod-carrusel-marco img) {
-    width: 100%;
-    height: 100%;
-    max-height: none;
-    padding: 0.6rem;
-    object-fit: contain;
-  }
-
+  :global(.prod-carrusel-marco img) { width: 100%; height: 100%; padding: 0.6rem; object-fit: contain; }
   :global(.prod-carrusel-nav) {
     position: absolute;
     top: 50%;
     width: 34px;
     height: 34px;
-    border: 1px solid var(--secondary-200, #e2e8f0);
+    border: 1px solid #e5e8ec;
     border-radius: 50%;
     background: rgba(255, 255, 255, 0.92);
-    color: var(--secondary-700, #334155);
+    color: #181c1f;
     font-size: 1.5rem;
     line-height: 1;
     cursor: pointer;
     transform: translateY(-50%);
     box-shadow: 0 3px 10px rgba(15, 23, 42, 0.14);
   }
-
-  :global(.prod-carrusel-nav:hover) { background: #fff; }
   :global(.prod-carrusel-anterior) { left: 0.6rem; }
   :global(.prod-carrusel-siguiente) { right: 0.6rem; }
   :global(.prod-carrusel-contador) {
@@ -764,7 +1310,6 @@ const backendUrlPublico = (
     font-size: 0.72rem;
     font-weight: 600;
   }
-
   :global(.prod-carrusel-eliminar) {
     position: absolute;
     top: 0.6rem;
@@ -774,41 +1319,18 @@ const backendUrlPublico = (
     border-radius: 8px;
     background: rgba(185, 28, 28, 0.92);
     color: #fff;
-    font: inherit;
     font-size: 0.75rem;
     font-weight: 600;
     cursor: pointer;
   }
 
-  :global(.prod-carrusel-eliminar:disabled) {
-    cursor: wait;
-    opacity: 0.65;
+  @media (max-width: 1024px) {
+    .prd-grid-view { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
 
-  :global(.prod-carrusel-deslizar-derecha) { animation: prod-deslizar-derecha 220ms ease both; }
-  :global(.prod-carrusel-deslizar-izquierda) { animation: prod-deslizar-izquierda 220ms ease both; }
-
-  @keyframes prod-deslizar-derecha {
-    from { opacity: 0.45; transform: translateX(18px); }
-    to { opacity: 1; transform: translateX(0); }
-  }
-
-  @keyframes prod-deslizar-izquierda {
-    from { opacity: 0.45; transform: translateX(-18px); }
-    to { opacity: 1; transform: translateX(0); }
-  }
-
-  @media (max-width: 540px) {
-    #modal-producto.modal-overlay { padding: 0.5rem; }
-    #modal-producto .modal-box {
-      max-height: calc(100vh - 1rem);
-      max-height: calc(100dvh - 1rem);
-    }
-    #modal-producto .modal-header,
-    #modal-producto .modal-footer,
-    #modal-producto .modal-body {
-      padding-left: 1rem;
-      padding-right: 1rem;
-    }
+  @media (max-width: 640px) {
+    .prd-grid-view { grid-template-columns: 1fr; }
+    .prd-search-box,
+    .prd-select-box { max-width: none; width: 100%; }
   }
 </style>

@@ -1,0 +1,194 @@
+---
+// src/components/comunes/ModalCerrarSesion.astro
+// Modal unificado de confirmacion de cierre de sesion (mismo diseño que Cliente)
+// reutilizable en SuperAdmin, Admin y Proveedor. Se abre disparando el evento
+// `window.dispatchEvent(new CustomEvent('georuta:abrir-logout'))`.
+
+interface Props {
+  descripcion?: string;
+  textoCancelar?: string;
+}
+
+const {
+  descripcion = 'Tus datos y herramientas de gestión seguirán disponibles cuando regreses a GeoRuta.',
+  textoCancelar = 'Seguir en el panel',
+} = Astro.props;
+---
+
+<div id="gr-modal-logout" class="gr-logout-overlay" hidden>
+  <div class="gr-logout-modal" role="dialog" aria-modal="true" aria-labelledby="gr-logout-title">
+    <div class="gr-logout-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"></path>
+      </svg>
+    </div>
+    <p class="gr-logout-eyebrow">CERRAR SESIÓN</p>
+    <h2 id="gr-logout-title">¿Nos vemos pronto?</h2>
+    <p class="gr-logout-desc">{descripcion}</p>
+    <button type="button" id="gr-confirm-logout" class="gr-logout-confirm">Sí, cerrar sesión</button>
+    <button type="button" id="gr-cancel-logout" class="gr-logout-cancel">{textoCancelar}</button>
+  </div>
+</div>
+
+<script>
+  const overlay = document.getElementById('gr-modal-logout');
+  const btnConfirm = document.getElementById('gr-confirm-logout') as HTMLButtonElement | null;
+  const btnCancel = document.getElementById('gr-cancel-logout');
+
+  function abrirModalLogout() {
+    if (overlay) overlay.hidden = false;
+  }
+
+  function cerrarModalLogout() {
+    if (overlay) overlay.hidden = true;
+  }
+
+  window.addEventListener('georuta:abrir-logout', abrirModalLogout);
+
+  btnCancel?.addEventListener('click', cerrarModalLogout);
+  overlay?.addEventListener('click', (e) => {
+    if (e.target === overlay) cerrarModalLogout();
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && overlay && !overlay.hidden) {
+      cerrarModalLogout();
+    }
+  });
+
+  btnConfirm?.addEventListener('click', async () => {
+    btnConfirm.disabled = true;
+    btnConfirm.textContent = 'Cerrando sesión...';
+    try {
+      await fetch('/api/auth/logout', { method: 'POST' });
+    } finally {
+      window.location.href = '/login';
+    }
+  });
+</script>
+
+<style>
+  @keyframes grLogoutFade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  @keyframes grLogoutPop {
+    from { opacity: 0; transform: translateY(-8px) scale(0.97); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  .gr-logout-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 3200;
+    display: grid;
+    place-items: center;
+    padding: 20px;
+    background: rgba(13, 28, 46, 0.55);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    animation: grLogoutFade 0.2s ease;
+  }
+
+  .gr-logout-overlay[hidden] {
+    display: none;
+  }
+
+  .gr-logout-modal {
+    width: min(410px, 100%);
+    padding: 34px;
+    text-align: center;
+    background: #ffffff;
+    border: 1px solid #dce4f5;
+    border-radius: 22px;
+    box-shadow: 0 25px 70px rgba(13, 28, 46, 0.24);
+    animation: grLogoutPop 0.25s ease;
+    font-family: 'Inter', system-ui, sans-serif;
+  }
+
+  .gr-logout-icon {
+    width: 56px;
+    height: 56px;
+    display: grid;
+    place-items: center;
+    margin: 0 auto 16px;
+    background: #fee2e2;
+    color: #dc2626;
+    border-radius: 50%;
+  }
+
+  .gr-logout-eyebrow {
+    font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    color: #526075;
+    text-transform: uppercase;
+    margin: 0;
+  }
+
+  .gr-logout-modal h2 {
+    font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+    font-size: 24px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    color: #0d1c2e;
+    margin: 8px 0;
+  }
+
+  .gr-logout-desc {
+    color: #526075;
+    font-size: 0.92rem;
+    line-height: 1.55;
+    margin: 0 0 22px;
+  }
+
+  .gr-logout-confirm {
+    width: 100%;
+    min-height: 46px;
+    border: 0;
+    border-radius: 12px;
+    background: #dc2626;
+    color: #ffffff;
+    font-family: 'Inter', system-ui, sans-serif;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color 0.2s ease, transform 0.2s ease;
+  }
+
+  .gr-logout-confirm:hover:not(:disabled) {
+    background: #b91c1c;
+    transform: translateY(-1px);
+  }
+
+  .gr-logout-confirm:disabled {
+    opacity: 0.7;
+    cursor: wait;
+  }
+
+  .gr-logout-cancel {
+    margin-top: 10px;
+    border: 0;
+    background: none;
+    padding: 10px 14px;
+    color: #0d1c2e;
+    font-family: 'Inter', system-ui, sans-serif;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: color 0.18s ease;
+  }
+
+  .gr-logout-cancel:hover {
+    color: #1d4ed8;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .gr-logout-overlay,
+    .gr-logout-modal {
+      animation: none !important;
+    }
+  }
+</style>

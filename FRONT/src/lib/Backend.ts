@@ -186,8 +186,13 @@ function resolverRuta(ruta: string, metodo: string, cuerpo: unknown): {
     destino === "/api/proveedor/perfil/foto" ||
     destino === "/api/superadmin/perfil/foto"
   ) {
-    destino = "/api/perfil";
-    metodoDestino = "PUT";
+    if (metodo === "DELETE") {
+      destino = "/api/perfil/foto";
+      metodoDestino = "DELETE";
+    } else {
+      destino = "/api/perfil";
+      metodoDestino = "PUT";
+    }
   }
 
   if (

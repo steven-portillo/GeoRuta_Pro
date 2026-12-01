@@ -1,43 +1,79 @@
 ---
 // src/pages/superadmin/inicio.astro
-import SuperAdminLayout from '../../layouts/SuperAdminLayout.astro';
-import InicioSuperAdmin from '../../components/superadmin/InicioSuperAdmin.astro';
-import type { MetricasSuperAdmin, EmpresaPendiente } from '../../components/superadmin/InicioSuperAdmin.astro';
-import type { EmpresaSuperAdmin } from '../../components/superadmin/EmpresasSuperAdmin.astro';
-import { llamarBackend, obtenerToken } from '../../lib/Backend';
+import SuperAdminLayout from "../../layouts/SuperAdminLayout.astro";
+import InicioSuperAdmin from "../../components/superadmin/InicioSuperAdmin.astro";
+import type {
+  MetricasSuperAdmin,
+  EmpresaPendiente,
+} from "../../components/superadmin/InicioSuperAdmin.astro";
+import type { EmpresaSuperAdmin } from "../../components/superadmin/EmpresasSuperAdmin.astro";
+import { llamarBackend, obtenerToken } from "../../lib/Backend";
 
 const token = obtenerToken(Astro.cookies);
 
 // El middleware ya protege /superadmin, pero por si acaso
-if (!token) return Astro.redirect('/login');
+if (!token) return Astro.redirect("/login");
 
-let respuestaPerfil, respuestaEmpresas, respuestaClientes;
+interface PerfilSuperAdminApi {
+  nombre?: string;
+  apellido?: string;
+  email?: string;
+  imagenUrl?: string | null;
+}
+
+interface ClienteResumenApi {
+  nombre?: string;
+  apellido?: string;
+}
+
+type ApiData<T> = { data?: T };
+
+let respuestaPerfil: Awaited<
+  ReturnType<typeof llamarBackend<ApiData<PerfilSuperAdminApi>>>
+>;
+let respuestaEmpresas: Awaited<
+  ReturnType<typeof llamarBackend<ApiData<EmpresaSuperAdmin[]>>>
+>;
+let respuestaClientes: Awaited<
+  ReturnType<typeof llamarBackend<ApiData<ClienteResumenApi[]>>>
+>;
 
 try {
   [respuestaPerfil, respuestaEmpresas, respuestaClientes] = await Promise.all([
-    llamarBackend('/api/perfil', { token }),
-    llamarBackend('/api/admin/superadmin/empresas', { token }),
-    llamarBackend('/api/admin/superadmin/clientes', { token }),
+    llamarBackend<ApiData<PerfilSuperAdminApi>>("/api/perfil", { token }),
+    llamarBackend<ApiData<EmpresaSuperAdmin[]>>(
+      "/api/admin/superadmin/empresas",
+      { token },
+    ),
+    llamarBackend<ApiData<ClienteResumenApi[]>>(
+      "/api/admin/superadmin/clientes",
+      { token },
+    ),
   ]);
 } catch (error) {
-  console.error('No se pudo conectar con el backend:', error);
-  return Astro.redirect('/login?error=servidor');
+  console.error("No se pudo conectar con el backend:", error);
+  return Astro.redirect("/login?error=servidor");
 }
 
 // Token vencido o rechazado por el backend
 if ([respuestaEmpresas, respuestaClientes].some((r) => r.status === 401)) {
-  Astro.cookies.delete('token', { path: '/' });
-  return Astro.redirect('/login?error=sesion_expirada');
+  Astro.cookies.delete("token", { path: "/" });
+  return Astro.redirect("/login?error=sesion_expirada");
 }
 
 // El rol no es SuperAdmin según el backend
 if ([respuestaEmpresas, respuestaClientes].some((r) => r.status === 403)) {
-  return Astro.redirect('/login?error=sin_permisos');
+  return Astro.redirect("/login?error=sin_permisos");
 }
 
-const perfil = respuestaPerfil.datos.data ?? { nombre: '', apellido: '' };
-const empresas = (respuestaEmpresas.datos.data ?? []) as EmpresaSuperAdmin[];
-const clientes = respuestaClientes.datos.data ?? [];
+const perfil = respuestaPerfil.datos.data ?? {
+  nombre: "",
+  apellido: "",
+  email: "",
+  imagenUrl: null,
+};
+const empresas: EmpresaSuperAdmin[] = respuestaEmpresas.datos.data ?? [];
+const clientes: ClienteResumenApi[] = respuestaClientes.datos.data ?? [];
 
 // el backend ya devuelve las empresas de la mas reciente a la mas antigua
 const inactivas = empresas.filter((e) => !e.estado);
@@ -51,18 +87,27 @@ const metricas: MetricasSuperAdmin = {
 
 // solo las 5 mas recientes; el resto se ve en la pagina de empresas
 const pendientes: EmpresaPendiente[] = inactivas.slice(0, 5);
+const clientesIniciales: string[] = clientes
+  .slice(0, 3)
+  .map(
+    (c) =>
+      `${c.nombre?.[0] ?? ""}${c.apellido?.[0] ?? ""}`.toUpperCase() || "CL",
+  );
 ---
 
 <SuperAdminLayout
   titulo="Inicio"
   vistaActual="inicio"
-  nombreAdmin={`${perfil.nombre} ${perfil.apellido}`.trim()}
+  nombreAdmin={`${perfil.nombre ?? ""} ${perfil.apellido ?? ""}`.trim()}
+  emailAdmin={perfil.email || "superadmin@georuta.co"}
   imagenUrl={perfil.imagenUrl || null}
 >
   <InicioSuperAdmin
-    nombre={perfil.nombre}
-    apellido={perfil.apellido}
+    nombre={perfil.nombre ?? ""}
+    apellido={perfil.apellido ?? ""}
     metricas={metricas}
     pendientes={pendientes}
+    empresas={empresas}
+    clientesIniciales={clientesIniciales}
   />
 </SuperAdminLayout>

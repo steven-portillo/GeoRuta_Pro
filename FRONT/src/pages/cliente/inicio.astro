@@ -10,9 +10,11 @@ if (!token) {
   return Astro.redirect("/login");
 }
 
-const [cuenta, proveedoresRes] = await Promise.all([
+const [cuenta, proveedoresRes, pedidosRes, direccionesRes] = await Promise.all([
   llamarBackend("/cliente/perfil/cuenta", { token }),
   llamarBackend("/cliente/proveedores", { token }),
+  llamarBackend("/cliente/pedidos", { token }).catch(() => ({ status: 200, datos: { data: [] } })),
+  llamarBackend("/cliente/direcciones", { token }).catch(() => ({ status: 200, datos: { data: [] } })),
 ]);
 
 if (cuenta.status === 401 || proveedoresRes.status === 401) {
@@ -20,22 +22,23 @@ if (cuenta.status === 401 || proveedoresRes.status === 401) {
   return Astro.redirect("/login?error=sesion_expirada");
 }
 
-const perfil = (cuenta.datos?.data ?? {
-  nombre: "",
-  apellido: "",
-  email: "",
-  imagenUrl: "",
-  activo: false,
-  fechaCreacion: "",
-  estadoCuenta: "—",
-}) as {
-  nombre: string;
-  apellido: string;
-  email: string;
-  imagenUrl: string;
-  activo: boolean;
-  fechaCreacion: string;
-  estadoCuenta: string;
+const rawPerfil = (cuenta.datos?.data ?? {}) as Record<string, unknown>;
+const activoCuenta = rawPerfil.activo !== undefined ? Boolean(Number(rawPerfil.activo)) : true;
+const perfil = {
+  nombre: String(rawPerfil.nombre ?? ""),
+  apellido: String(rawPerfil.apellido ?? ""),
+  email: String(rawPerfil.email ?? ""),
+  imagenUrl: String(rawPerfil.imagenUrl ?? rawPerfil.imagen_url ?? ""),
+  activo: activoCuenta,
+  fechaCreacion: String(rawPerfil.fechaCreacion ?? rawPerfil.fecha_creacion ?? ""),
+  estadoCuenta: String(rawPerfil.estadoCuenta ?? (activoCuenta ? "Cuenta activa" : "Cuenta inactiva")),
+  esGoogle: Boolean(rawPerfil.esGoogle),
+  totalPedidos: Array.isArray((pedidosRes.datos as { data?: unknown[] })?.data)
+    ? ((pedidosRes.datos as { data: unknown[] }).data).length
+    : 0,
+  totalDirecciones: Array.isArray((direccionesRes.datos as { data?: unknown[] })?.data)
+    ? ((direccionesRes.datos as { data: unknown[] }).data).length
+    : 0,
 };
 
 const proveedores = ((proveedoresRes.datos?.data ?? []) as {

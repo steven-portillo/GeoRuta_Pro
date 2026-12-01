@@ -1,7 +1,8 @@
 ---
 // src/components/superadmin/EmpresasSuperAdmin.astro
-// gestion global de empresas: lista con busqueda y filtro por estado, y activar/desactivar.
-// las filas llegan renderizadas por ssr; el js solo filtra y cambia el estado de la fila
+// Directorio maestro de empresas SuperAdmin OS: KPIs tacticos, barra de filtros + vista tabla/tarjetas,
+// exportacion CSV real, paginacion cliente, mapa geografico Duitama y actividad reciente con datos reales.
+import 'leaflet/dist/leaflet.css';
 
 export interface EmpresaSuperAdmin {
   idEmpresa: number;
@@ -27,143 +28,481 @@ function formatearFecha(valor: string | null): string {
   return fecha.toLocaleDateString('es-CO', { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
+function inicialesEmpresa(nombre: string): string {
+  const partes = nombre.trim().split(/\s+/).filter(Boolean);
+  if (partes.length >= 2) return `${partes[0][0]}${partes[1][0]}`.toUpperCase();
+  return nombre.slice(0, 2).toUpperCase() || 'EM';
+}
+
 const activas = empresas.filter((e) => e.estado).length;
+const inactivas = empresas.length - activas;
+const pctActivas = empresas.length > 0 ? Math.round((activas / empresas.length) * 100) : 0;
+const recientes = empresas.slice(0, 3);
 ---
 
-<div class="encabezado-sec">
-  <div>
-    <span class="titulo-sec">Empresas registradas</span>
-    <p class="emp-resumen">
-      <span id="contador-visibles">{empresas.length}</span> de {empresas.length} ·
-      <span id="contador-activas">{activas}</span> activas
-    </p>
-  </div>
-</div>
+<div class="emp-page-stack">
+  <!-- ══ 1. CABECERA EJECUTIVA + ACCIONES ══ -->
+  <section class="emp-hero-header">
+    <div class="emp-hero-glow emp-glow-1" aria-hidden="true"></div>
+    <div class="emp-hero-glow emp-glow-2" aria-hidden="true"></div>
 
-<div class="barra-filtros">
-  <input
-    class="input-busqueda"
-    type="text"
-    id="buscar-empresa"
-    placeholder="Buscar por empresa o administrador..."
-    style="width:300px"
-  />
-  <select class="input-busqueda" id="filtro-estado" style="width:170px">
-    <option value="">Todos los estados</option>
-    <option value="1">Activas</option>
-    <option value="0">Inactivas</option>
-  </select>
-</div>
+    <div class="emp-title-col">
+      <div class="emp-eyebrow-row">
+        <span class="emp-eyebrow">
+          <span class="emp-eyebrow-dot"></span>
+          SuperAdmin • Directorio Maestro
+        </span>
+        <span class="emp-root-chip">Nivel 0 (Root)</span>
+      </div>
 
-<div class="panel-card">
-  <table class="tabla-admin">
-    <thead>
-      <tr>
-        <th>Empresa</th>
-        <th>Administrador</th>
-        <th>Registro</th>
-        <th>Estado</th>
-        <th>Acciones</th>
-      </tr>
-    </thead>
-    <tbody id="tbody-empresas">
-      {
-        empresas.map((e) => (
-          <tr
-            class="fila-empresa"
-            data-id={e.idEmpresa}
-            data-nombre={e.nombre}
-            data-estado={e.estado ? '1' : '0'}
-            data-texto={`${e.nombre} ${e.adminNombre} ${e.adminEmail}`.toLowerCase()}
-          >
-            <td>
-              <div class="emp-celda">
-                <div class="emp-logo">
-                  {e.logoUrl ? <img src={e.logoUrl} alt={e.nombre} /> : e.nombre.charAt(0).toUpperCase()}
-                </div>
-                <div class="emp-textos">
-                  <div class="emp-nombre">{e.nombre}</div>
-                  {e.descripcion && <div class="emp-desc">{e.descripcion}</div>}
-                </div>
-              </div>
-            </td>
-            <td>
-              <div class="emp-nombre">{e.adminNombre}</div>
-              <div class="emp-desc">{e.adminEmail}</div>
-            </td>
-            <td>{formatearFecha(e.fechaCreacion)}</td>
-            <td>
-              <span class={`badge estado-badge ${e.estado ? 'badge-verde' : 'badge-amber'}`}>
-                {e.estado ? 'Activa' : 'Inactiva'}
+      <div class="emp-heading-row">
+        <h1>Gestión de Empresas</h1>
+        <span class="emp-live-summary" id="emp-live-summary">
+          <span id="contador-activas">{activas}</span> activas • <span id="contador-inactivas-head">{inactivas}</span> pendientes
+        </span>
+      </div>
+
+      <p class="emp-subtitle">
+        Control centralizado de organizaciones aliadas, visibilidad en el catálogo de clientes y administradores con privilegios de operación.
+      </p>
+    </div>
+
+    <div class="emp-actions-col">
+      <button type="button" class="emp-btn-csv" id="btn-export-csv">
+        <span class="material-symbols-outlined">download</span>
+        <span>Exportar CSV</span>
+      </button>
+      <a href="/registro-empresa" class="emp-btn-new">
+        <span class="material-symbols-outlined">add_business</span>
+        <span>+ Nueva Empresa</span>
+      </a>
+    </div>
+  </section>
+
+  <!-- ══ 2. 3 TARJETAS KPI TÁCTICAS (CLICABLES PARA FILTRAR) ══ -->
+  <section class="emp-kpi-grid">
+    <button type="button" class="emp-kpi-card" data-quick-filter="">
+      <div class="emp-kpi-top">
+        <div class="emp-kpi-left">
+          <div class="emp-kpi-ico blue">
+            <span class="material-symbols-outlined">domain</span>
+          </div>
+          <div>
+            <div class="emp-kpi-num-row">
+              <span class="emp-kpi-num">{empresas.length}</span>
+              <span class="emp-kpi-chip green">
+                <span class="material-symbols-outlined">trending_up</span>
+                {pctActivas}% cap
               </span>
-            </td>
-            <td>
-              <button class={`btn-toggle-empresa ${e.estado ? 'btn-peligro' : 'btn-primario'}`} type="button">
-                {e.estado ? 'Desactivar' : 'Activar'}
-              </button>
+            </div>
+            <span class="emp-kpi-title">Empresas registradas</span>
+          </div>
+        </div>
+        <span class="emp-kpi-dot blue"></span>
+      </div>
+      <div class="emp-kpi-foot">
+        <span>Licencias globales asignadas</span>
+        <strong class="tertiary">Directorio activo</strong>
+      </div>
+    </button>
+
+    <button type="button" class="emp-kpi-card" data-quick-filter="1">
+      <div class="emp-kpi-top">
+        <div class="emp-kpi-left">
+          <div class="emp-kpi-ico green">
+            <span class="material-symbols-outlined">verified</span>
+          </div>
+          <div>
+            <div class="emp-kpi-num-row">
+              <span class="emp-kpi-num green" id="kpi-emp-activas">{activas}</span>
+              <span class="emp-kpi-chip green">
+                <span class="sa-ping-badge sm" aria-hidden="true">
+                  <span class="sa-ping-ring"></span>
+                  <span class="sa-ping-core"></span>
+                </span>
+                Operativas
+              </span>
+            </div>
+            <span class="emp-kpi-title">Activas en catálogo</span>
+          </div>
+        </div>
+        <span class="material-symbols-outlined emp-kpi-sideico green">sync</span>
+      </div>
+      <div class="emp-kpi-foot">
+        <span>Visibles para clientes</span>
+        <strong class="green" id="kpi-emp-pct">{pctActivas}% online</strong>
+      </div>
+    </button>
+
+    <button type="button" class="emp-kpi-card" data-quick-filter="0">
+      <div class="emp-kpi-top">
+        <div class="emp-kpi-left">
+          <div class="emp-kpi-ico slate">
+            <span class="material-symbols-outlined">hourglass_empty</span>
+          </div>
+          <div>
+            <div class="emp-kpi-num-row">
+              <span class="emp-kpi-num" id="kpi-emp-inactivas">{inactivas}</span>
+              <span class="emp-kpi-chip neutral" id="kpi-emp-badge-inact">
+                {inactivas === 0 ? 'Sin pendientes' : 'Por revisar'}
+              </span>
+            </div>
+            <span class="emp-kpi-title">Inactivas / por aprobar</span>
+          </div>
+        </div>
+        <span class="material-symbols-outlined emp-kpi-sideico">done_all</span>
+      </div>
+      <div class="emp-kpi-foot">
+        <span>Cola de verificación</span>
+        <strong id="kpi-emp-espera">{inactivas} en espera</strong>
+      </div>
+    </button>
+  </section>
+
+  <!-- ══ 3. BARRA DE FILTROS & SELECTOR DE VISTA ══ -->
+  <section class="emp-toolbelt">
+    <div class="emp-toolbelt-top">
+      <div class="emp-search-box">
+        <span class="material-symbols-outlined emp-search-ico">search</span>
+        <input
+          type="text"
+          id="buscar-empresa"
+          placeholder="Buscar por empresa, administrador o correo..."
+          autocomplete="off"
+        />
+        <kbd>Ctrl K</kbd>
+      </div>
+
+      <div class="emp-toolbelt-controls">
+        <div class="emp-select-wrap">
+          <select id="filtro-estado" aria-label="Filtrar por estado">
+            <option value="">Todos los estados ({empresas.length})</option>
+            <option value="1">Activas ({activas})</option>
+            <option value="0">Inactivas ({inactivas})</option>
+          </select>
+          <span class="material-symbols-outlined">expand_more</span>
+        </div>
+
+        <div class="emp-view-toggle" role="group" aria-label="Modo de visualización">
+          <button type="button" id="view-table-btn" class="is-active" title="Vista tabla">
+            <span class="material-symbols-outlined">table_rows</span>
+          </button>
+          <button type="button" id="view-grid-btn" title="Vista tarjetas">
+            <span class="material-symbols-outlined">grid_view</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="emp-toolbelt-foot">
+      <div class="emp-results-meta">
+        <span class="lbl">MOSTRANDO:</span>
+        <strong><span id="contador-visibles">{empresas.length}</span> de {empresas.length} empresas</strong>
+        <span class="sep">•</span>
+        <span class="green" id="emp-pct-label">{pctActivas}% operativas en el catálogo</span>
+      </div>
+      <button type="button" class="emp-refresh-btn" id="btn-refresh-empresas">
+        <span class="material-symbols-outlined">refresh</span>
+        <span>Actualizar lista</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- ══ 4. TABLA MAESTRA DE EMPRESAS (Y VISTA TARJETAS) ══ -->
+  <section class="emp-table-card" id="emp-table-container">
+    <div class="emp-table-scroll">
+      <table class="emp-table">
+        <thead>
+          <tr>
+            <th>Empresa</th>
+            <th>Administrador Asignado</th>
+            <th>Fecha de Registro</th>
+            <th>Estado</th>
+            <th style="text-align:right">Acciones</th>
+          </tr>
+        </thead>
+        <tbody id="tbody-empresas">
+          {
+            empresas.map((e, idx) => (
+              <tr
+                class="fila-empresa"
+                data-id={e.idEmpresa}
+                data-nombre={e.nombre}
+                data-admin={e.adminNombre}
+                data-email={e.adminEmail}
+                data-fecha={formatearFecha(e.fechaCreacion)}
+                data-estado={e.estado ? '1' : '0'}
+                data-texto={`${e.nombre} ${e.descripcion ?? ''} ${e.adminNombre} ${e.adminEmail}`.toLowerCase()}
+              >
+                <td>
+                  <div class="emp-celda">
+                    <div class={`emp-logo tone-${idx % 4}`}>
+                      {e.logoUrl ? (
+                        <img src={e.logoUrl} alt={e.nombre} />
+                      ) : (
+                        <span>{inicialesEmpresa(e.nombre)}</span>
+                      )}
+                    </div>
+                    <div class="emp-textos">
+                      <div class="emp-name-line">
+                        <span class="emp-nombre">{e.nombre}</span>
+                        {e.estado && (
+                          <span class="material-symbols-outlined emp-verified-ico" title="Empresa activa verificada">
+                            verified
+                          </span>
+                        )}
+                      </div>
+                      <div class="emp-desc">{e.descripcion || 'Comercio aliado en GeoRuta'}</div>
+                    </div>
+                  </div>
+                </td>
+                <td>
+                  <div class="emp-textos">
+                    <div class="emp-admin-name">{e.adminNombre || 'Sin administrador'}</div>
+                    {e.adminEmail ? (
+                      <a class="emp-admin-email" href={`mailto:${e.adminEmail}`}>
+                        {e.adminEmail}
+                      </a>
+                    ) : (
+                      <span class="emp-desc">—</span>
+                    )}
+                  </div>
+                </td>
+                <td>
+                  <div class="emp-date-col">
+                    <span class="emp-date-main">{formatearFecha(e.fechaCreacion)}</span>
+                    <span class="emp-date-sub">Registro verificado</span>
+                  </div>
+                </td>
+                <td>
+                  <span class={`emp-status-pill estado-badge ${e.estado ? 'is-active' : 'is-inactive'}`}>
+                    <span class="dot"></span>
+                    <span class="txt">{e.estado ? 'Activa' : 'Inactiva'}</span>
+                  </span>
+                </td>
+                <td style="text-align:right">
+                  <div class="emp-row-actions">
+                    <button
+                      class={`btn-toggle-empresa ${e.estado ? 'is-danger' : 'is-approve'}`}
+                      type="button"
+                    >
+                      {e.estado ? 'Desactivar' : 'Activar'}
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            ))
+          }
+          <tr id="fila-vacia" style={empresas.length ? 'display:none' : ''}>
+            <td colspan="5" class="emp-empty-cell">
+              {empresas.length ? 'No se encontraron empresas con ese filtro.' : 'Aún no hay empresas registradas.'}
             </td>
           </tr>
-        ))
-      }
-      <tr id="fila-vacia" style={empresas.length ? 'display:none' : ''}>
-        <td colspan="5" style="text-align:center;color:#94a3b8;padding:2rem">
-          {empresas.length ? 'No se encontraron empresas con ese filtro.' : 'Aún no hay empresas registradas.'}
-        </td>
-      </tr>
-    </tbody>
-  </table>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Pie con paginación cliente -->
+    <div class="emp-table-footer">
+      <div class="emp-pag-left">
+        <span>Filas por página:</span>
+        <select id="emp-page-size" aria-label="Filas por página">
+          <option value="10" selected>10</option>
+          <option value="25">25</option>
+          <option value="50">50</option>
+        </select>
+        <span class="sep">|</span>
+        <span id="emp-page-info">Página 1 de 1</span>
+      </div>
+      <div class="emp-pag-btns">
+        <button type="button" id="emp-pag-prev" disabled aria-label="Página anterior">
+          <span class="material-symbols-outlined">chevron_left</span>
+        </button>
+        <span class="emp-pag-current" id="emp-pag-num">1</span>
+        <button type="button" id="emp-pag-next" disabled aria-label="Página siguiente">
+          <span class="material-symbols-outlined">chevron_right</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══ 5. BLOQUE INFERIOR: DISTRIBUCIÓN GEOGRÁFICA + REGISTROS RECIENTES ══ -->
+  <section class="emp-bottom-grid">
+    <div class="emp-geo-card">
+      <div class="emp-geo-head">
+        <div class="emp-geo-title-wrap">
+          <div class="emp-geo-ico">
+            <span class="material-symbols-outlined">share_location</span>
+          </div>
+          <div>
+            <h3>Distribución Geográfica de Empresas</h3>
+            <p>Hub central Duitama, Boyacá • Cobertura urbana y entregas locales</p>
+          </div>
+        </div>
+        <span class="emp-geo-badge">
+          <span class="sa-os-root-dot"></span>
+          <span id="geo-activas-cnt">{activas}</span> empresas activas
+        </span>
+      </div>
+
+      <div class="emp-geo-map-wrap">
+        <div id="emp-geo-map" class="emp-geo-map"></div>
+        <div class="emp-geo-overlay">
+          <div class="emp-geo-node">
+            <span class="sa-ping-badge sm" aria-hidden="true">
+              <span class="sa-ping-ring"></span>
+              <span class="sa-ping-core"></span>
+            </span>
+            <strong>Nodo Principal: Duitama</strong>
+            <span class="coords">LAT 5.8268 • LON -73.0332</span>
+          </div>
+          <a href="/superadmin/inicio" class="emp-geo-link">Ver Panel Global</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="emp-recent-card">
+      <div class="emp-recent-head">
+        <div class="emp-recent-title">
+          <span class="material-symbols-outlined">security</span>
+          <h3>Empresas Recientes</h3>
+        </div>
+        <span class="emp-recent-tag">Directorio real</span>
+      </div>
+
+      <div class="emp-recent-list">
+        {
+          recientes.length === 0 ? (
+            <p class="emp-empty-mini">Sin registros recientes.</p>
+          ) : (
+            recientes.map((item) => (
+              <div class="emp-recent-item">
+                <span class={`material-symbols-outlined emp-recent-ico ${item.estado ? 'green' : 'amber'}`}>
+                  {item.estado ? 'verified' : 'pending_actions'}
+                </span>
+                <div class="emp-recent-body">
+                  <strong>{item.nombre}</strong>
+                  <span>{item.adminEmail || item.adminNombre} • {formatearFecha(item.fechaCreacion)}</span>
+                </div>
+              </div>
+            ))
+          )
+        }
+      </div>
+
+      <a href="/superadmin/clientes" class="emp-recent-foot">
+        <span>Ir al directorio de clientes</span>
+        <span class="material-symbols-outlined">arrow_forward</span>
+      </a>
+    </div>
+  </section>
 </div>
 
 <script>
+  import L from 'leaflet';
+
   const cuerpo = document.getElementById('tbody-empresas');
   const buscador = document.getElementById('buscar-empresa') as HTMLInputElement | null;
   const filtroEstado = document.getElementById('filtro-estado') as HTMLSelectElement | null;
   const filaVacia = document.getElementById('fila-vacia');
   const contadorVisibles = document.getElementById('contador-visibles');
   const contadorActivas = document.getElementById('contador-activas');
+  const tableContainer = document.getElementById('emp-table-container');
+
+  const pageSizeSel = document.getElementById('emp-page-size') as HTMLSelectElement | null;
+  const pageInfo = document.getElementById('emp-page-info');
+  const pageNum = document.getElementById('emp-pag-num');
+  const btnPrev = document.getElementById('emp-pag-prev') as HTMLButtonElement | null;
+  const btnNext = document.getElementById('emp-pag-next') as HTMLButtonElement | null;
+
+  let paginaActual = 1;
 
   const filas = () => Array.from(document.querySelectorAll<HTMLTableRowElement>('.fila-empresa'));
 
-  function aplicarFiltros() {
+  // Lee ?estado=0 o ?estado=1 si se navegó desde Inicio
+  const params = new URLSearchParams(window.location.search);
+  const estadoInicial = params.get('estado');
+  if (filtroEstado && (estadoInicial === '0' || estadoInicial === '1')) {
+    filtroEstado.value = estadoInicial;
+  }
+
+  function aplicarFiltros(resetPagina = true) {
+    if (resetPagina) paginaActual = 1;
     const texto = buscador?.value.toLowerCase().trim() ?? '';
     const estado = filtroEstado?.value ?? '';
-    let visibles = 0;
+    const porPagina = Number(pageSizeSel?.value ?? 10) || 10;
 
+    const coincidentes: HTMLTableRowElement[] = [];
     for (const fila of filas()) {
       const coincide =
-        (!texto || (fila.dataset.texto ?? '').includes(texto)) && (!estado || fila.dataset.estado === estado);
-      fila.style.display = coincide ? '' : 'none';
-      if (coincide) visibles++;
+        (!texto || (fila.dataset.texto ?? '').includes(texto)) &&
+        (!estado || fila.dataset.estado === estado);
+      if (coincide) coincidentes.push(fila);
+      fila.style.display = 'none';
     }
 
-    if (contadorVisibles) contadorVisibles.textContent = String(visibles);
-    // la fila de "sin resultados" solo tiene sentido si hay filas y ninguna coincide
-    if (filaVacia && filas().length) filaVacia.style.display = visibles === 0 ? '' : 'none';
+    const totalPaginas = Math.max(1, Math.ceil(coincidentes.length / porPagina));
+    if (paginaActual > totalPaginas) paginaActual = totalPaginas;
+
+    const inicio = (paginaActual - 1) * porPagina;
+    const fin = inicio + porPagina;
+    coincidentes.slice(inicio, fin).forEach((f) => {
+      f.style.display = '';
+    });
+
+    if (contadorVisibles) contadorVisibles.textContent = String(coincidentes.length);
+    if (filaVacia && filas().length) filaVacia.style.display = coincidentes.length === 0 ? '' : 'none';
+    if (pageInfo) pageInfo.textContent = `Página ${paginaActual} de ${totalPaginas}`;
+    if (pageNum) pageNum.textContent = String(paginaActual);
+    if (btnPrev) btnPrev.disabled = paginaActual <= 1;
+    if (btnNext) btnNext.disabled = paginaActual >= totalPaginas;
   }
 
   function contarActivas() {
-    if (contadorActivas) {
-      contadorActivas.textContent = String(filas().filter((f) => f.dataset.estado === '1').length);
-    }
+    const todas = filas();
+    const total = todas.length;
+    const nActivas = todas.filter((f) => f.dataset.estado === '1').length;
+    const nInactivas = total - nActivas;
+    const pct = total > 0 ? Math.round((nActivas / total) * 100) : 0;
+
+    if (contadorActivas) contadorActivas.textContent = String(nActivas);
+    const elInactHead = document.getElementById('contador-inactivas-head');
+    const kpiAct = document.getElementById('kpi-emp-activas');
+    const kpiInact = document.getElementById('kpi-emp-inactivas');
+    const kpiPct = document.getElementById('kpi-emp-pct');
+    const kpiEspera = document.getElementById('kpi-emp-espera');
+    const kpiBadge = document.getElementById('kpi-emp-badge-inact');
+    const pctLabel = document.getElementById('emp-pct-label');
+    const geoCnt = document.getElementById('geo-activas-cnt');
+
+    if (elInactHead) elInactHead.textContent = String(nInactivas);
+    if (kpiAct) kpiAct.textContent = String(nActivas);
+    if (kpiInact) kpiInact.textContent = String(nInactivas);
+    if (kpiPct) kpiPct.textContent = `${pct}% online`;
+    if (kpiEspera) kpiEspera.textContent = `${nInactivas} en espera`;
+    if (kpiBadge) kpiBadge.textContent = nInactivas === 0 ? 'Sin pendientes' : 'Por revisar';
+    if (pctLabel) pctLabel.textContent = `${pct}% operativas en el catálogo`;
+    if (geoCnt) geoCnt.textContent = String(nActivas);
   }
 
-  // refleja el nuevo estado en la fila sin recargar la pagina
   function pintarEstado(fila: HTMLTableRowElement, activa: boolean) {
     fila.dataset.estado = activa ? '1' : '0';
 
     const badge = fila.querySelector('.estado-badge');
     if (badge) {
-      badge.textContent = activa ? 'Activa' : 'Inactiva';
-      badge.className = `badge estado-badge ${activa ? 'badge-verde' : 'badge-amber'}`;
+      badge.className = `emp-status-pill estado-badge ${activa ? 'is-active' : 'is-inactive'}`;
+      const txt = badge.querySelector('.txt');
+      if (txt) txt.textContent = activa ? 'Activa' : 'Inactiva';
     }
 
     const boton = fila.querySelector<HTMLButtonElement>('.btn-toggle-empresa');
     if (boton) {
       boton.textContent = activa ? 'Desactivar' : 'Activar';
-      boton.className = `btn-toggle-empresa ${activa ? 'btn-peligro' : 'btn-primario'}`;
+      boton.className = `btn-toggle-empresa ${activa ? 'is-danger' : 'is-approve'}`;
     }
   }
 
+  // Toggle activar/desactivar empresa (backend real)
   cuerpo?.addEventListener('click', async (evento) => {
     const boton = (evento.target as HTMLElement).closest<HTMLButtonElement>('.btn-toggle-empresa');
     const fila = boton?.closest<HTMLTableRowElement>('.fila-empresa');
@@ -194,7 +533,7 @@ const activas = empresas.filter((e) => e.estado).length;
       if (data.success) {
         pintarEstado(fila, activar);
         contarActivas();
-        aplicarFiltros();
+        aplicarFiltros(false);
       } else {
         alert(data.message ?? 'No fue posible cambiar el estado.');
         boton.textContent = textoOriginal;
@@ -207,17 +546,877 @@ const activas = empresas.filter((e) => e.estado).length;
     }
   });
 
-  buscador?.addEventListener('input', aplicarFiltros);
-  filtroEstado?.addEventListener('change', aplicarFiltros);
+  // Clic en tarjetas KPI para filtrar rápido
+  document.querySelectorAll<HTMLButtonElement>('.emp-kpi-card[data-quick-filter]').forEach((card) => {
+    card.addEventListener('click', () => {
+      if (!filtroEstado) return;
+      filtroEstado.value = card.dataset.quickFilter ?? '';
+      aplicarFiltros(true);
+    });
+  });
+
+  // Alternar vista tabla / tarjetas
+  const btnTable = document.getElementById('view-table-btn');
+  const btnGrid = document.getElementById('view-grid-btn');
+  btnTable?.addEventListener('click', () => {
+    tableContainer?.classList.remove('is-grid-mode');
+    btnTable.classList.add('is-active');
+    btnGrid?.classList.remove('is-active');
+  });
+  btnGrid?.addEventListener('click', () => {
+    tableContainer?.classList.add('is-grid-mode');
+    btnGrid.classList.add('is-active');
+    btnTable?.classList.remove('is-active');
+  });
+
+  // Exportar CSV con datos reales
+  document.getElementById('btn-export-csv')?.addEventListener('click', () => {
+    const csvRows = [['Empresa', 'Administrador', 'Correo', 'Registro', 'Estado']];
+    for (const fila of filas()) {
+      if (fila.style.display === 'none') continue;
+      const escapar = (v: string) => `"${v.replace(/"/g, '""')}"`;
+      csvRows.push([
+        escapar(fila.dataset.nombre ?? ''),
+        escapar(fila.dataset.admin ?? ''),
+        escapar(fila.dataset.email ?? ''),
+        escapar(fila.dataset.fecha ?? ''),
+        escapar(fila.dataset.estado === '1' ? 'Activa' : 'Inactiva'),
+      ]);
+    }
+    const blob = new Blob([csvRows.map((r) => r.join(',')).join('\n')], {
+      type: 'text/csv;charset=utf-8;',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'georuta_empresas_directorio.csv';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  });
+
+  // Actualizar página con micro-animación
+  document.getElementById('btn-refresh-empresas')?.addEventListener('click', (e) => {
+    const icon = (e.currentTarget as HTMLElement).querySelector('.material-symbols-outlined');
+    icon?.classList.add('emp-spin');
+    setTimeout(() => location.reload(), 350);
+  });
+
+  // Paginación y filtros
+  buscador?.addEventListener('input', () => aplicarFiltros(true));
+  filtroEstado?.addEventListener('change', () => aplicarFiltros(true));
+  pageSizeSel?.addEventListener('change', () => aplicarFiltros(true));
+  btnPrev?.addEventListener('click', () => {
+    if (paginaActual > 1) {
+      paginaActual--;
+      aplicarFiltros(false);
+    }
+  });
+  btnNext?.addEventListener('click', () => {
+    paginaActual++;
+    aplicarFiltros(false);
+  });
+
+  aplicarFiltros(true);
+
+  // Mapa Leaflet real en bloque inferior (Duitama)
+  const geoMapEl = document.getElementById('emp-geo-map');
+  if (geoMapEl) {
+    const duitama: [number, number] = [5.8268, -73.0332];
+    const map = L.map(geoMapEl, {
+      center: duitama,
+      zoom: 13,
+      zoomControl: false,
+      attributionControl: false,
+    });
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18 }).addTo(map);
+
+    const hubs: Array<[number, number]> = [
+      [5.8268, -73.0332],
+      [5.832, -73.027],
+      [5.821, -73.039],
+    ];
+    hubs.forEach((pos) => {
+      const icon = L.divIcon({
+        className: 'sa-map-pulse-marker',
+        html: '<span style="background:#006c49"></span><i style="background:#006c49"></i>',
+        iconSize: [16, 16],
+        iconAnchor: [8, 8],
+      });
+      L.marker(pos, { icon }).addTo(map);
+    });
+  }
 </script>
 
 <style>
-  .emp-resumen { font-size: 0.78rem; color: var(--gris-500); margin-top: 2px; }
+  .emp-page-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    width: 100%;
+  }
+
+  /* ── 1. Cabecera ejecutiva ── */
+  .emp-hero-header {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    padding-top: 4px;
+  }
+
+  .emp-hero-glow {
+    position: absolute;
+    border-radius: 999px;
+    filter: blur(48px);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .emp-glow-1 { width: 320px; height: 140px; top: -40px; left: -20px; background: rgba(0, 74, 198, 0.06); }
+  .emp-glow-2 { width: 280px; height: 120px; top: -30px; right: 60px; background: rgba(0, 108, 73, 0.06); }
+
+  .emp-title-col,
+  .emp-actions-col {
+    position: relative;
+    z-index: 1;
+  }
+
+  .emp-eyebrow-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+
+  .emp-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: #004ac6;
+  }
+
+  .emp-eyebrow-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: #004ac6;
+  }
+
+  .emp-root-chip {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #e5eeff;
+    color: #434655;
+    font-size: 10px;
+    font-weight: 600;
+  }
+
+  .emp-heading-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 10px;
+  }
+
+  .emp-heading-row h1 {
+    font-family: var(--sa-font-display);
+    font-size: clamp(22px, 2.3vw, 28px);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: #0b1c30;
+    margin: 0;
+  }
+
+  .emp-live-summary {
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: rgba(108, 248, 187, 0.35);
+    border: 1px solid rgba(0, 108, 73, 0.22);
+    color: #006c49;
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .emp-subtitle {
+    margin: 5px 0 0;
+    font-size: 12.5px;
+    color: #475569;
+  }
+
+  .emp-actions-col {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .emp-btn-csv,
+  .emp-btn-new {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 16px;
+    border-radius: 12px;
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+    transition: transform 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease, filter 0.18s ease;
+  }
+
+  .emp-btn-csv {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    color: #0b1c30;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+  }
+
+  .emp-btn-csv .material-symbols-outlined { font-size: 18px; color: #005a89; }
+  .emp-btn-csv:hover { background: #eff4ff; transform: translateY(-1px); }
+
+  .emp-btn-new {
+    background: linear-gradient(90deg, #2563eb, #004ac6);
+    border: none;
+    color: #ffffff;
+    font-weight: 700;
+    box-shadow: 0 6px 18px rgba(37, 99, 235, 0.28);
+  }
+
+  .emp-btn-new .material-symbols-outlined { font-size: 19px; }
+  .emp-btn-new:hover { filter: brightness(1.08); transform: translateY(-1px); }
+
+  /* ── 2. 3 KPI Cards ── */
+  .emp-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .emp-kpi-card {
+    text-align: left;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    padding: 20px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    cursor: pointer;
+    transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+    font-family: inherit;
+  }
+
+  .emp-kpi-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 10px 26px rgba(15, 23, 42, 0.08);
+    border-color: #cbd5e1;
+  }
+
+  .emp-kpi-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .emp-kpi-left {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .emp-kpi-ico {
+    width: 48px;
+    height: 48px;
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    transition: transform 0.2s ease;
+  }
+
+  .emp-kpi-card:hover .emp-kpi-ico { transform: scale(1.08); }
+  .emp-kpi-ico .material-symbols-outlined { font-size: 25px; }
+  .emp-kpi-ico.blue { background: #e5eeff; color: #004ac6; }
+  .emp-kpi-ico.green { background: rgba(108, 248, 187, 0.3); color: #006c49; }
+  .emp-kpi-ico.slate { background: #e5eeff; color: #005a89; }
+
+  .emp-kpi-num-row {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+
+  .emp-kpi-num {
+    font-family: var(--sa-font-display);
+    font-size: 32px;
+    font-weight: 700;
+    color: #0b1c30;
+    line-height: 1.05;
+  }
+
+  .emp-kpi-num.green { color: #006c49; }
+
+  .emp-kpi-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 600;
+  }
+
+  .emp-kpi-chip .material-symbols-outlined { font-size: 12px; }
+  .emp-kpi-chip.green { background: rgba(108, 248, 187, 0.35); color: #006c49; }
+  .emp-kpi-chip.neutral { background: #f1f5f9; border: 1px solid #e2e8f0; color: #475569; }
+
+  .emp-kpi-title {
+    display: block;
+    margin-top: 3px;
+    font-family: var(--sa-font-display);
+    font-size: 14px;
+    font-weight: 600;
+    color: #0b1c30;
+  }
+
+  .emp-kpi-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 999px;
+    background: rgba(0, 74, 198, 0.45);
+  }
+
+  .emp-kpi-sideico { font-size: 18px; color: #737686; }
+  .emp-kpi-sideico.green { color: rgba(0, 108, 73, 0.65); }
+
+  .emp-kpi-foot {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(226, 232, 240, 0.75);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    color: #475569;
+  }
+
+  .emp-kpi-foot strong { font-size: 12px; color: #0b1c30; }
+  .emp-kpi-foot strong.tertiary { color: #005a89; }
+  .emp-kpi-foot strong.green { color: #006c49; }
+
+  /* ── 3. Barra de filtros ── */
+  .emp-toolbelt {
+    background: rgba(255, 255, 255, 0.94);
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    padding: 16px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .emp-toolbelt-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .emp-search-box {
+    position: relative;
+    flex: 1;
+    min-width: 240px;
+  }
+
+  .emp-search-ico {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 20px;
+    color: #737686;
+    pointer-events: none;
+  }
+
+  .emp-search-box input {
+    width: 100%;
+    height: 42px;
+    padding: 0 64px 0 40px;
+    border-radius: 11px;
+    border: 1px solid #e2e8f0;
+    background: #f1f5f9;
+    color: #0b1c30;
+    font-size: 13.5px;
+    font-family: inherit;
+    transition: background-color 0.16s ease, border-color 0.16s ease;
+  }
+
+  .emp-search-box input:focus {
+    outline: none;
+    background: #ffffff;
+    border-color: #004ac6;
+  }
+
+  .emp-search-box kbd {
+    position: absolute;
+    right: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    padding: 2px 6px;
+    border-radius: 6px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    font-size: 10px;
+    color: #737686;
+    pointer-events: none;
+  }
+
+  .emp-toolbelt-controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .emp-select-wrap {
+    position: relative;
+  }
+
+  .emp-select-wrap select {
+    appearance: none;
+    height: 42px;
+    padding: 0 34px 0 14px;
+    border-radius: 11px;
+    border: 1px solid #e2e8f0;
+    background: #f1f5f9;
+    color: #0b1c30;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+  }
+
+  .emp-select-wrap select:focus { outline: none; border-color: #004ac6; }
+
+  .emp-select-wrap .material-symbols-outlined {
+    position: absolute;
+    right: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 18px;
+    color: #737686;
+    pointer-events: none;
+  }
+
+  .emp-view-toggle {
+    display: inline-flex;
+    padding: 3px;
+    border-radius: 11px;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    gap: 3px;
+  }
+
+  .emp-view-toggle button {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    border: none;
+    background: transparent;
+    color: #475569;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    transition: background-color 0.16s ease, color 0.16s ease;
+  }
+
+  .emp-view-toggle button.is-active {
+    background: #ffffff;
+    color: #004ac6;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+  }
+
+  .emp-toolbelt-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11px;
+    color: #475569;
+  }
+
+  .emp-results-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .emp-results-meta .lbl { font-weight: 700; color: #737686; letter-spacing: 0.05em; }
+  .emp-results-meta strong { color: #0b1c30; }
+  .emp-results-meta .green { color: #006c49; font-weight: 600; }
+
+  .emp-refresh-btn {
+    border: none;
+    background: transparent;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: #475569;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .emp-refresh-btn:hover { color: #004ac6; }
+  .emp-refresh-btn .material-symbols-outlined { font-size: 15px; }
+
+  @keyframes empSpin { to { transform: rotate(360deg); } }
+  .emp-spin { animation: empSpin 0.55s linear infinite; }
+
+  /* ── 4. Tabla maestra ── */
+  .emp-table-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    overflow: hidden;
+  }
+
+  .emp-table-scroll {
+    width: 100%;
+    overflow-x: auto;
+  }
+
+  .emp-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+  }
+
+  .emp-table thead th {
+    padding: 13px 16px;
+    background: #f1f5f9;
+    border-bottom: 1px solid #e2e8f0;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #434655;
+  }
+
+  .emp-table tbody td {
+    padding: 14px 16px;
+    border-bottom: 1px solid #e2e8f0;
+    vertical-align: middle;
+  }
+
+  .emp-table tbody tr:hover {
+    background: rgba(239, 244, 255, 0.65);
+  }
+
+  .emp-table tbody tr:last-child td { border-bottom: none; }
+
   .emp-celda { display: flex; align-items: center; gap: 12px; }
-  .emp-logo { width: 40px; height: 40px; border-radius: 10px; background: linear-gradient(135deg, var(--azul-600), var(--violeta-600)); color: white; font-weight: 700; display: flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0; }
-  .emp-logo img { width: 100%; height: 100%; object-fit: contain; background: white; }
+
+  .emp-logo {
+    width: 42px;
+    height: 42px;
+    border-radius: 11px;
+    font-family: var(--sa-font-display);
+    font-weight: 800;
+    font-size: 13px;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+
+  .emp-logo.tone-0 { background: #ffdad6; color: #ba1a1a; }
+  .emp-logo.tone-1 { background: #cce5ff; color: #005a89; }
+  .emp-logo.tone-2 { background: rgba(108, 248, 187, 0.35); color: #006c49; }
+  .emp-logo.tone-3 { background: #dbe1ff; color: #004ac6; }
+
+  .emp-logo img { width: 100%; height: 100%; object-fit: contain; background: #ffffff; }
+
   .emp-textos { min-width: 0; }
-  .emp-nombre { font-weight: 700; color: var(--gris-800); }
-  .emp-desc { font-size: 0.75rem; color: var(--gris-500); max-width: 320px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .btn-toggle-empresa { cursor: pointer; font-size: 0.78rem; }
+  .emp-name-line { display: flex; align-items: center; gap: 5px; }
+  .emp-nombre { font-family: var(--sa-font-display); font-size: 14.5px; font-weight: 700; color: #0b1c30; }
+  .emp-verified-ico { font-size: 16px; color: #004ac6; }
+  .emp-desc { font-size: 12px; color: #475569; max-width: 300px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .emp-admin-name { font-size: 13px; font-weight: 600; color: #0b1c30; }
+  .emp-admin-email { font-size: 12px; color: #005a89; text-decoration: none; font-weight: 500; }
+  .emp-admin-email:hover { text-decoration: underline; }
+
+  .emp-date-col { display: flex; flex-direction: column; }
+  .emp-date-main { font-size: 12.5px; font-weight: 600; color: #0b1c30; }
+  .emp-date-sub { font-size: 10.5px; color: #737686; }
+
+  .emp-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .emp-status-pill .dot { width: 6px; height: 6px; border-radius: 999px; }
+  .emp-status-pill.is-active { background: rgba(108, 248, 187, 0.35); color: #006c49; }
+  .emp-status-pill.is-active .dot { background: #006c49; }
+  .emp-status-pill.is-inactive { background: rgba(245, 158, 11, 0.16); color: #b45309; }
+  .emp-status-pill.is-inactive .dot { background: #f59e0b; }
+
+  .emp-row-actions { display: flex; justify-content: flex-end; gap: 6px; }
+
+  .btn-toggle-empresa {
+    padding: 6px 12px;
+    border-radius: 8px;
+    border: none;
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color 0.16s ease, color 0.16s ease;
+  }
+
+  .btn-toggle-empresa.is-danger { background: rgba(255, 218, 214, 0.45); color: #ba1a1a; }
+  .btn-toggle-empresa.is-danger:hover { background: #ffdad6; color: #93000a; }
+  .btn-toggle-empresa.is-approve { background: rgba(108, 248, 187, 0.35); color: #006c49; }
+  .btn-toggle-empresa.is-approve:hover { background: #006c49; color: #ffffff; }
+
+  .emp-empty-cell { text-align: center; padding: 32px !important; color: #737686; }
+
+  /* Modo tarjetas cuando se pulsa grid_view */
+  .emp-table-card.is-grid-mode thead { display: none; }
+  .emp-table-card.is-grid-mode tbody {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+    gap: 14px;
+    padding: 16px;
+  }
+  .emp-table-card.is-grid-mode tr.fila-empresa {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 16px;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    background: #f8fafc;
+  }
+  .emp-table-card.is-grid-mode tbody td {
+    padding: 0;
+    border: none;
+    text-align: left !important;
+  }
+  .emp-table-card.is-grid-mode .emp-row-actions { justify-content: flex-start; }
+
+  /* Footer paginación */
+  .emp-table-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 16px;
+    background: rgba(241, 245, 249, 0.75);
+    border-top: 1px solid #e2e8f0;
+    font-size: 11.5px;
+    color: #475569;
+  }
+
+  .emp-pag-left { display: flex; align-items: center; gap: 8px; }
+  .emp-pag-left select {
+    padding: 3px 8px;
+    border-radius: 7px;
+    border: 1px solid #e2e8f0;
+    background: #ffffff;
+    color: #0b1c30;
+    font-size: 11.5px;
+  }
+
+  .emp-pag-btns { display: flex; align-items: center; gap: 6px; }
+  .emp-pag-btns button {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    border: 1px solid #e2e8f0;
+    background: #ffffff;
+    color: #0b1c30;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+  }
+  .emp-pag-btns button:disabled { opacity: 0.45; cursor: not-allowed; }
+  .emp-pag-current {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    background: #2563eb;
+    color: #eeefff;
+    font-size: 12px;
+    font-weight: 700;
+    display: grid;
+    place-items: center;
+  }
+
+  /* ── 5. Sección inferior (Mapa + Recientes) ── */
+  .emp-bottom-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .emp-geo-card,
+  .emp-recent-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    padding: 18px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 14px;
+  }
+
+  .emp-geo-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .emp-geo-title-wrap { display: flex; align-items: center; gap: 10px; }
+  .emp-geo-ico {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    background: #e5eeff;
+    color: #004ac6;
+    display: grid;
+    place-items: center;
+  }
+  .emp-geo-title-wrap h3 { font-family: var(--sa-font-display); font-size: 14.5px; font-weight: 700; color: #0b1c30; margin: 0; }
+  .emp-geo-title-wrap p { font-size: 11.5px; color: #475569; margin: 2px 0 0; }
+
+  .emp-geo-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(108, 248, 187, 0.35);
+    color: #006c49;
+    font-size: 11.5px;
+    font-weight: 700;
+  }
+
+  .emp-geo-map-wrap {
+    position: relative;
+    height: 220px;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid #e2e8f0;
+    background: #eff4ff;
+  }
+
+  .emp-geo-map { width: 100%; height: 100%; z-index: 1; }
+
+  .emp-geo-overlay {
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    z-index: 400;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .emp-geo-node {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 11px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(8px);
+    border: 1px solid #e2e8f0;
+    font-size: 11px;
+    color: #0b1c30;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+  }
+
+  .emp-geo-node .coords { color: #005a89; font-weight: 600; }
+
+  .emp-geo-link {
+    padding: 6px 11px;
+    border-radius: 8px;
+    background: #2563eb;
+    color: #eeefff;
+    font-size: 11px;
+    font-weight: 700;
+    text-decoration: none;
+  }
+
+  /* Recientes */
+  .emp-recent-head { display: flex; align-items: center; justify-content: space-between; }
+  .emp-recent-title { display: flex; align-items: center; gap: 7px; }
+  .emp-recent-title .material-symbols-outlined { color: #006c49; font-size: 20px; }
+  .emp-recent-title h3 { font-family: var(--sa-font-display); font-size: 14.5px; font-weight: 700; color: #0b1c30; margin: 0; }
+  .emp-recent-tag { font-size: 10.5px; color: #737686; }
+
+  .emp-recent-list { display: flex; flex-direction: column; gap: 10px; my: auto; }
+  .emp-recent-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px;
+    border-radius: 11px;
+    background: #f1f5f9;
+    border: 1px solid rgba(226, 232, 240, 0.8);
+  }
+
+  .emp-recent-ico { font-size: 18px; margin-top: 1px; }
+  .emp-recent-ico.green { color: #006c49; }
+  .emp-recent-ico.amber { color: #d97706; }
+
+  .emp-recent-body { min-width: 0; }
+  .emp-recent-body strong { display: block; font-size: 12px; color: #0b1c30; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .emp-recent-body span { display: block; font-size: 10.5px; color: #737686; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .emp-recent-foot {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #004ac6;
+    text-decoration: none;
+    padding-top: 4px;
+  }
+
+  .emp-recent-foot .material-symbols-outlined { font-size: 15px; }
+  .emp-empty-mini { font-size: 12px; color: #737686; text-align: center; padding: 14px 0; }
+
+  @media (max-width: 1024px) {
+    .emp-kpi-grid,
+    .emp-bottom-grid {
+      grid-template-columns: 1fr;
+    }
+  }
 </style>

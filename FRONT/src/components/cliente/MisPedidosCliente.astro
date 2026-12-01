@@ -1,4 +1,4 @@
-﻿---
+---
 // src/components/cliente/MisPedidosCliente.astro
 
 interface Metricas {
@@ -80,31 +80,7 @@ const pedidoActivoCancelado = pedidoActivo ? normalizar(pedidoActivo.estado) ===
 ---
 
 <main class="mis-pedidos">
-<!-- ── metricas ── -->
-<div class="grilla-metricas">
-  <div class="metrica-card">
-    <div class="metrica-valor">{metricas.total}</div>
-    <div class="metrica-label">Pedidos totales</div>
-  </div>
-  <div class="metrica-card" style={`background:${COLORES_ESTADO['en transito'].fondo}`}>
-    <div class="metrica-valor" style={`color:${COLORES_ESTADO['en transito'].acento}`}>{metricas.enTransito}</div>
-    <div class="metrica-label">En tránsito</div>
-  </div>
-  <div class="metrica-card" style={`background:${COLORES_ESTADO.entregado.fondo}`}>
-    <div class="metrica-valor" style={`color:${COLORES_ESTADO.entregado.acento}`}>{metricas.entregados}</div>
-    <div class="metrica-label">Entregados</div>
-  </div>
-  <div class="metrica-card">
-    <div class="metrica-valor">{metricas.esteMes}</div>
-    <div class="metrica-label">Este mes</div>
-  </div>
-  <div class="metrica-card">
-    <div class="metrica-valor">${metricas.totalGastado.toLocaleString('es-CO')}</div>
-    <div class="metrica-label">Total gastado</div>
-  </div>
-</div>
-
-<!-- ── pedido activo destacado ── -->
+<!-- ── 1. pedido activo destacado (primero) ── -->
 {pedidoActivo && (
   <div class="seccion-activo">
     <div class="encabezado-seccion">
@@ -146,10 +122,15 @@ const pedidoActivoCancelado = pedidoActivo ? normalizar(pedidoActivo.estado) ===
   </div>
 )}
 
-<!-- ── historial ── -->
+<!-- ── 2. historial de pedidos ── -->
 <div class="seccion-historial">
   <div class="encabezado-seccion">
     <span class="titulo-seccion">Historial de pedidos</span>
+    {pedidos.length > 0 && (
+      <span class="contador-historial" id="contador-historial">
+        {pedidos.length} {pedidos.length === 1 ? 'pedido' : 'pedidos'}
+      </span>
+    )}
   </div>
 
   {pedidos.length === 0 ? (
@@ -158,53 +139,227 @@ const pedidoActivoCancelado = pedidoActivo ? normalizar(pedidoActivo.estado) ===
       <a href="/cliente/catalogo" class="enlace-catalogo">Ir al catálogo →</a>
     </div>
   ) : (
-    <div class="grilla-pedidos" id="grilla-pedidos">
-      {pedidos.map((pedido) => {
-        const color = colorDeEstado(pedido.estado);
-        return (
-                    <a class="tarjeta-pedido" href={`/cliente/pedidos/${pedido.id}`}>
-            <div class="pedido-encabezado">
-              {pedido.empresaLogo ? (
-                <img src={pedido.empresaLogo} alt={pedido.empresa} class="pedido-logo" data-fallback="empresa" />
-              ) : null}
-              <div class="pedido-logo-placeholder" style={`display:${pedido.empresaLogo ? 'none' : 'flex'}`}>
-                {pedido.empresa.charAt(0).toUpperCase()}
-              </div>
-              <div class="pedido-info-top">
-                <div class="pedido-empresa">{pedido.empresa}</div>
-                <div class="pedido-fecha">{formatearFecha(pedido.fecha)}</div>
-              </div>
-              <div class="badge-estado" style={`background:${color.fondo};color:${color.acento}`}>
-                {pedido.estado}
-              </div>
-            </div>
+    <>
+      <div class="historial-filtros">
+        <label class="historial-busqueda">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m16 16 4.5 4.5"></path></svg>
+          <input
+            type="text"
+            id="filtro-pedidos-buscar"
+            class="historial-input"
+            placeholder="Buscar por empresa, dirección o #pedido..."
+            autocomplete="off"
+          />
+        </label>
+        <select id="filtro-pedidos-estado" class="historial-select" aria-label="Filtrar por estado">
+          <option value="">Todos los estados</option>
+          <option value="pendiente">Pendiente</option>
+          <option value="en preparacion">En preparación</option>
+          <option value="en transito">En tránsito</option>
+          <option value="entregado">Entregado</option>
+          <option value="cancelado">Cancelado</option>
+        </select>
+        <select id="filtro-pedidos-pago" class="historial-select" aria-label="Filtrar por pago">
+          <option value="">Todos los pagos</option>
+          <option value="pagado">Pagados</option>
+          <option value="pendiente">Pago pendiente</option>
+        </select>
+      </div>
 
-            <div class="pedido-direccion">📍 {pedido.direccion}</div>
-
-            <div class="pedido-pie">
-              <div class="pedido-items">{pedido.totalItems} producto(s)</div>
-              <div class="pedido-pago">
-                {pedido.pagoConfirmado ? (
-                  <span class="pago-ok">✓ Pagado</span>
-                ) : (
-                  <span class="pago-pendiente">Pago pendiente</span>
-                )}
+      <div class="grilla-pedidos" id="grilla-pedidos">
+        {pedidos.map((pedido) => {
+          const color = colorDeEstado(pedido.estado);
+          return (
+            <a
+              class="tarjeta-pedido"
+              href={`/cliente/pedidos/${pedido.id}`}
+              data-estado={normalizar(pedido.estado)}
+              data-pagado={pedido.pagoConfirmado ? 'pagado' : 'pendiente'}
+              data-busqueda={normalizar(`#ped-${pedido.id} ${pedido.id} ${pedido.empresa} ${pedido.direccion}`)}
+            >
+              <div class="pedido-encabezado">
+                {pedido.empresaLogo ? (
+                  <img src={pedido.empresaLogo} alt={pedido.empresa} class="pedido-logo" data-fallback="empresa" />
+                ) : null}
+                <div class="pedido-logo-placeholder" style={`display:${pedido.empresaLogo ? 'none' : 'flex'}`}>
+                  {pedido.empresa.charAt(0).toUpperCase()}
+                </div>
+                <div class="pedido-info-top">
+                  <div class="pedido-empresa">{pedido.empresa}</div>
+                  <div class="pedido-fecha">{formatearFecha(pedido.fecha)}</div>
+                </div>
+                <div class="badge-estado" style={`background:${color.fondo};color:${color.acento}`}>
+                  {pedido.estado}
+                </div>
               </div>
-              <div class="pedido-total">${pedido.total.toLocaleString('es-CO')}</div>
-            </div>
-          </a>
-        );
-      })}
-    </div>
+
+              <div class="pedido-direccion">📍 {pedido.direccion}</div>
+
+              <div class="pedido-pie">
+                <div class="pedido-items">{pedido.totalItems} producto(s)</div>
+                <div class="pedido-pago">
+                  {pedido.pagoConfirmado ? (
+                    <span class="pago-ok">✓ Pagado</span>
+                  ) : (
+                    <span class="pago-pendiente">Pago pendiente</span>
+                  )}
+                </div>
+                <div class="pedido-total">${pedido.total.toLocaleString('es-CO')}</div>
+              </div>
+            </a>
+          );
+        })}
+      </div>
+
+      <div class="historial-vacio" id="historial-sin-resultados" hidden>
+        <p>No encontramos pedidos con esos filtros.</p>
+      </div>
+
+      <div class="paginacion-historial" id="paginacion-historial" role="navigation" aria-label="Paginación del historial" hidden></div>
+    </>
   )}
+</div>
+
+<!-- ── 3. resumen / metricas (al final) ── -->
+<div class="seccion-metricas-final">
+  <div class="encabezado-seccion">
+    <span class="titulo-seccion">Resumen de tus pedidos</span>
+  </div>
+  <div class="grilla-metricas">
+    <div class="metrica-card">
+      <div class="metrica-valor">{metricas.total}</div>
+      <div class="metrica-label">Pedidos totales</div>
+    </div>
+    <div class="metrica-card" style={`background:${COLORES_ESTADO['en transito'].fondo}`}>
+      <div class="metrica-valor" style={`color:${COLORES_ESTADO['en transito'].acento}`}>{metricas.enTransito}</div>
+      <div class="metrica-label">En tránsito</div>
+    </div>
+    <div class="metrica-card" style={`background:${COLORES_ESTADO.entregado.fondo}`}>
+      <div class="metrica-valor" style={`color:${COLORES_ESTADO.entregado.acento}`}>{metricas.entregados}</div>
+      <div class="metrica-label">Entregados</div>
+    </div>
+    <div class="metrica-card">
+      <div class="metrica-valor">{metricas.esteMes}</div>
+      <div class="metrica-label">Este mes</div>
+    </div>
+    <div class="metrica-card">
+      <div class="metrica-valor">${metricas.totalGastado.toLocaleString('es-CO')}</div>
+      <div class="metrica-label">Total gastado</div>
+    </div>
+  </div>
 </div>
 </main>
 
 
 <script>
-  
+  const PEDIDOS_POR_PAGINA = 9;
+  let paginaActual = 1;
+
+  const grilla = document.getElementById('grilla-pedidos');
+  const tarjetas = Array.from(document.querySelectorAll<HTMLElement>('#grilla-pedidos .tarjeta-pedido'));
+  const inputBuscar = document.getElementById('filtro-pedidos-buscar') as HTMLInputElement | null;
+  const selectEstado = document.getElementById('filtro-pedidos-estado') as HTMLSelectElement | null;
+  const selectPago = document.getElementById('filtro-pedidos-pago') as HTMLSelectElement | null;
+  const contadorEl = document.getElementById('contador-historial');
+  const sinResultadosEl = document.getElementById('historial-sin-resultados');
+  const paginacionEl = document.getElementById('paginacion-historial');
+
+  function normalizarTexto(texto: string): string {
+    return texto
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim();
+  }
+
+  function renderizarPaginacion(total: number, totalPaginas: number): void {
+    if (!paginacionEl) return;
+    if (total <= 0 || totalPaginas <= 1) {
+      paginacionEl.hidden = true;
+      paginacionEl.innerHTML = '';
+      return;
+    }
+
+    const inicio = (paginaActual - 1) * PEDIDOS_POR_PAGINA + 1;
+    const fin = Math.min(total, paginaActual * PEDIDOS_POR_PAGINA);
+
+    const paginas: (number | string)[] = [];
+    for (let i = 1; i <= totalPaginas; i++) {
+      if (i === 1 || i === totalPaginas || Math.abs(i - paginaActual) <= 1) {
+        paginas.push(i);
+      } else if (paginas[paginas.length - 1] !== '...') {
+        paginas.push('...');
+      }
+    }
+
+    paginacionEl.hidden = false;
+    paginacionEl.innerHTML = `
+      <span class="mp-pag-resumen">Mostrando <strong>${inicio}–${fin}</strong> de <strong>${total}</strong> ${total === 1 ? 'pedido' : 'pedidos'}</span>
+      <div class="mp-pag-controles">
+        <button type="button" class="mp-pag-btn" data-pag="${paginaActual - 1}" ${paginaActual <= 1 ? 'disabled' : ''}>← Anterior</button>
+        ${paginas
+          .map((item) =>
+            item === '...'
+              ? '<span class="mp-pag-ellipsis">…</span>'
+              : `<button type="button" class="mp-pag-btn ${item === paginaActual ? 'is-active' : ''}" data-pag="${item}">${item}</button>`,
+          )
+          .join('')}
+        <button type="button" class="mp-pag-btn" data-pag="${paginaActual + 1}" ${paginaActual >= totalPaginas ? 'disabled' : ''}>Siguiente →</button>
+      </div>`;
+
+    paginacionEl.querySelectorAll<HTMLButtonElement>('button[data-pag]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const destino = Number(btn.dataset.pag);
+        if (!Number.isFinite(destino) || destino < 1 || destino > totalPaginas || destino === paginaActual) return;
+        paginaActual = destino;
+        aplicarFiltrosYPaginacion(false);
+        document.querySelector('.historial-filtros')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
+    });
+  }
+
+  function aplicarFiltrosYPaginacion(reiniciarPagina = true): void {
+    if (!tarjetas.length) return;
+    if (reiniciarPagina) paginaActual = 1;
+
+    const texto = normalizarTexto(inputBuscar?.value ?? '');
+    const estado = selectEstado?.value ?? '';
+    const pago = selectPago?.value ?? '';
+
+    const coincidentes = tarjetas.filter((card) => {
+      const okTexto = !texto || (card.dataset.busqueda ?? '').includes(texto);
+      const okEstado = !estado || card.dataset.estado === estado;
+      const okPago = !pago || card.dataset.pagado === pago;
+      return okTexto && okEstado && okPago;
+    });
+
+    const total = coincidentes.length;
+    const totalPaginas = Math.max(1, Math.ceil(total / PEDIDOS_POR_PAGINA));
+    if (paginaActual > totalPaginas) paginaActual = totalPaginas;
+
+    const inicio = (paginaActual - 1) * PEDIDOS_POR_PAGINA;
+    const visibles = new Set(coincidentes.slice(inicio, inicio + PEDIDOS_POR_PAGINA));
+
+    tarjetas.forEach((card) => {
+      card.style.display = visibles.has(card) ? '' : 'none';
+    });
+
+    if (contadorEl) {
+      contadorEl.textContent = `${total} ${total === 1 ? 'pedido' : 'pedidos'}`;
+    }
+    if (sinResultadosEl) {
+      sinResultadosEl.hidden = total > 0;
+    }
+
+    renderizarPaginacion(total, totalPaginas);
+  }
+
+  inputBuscar?.addEventListener('input', () => aplicarFiltrosYPaginacion(true));
+  selectEstado?.addEventListener('change', () => aplicarFiltrosYPaginacion(true));
+  selectPago?.addEventListener('change', () => aplicarFiltrosYPaginacion(true));
+
   // logo de empresa roto -> placeholder con inicial (igual patron que el catalogo)
-  document.getElementById('grilla-pedidos')?.addEventListener(
+  grilla?.addEventListener(
     'error',
     (evento) => {
       const img = evento.target as HTMLImageElement;
@@ -216,6 +371,7 @@ const pedidoActivoCancelado = pedidoActivo ? normalizar(pedidoActivo.estado) ===
     true,
   );
 
+  aplicarFiltrosYPaginacion(true);
 </script>
 
 <style>
@@ -681,4 +837,338 @@ const pedidoActivoCancelado = pedidoActivo ? normalizar(pedidoActivo.estado) ===
     }
   }
 
+  /* ══════════════════════════════════════════════════════════
+     REDISEÑO PEDIDOS (Alineado con Landing, métricas al final #12)
+     ══════════════════════════════════════════════════════════ */
+  :global(.zona-contenido:has(.mis-pedidos)) {
+    max-width: 100%;
+    padding: clamp(20px, 2.5vw, 34px) clamp(18px, 3.5vw, 52px) 64px;
+  }
+
+  .seccion-activo,
+  .seccion-historial {
+    margin-bottom: 28px;
+  }
+
+  .seccion-metricas-final {
+    margin-top: 8px;
+  }
+
+  .titulo-seccion {
+    font-family: var(--cli-font-display);
+    font-size: 1.4rem;
+    font-weight: 800;
+    letter-spacing: -0.025em;
+    color: var(--cli-ink, #0d1c2e);
+  }
+
+  .tarjeta-activo {
+    background: linear-gradient(135deg, #ffffff 0%, #f4f7ff 100%);
+    border: 1px solid var(--cli-border, #dce4f5);
+    border-left: 4px solid var(--cli-brand, #1d4ed8);
+    border-radius: 22px;
+    padding: 26px 28px;
+    box-shadow: var(--cli-shadow-sm);
+    transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+  }
+
+  .tarjeta-activo:hover {
+    transform: translateY(-3px);
+    border-color: var(--cli-brand, #1d4ed8);
+    box-shadow: var(--cli-shadow-md);
+  }
+
+  .activo-empresa {
+    font-family: var(--cli-font-display);
+    font-size: 1.45rem;
+    font-weight: 800;
+    color: var(--cli-ink, #0d1c2e);
+  }
+
+  .activo-productos {
+    font-size: 0.94rem;
+    color: var(--cli-muted, #526075);
+  }
+
+  .paso-tracking.completado:not(:last-child)::after {
+    background: var(--cli-brand, #1d4ed8);
+  }
+
+  .paso-punto {
+    width: 24px;
+    height: 24px;
+    background: #ffffff;
+    border: 2px solid #cbd5e1;
+    box-shadow: none;
+  }
+
+  .paso-tracking:not(:last-child)::after {
+    top: 11px;
+    height: 3px;
+    background: #dbe4f5;
+  }
+
+  .paso-tracking.completado .paso-punto {
+    background: var(--cli-brand, #1d4ed8);
+    border-color: var(--cli-brand, #1d4ed8);
+  }
+
+  .paso-tracking.actual .paso-punto {
+    background: var(--cli-live-bright, #10b981);
+    border-color: var(--cli-live-bright, #10b981);
+    animation: cliPulseLive 2s infinite;
+  }
+
+  .paso-label {
+    font-size: 0.84rem;
+    margin-top: 2px;
+  }
+
+  .activo-pie {
+    margin-top: 18px;
+    padding: 14px 18px;
+    border-top: none;
+    border-radius: 14px;
+    background: #ffffff;
+    border: 1px solid var(--cli-border, #dce4f5);
+  }
+
+  .activo-direccion {
+    font-size: 0.92rem;
+    color: var(--cli-ink-soft, #334155);
+  }
+
+  .activo-total {
+    font-size: 1.35rem;
+    font-weight: 800;
+    color: var(--cli-brand-dark, #0037b0);
+  }
+
+  .grilla-pedidos {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr));
+    gap: 16px;
+  }
+
+  .tarjeta-pedido {
+    background: #ffffff;
+    border: 1px solid var(--cli-border, #dce4f5);
+    border-radius: 18px;
+    padding: 18px 20px;
+    box-shadow: var(--cli-shadow-xs);
+    transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+  }
+
+  .tarjeta-pedido:hover {
+    transform: translateY(-3px);
+    border-color: var(--cli-brand, #1d4ed8);
+    box-shadow: var(--cli-shadow-sm);
+  }
+
+  .pedido-empresa {
+    font-size: 1.02rem;
+  }
+
+  .pedido-fecha,
+  .pedido-direccion,
+  .pedido-items {
+    font-size: 0.88rem;
+  }
+
+  .pedido-total {
+    font-size: 1.08rem;
+    color: var(--cli-brand-dark, #0037b0);
+  }
+
+  .grilla-metricas {
+    margin-bottom: 0;
+  }
+
+  .metrica-card {
+    background: #ffffff !important;
+    border: 1px solid var(--cli-border, #dce4f5);
+    border-radius: 18px;
+    box-shadow: var(--cli-shadow-xs);
+    text-align: left;
+    padding: 18px 22px;
+    transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+  }
+
+  .metrica-card:hover {
+    transform: translateY(-3px);
+    border-color: var(--cli-brand, #1d4ed8);
+    box-shadow: var(--cli-shadow-sm);
+  }
+
+  .metrica-valor {
+    font-family: var(--cli-font-display);
+    font-size: 1.85rem;
+  }
+
+  .metrica-label {
+    font-size: 0.8rem;
+  }
+
+  /* ── Filtros y paginación del historial (estilo Catálogo) ── */
+  .contador-historial {
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1d4ed8;
+    font-size: 0.78rem;
+    font-weight: 700;
+  }
+
+  .historial-filtros {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 8px;
+    margin-bottom: 18px;
+    border-radius: 16px;
+    background: #ffffff;
+    border: 1px solid var(--cli-border, #dce4f5);
+    box-shadow: var(--cli-shadow-xs);
+  }
+
+  .historial-busqueda {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1;
+    min-width: 220px;
+    padding: 0 12px;
+    min-height: 42px;
+    border-radius: 12px;
+    background: #f4f7ff;
+    color: #64748b;
+    border: 1px solid transparent;
+    transition: border-color 0.18s ease, background-color 0.18s ease;
+  }
+
+  .historial-busqueda:focus-within {
+    background: #ffffff;
+    border-color: var(--cli-brand, #1d4ed8);
+    box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.1);
+  }
+
+  .historial-busqueda svg {
+    width: 17px;
+    height: 17px;
+    flex-shrink: 0;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+  }
+
+  .historial-input {
+    width: 100%;
+    border: none;
+    background: transparent;
+    color: #0d1c2e;
+    font: inherit;
+    font-size: 0.9rem;
+    outline: none;
+  }
+
+  .historial-select {
+    min-height: 42px;
+    padding: 0 14px;
+    border-radius: 12px;
+    border: 1px solid transparent;
+    background: #f4f7ff;
+    color: #0d1c2e;
+    font: inherit;
+    font-size: 0.88rem;
+    font-weight: 600;
+    cursor: pointer;
+    outline: none;
+    transition: border-color 0.18s ease, background-color 0.18s ease;
+  }
+
+  .historial-select:focus {
+    background: #ffffff;
+    border-color: var(--cli-brand, #1d4ed8);
+    box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.1);
+  }
+
+  .historial-vacio[hidden] {
+    display: none;
+  }
+
+  .paginacion-historial {
+    margin-top: 20px;
+    padding: 13px 18px;
+    border-radius: 16px;
+    background: #ffffff;
+    border: 1px solid var(--cli-border, #dce4f5);
+    box-shadow: var(--cli-shadow-xs);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .paginacion-historial[hidden] {
+    display: none;
+  }
+
+  .paginacion-historial :global(.mp-pag-resumen) {
+    font-size: 0.84rem;
+    color: #526075;
+  }
+
+  .paginacion-historial :global(.mp-pag-resumen strong) {
+    color: #0d1c2e;
+    font-weight: 700;
+  }
+
+  .paginacion-historial :global(.mp-pag-controles) {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .paginacion-historial :global(.mp-pag-btn) {
+    min-width: 36px;
+    height: 36px;
+    padding: 0 11px;
+    border-radius: 10px;
+    border: 1px solid #dce4f5;
+    background: #f8faff;
+    color: #334155;
+    font: inherit;
+    font-size: 0.82rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+  }
+
+  .paginacion-historial :global(.mp-pag-btn:hover:not(:disabled):not(.is-active)) {
+    background: #eff4ff;
+    border-color: #1d4ed8;
+    color: #0037b0;
+  }
+
+  .paginacion-historial :global(.mp-pag-btn.is-active) {
+    background: #1d4ed8;
+    border-color: #1d4ed8;
+    color: #ffffff;
+    box-shadow: 0 4px 12px rgba(29, 78, 216, 0.25);
+  }
+
+  .paginacion-historial :global(.mp-pag-btn:disabled) {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .paginacion-historial :global(.mp-pag-ellipsis) {
+    padding: 0 4px;
+    color: #94a3b8;
+    font-weight: 700;
+  }
 </style>

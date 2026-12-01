@@ -45,7 +45,13 @@ export class PedidoProveedor {
       `SELECT p.id_pedido AS id, p.total, p.fecha_pedido AS fecha,
               ep.nombre_estado AS estado,
               CONCAT(c.nombre, ' ', c.apellido) AS cliente,
-              c.email AS clienteEmail, d.alias AS alias,
+              c.email AS clienteEmail,
+              CASE
+                WHEN REPLACE(LOWER(ep.nombre_estado), 'á', 'a') IN ('entregado', 'cancelado')
+                THEN NULL
+                ELSE c.telefono
+              END AS clienteTelefono,
+              d.alias AS alias,
               d.direccion_texto AS direccion,
               d.latitud, d.longitud, e.nombre AS empresa,
               (SELECT GROUP_CONCAT(CONCAT(dp.cantidad, ' x ', pr.nombre)
@@ -107,7 +113,9 @@ export class PedidoProveedor {
         };
       }
 
-      if (nuevoEstado === "Entregado" && pedido.metodo_pago === "contra_entrega") {
+      const requiereCodigo =
+        pedido.metodo_pago === "contra_entrega" || Boolean(pedido.codigo_entrega);
+      if (nuevoEstado === "Entregado" && requiereCodigo) {
         if (!codigo) {
           await conexion.execute("ROLLBACK");
           return {
@@ -214,7 +222,7 @@ export class PedidoProveedor {
           id_pedido,
         ],
       );
-      if (nuevoEstado === "Entregado" && pedido.metodo_pago === "contra_entrega") {
+      if (nuevoEstado === "Entregado" && requiereCodigo) {
         await conexion.execute(
           `UPDATE asignacion_pedido
            SET codigo_entrega = NULL, intentos_codigo = 0

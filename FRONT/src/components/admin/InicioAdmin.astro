@@ -1,8 +1,8 @@
 ---
 // src/components/admin/InicioAdmin.astro
-// panel de inicio del admin — puerto de Views/Admin/Inicio.cshtml (saludo + metricas + accesos rapidos)
-// nombre, apellido y metricas ya llegan resueltos por ssr desde admin/inicio.astro, no hay
-// fetch del lado del cliente como en el original (cargarDatosInicioAdmin) salvo el saludo por hora
+// Panel de inicio de Administrador con paleta índigo/slate/menta de referencia:
+// hero degradado índigo (sin botón de nuevo pedido), 4 KPIs con barra superior y animación,
+// analítica operativa semanal + resumen en tiempo real y 4 tarjetas de acceso rápido.
 
 export interface MetricasInicio {
   productos: number;
@@ -14,122 +14,695 @@ export interface MetricasInicio {
 interface Props {
   nombre: string;
   apellido: string;
+  empresaNombre?: string;
   metricas: MetricasInicio;
 }
 
-const { nombre, apellido, metricas } = Astro.props;
+const { nombre, apellido, empresaNombre = 'Tu Empresa', metricas } = Astro.props;
+const nombreCompleto = `${nombre} ${apellido}`.trim() || 'Administrador';
+const totalPedidosActivos = metricas.pendientes + metricas.enTransito;
 ---
 
-<!-- saludo personalizado -->
-<div class="admin-saludo-banner">
-  <div>
-    <p class="admin-saludo-hora" id="saludo-admin">¡Hola!</p>
-    <h1 class="admin-saludo-nombre">
-      <span>{nombre}</span> <span style="opacity:0.7">{apellido}</span> 👋
-    </h1>
-    <p class="admin-saludo-sub">
-      Gestiona tu empresa desde aquí. Productos, pedidos y repartidores bajo control.
-    </p>
-  </div>
-</div>
+<div class="adm-inicio-stack">
+  <!-- ══ 1. WELCOME HERO BANNER (ÍNDIGO, SIN BOTÓN DE NUEVO PEDIDO) ══ -->
+  <section class="adm-hero-banner">
+    <div class="adm-hero-orb orb-1" aria-hidden="true"></div>
+    <div class="adm-hero-orb orb-2" aria-hidden="true"></div>
 
-<!-- metricas rapidas -->
-<div class="grilla-metricas">
-  <div class="metrica-card">
-    <div class="metrica-label">Productos activos</div>
-    <div class="metrica-valor">{metricas.productos}</div>
-    <div class="metrica-sub">en tu catálogo</div>
-  </div>
-  <div class="metrica-card accent-amber">
-    <div class="metrica-label">Pedidos pendientes</div>
-    <div class="metrica-valor">{metricas.pendientes}</div>
-    <div class="metrica-sub">requieren acción</div>
-  </div>
-  <div class="metrica-card accent-azul">
-    <div class="metrica-label">En tránsito</div>
-    <div class="metrica-valor">{metricas.enTransito}</div>
-    <div class="metrica-sub">pedidos activos</div>
-  </div>
-  <div class="metrica-card">
-    <div class="metrica-label">Repartidores</div>
-    <div class="metrica-valor">{metricas.repartidores}</div>
-    <div class="metrica-sub">disponibles</div>
-  </div>
-</div>
+    <div class="adm-hero-content">
+      <span class="adm-hero-eyebrow">PANEL DE CONTROL · {empresaNombre}</span>
+      <h1 class="adm-hero-title">
+        <span id="saludo-admin">¡Buenas tardes,</span>{' '}
+        <span class="adm-hero-name">{nombreCompleto}</span>{' '}
+        <span class="adm-wave-hand" aria-hidden="true">👋</span>
+      </h1>
+      <p class="adm-hero-sub">
+        Gestiona tu empresa desde aquí. Productos, pedidos y repartidores bajo control.
+      </p>
+    </div>
+  </section>
 
-<!-- accesos rapidos -->
-<div class="admin-accesos-grid">
-  <a class="admin-acceso-card" href="/admin/productos">
-    <div class="admin-acceso-icono verde">
-      <svg viewBox="0 0 24 24">
-        <path d="M20 4H4c-1.11 0-2 .89-2 2v12c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V6c0-1.11-.89-2-2-2zm0 14H4v-6h16v6zm0-10H4V6h16v2z" />
-      </svg>
-    </div>
-    <div>
-      <div class="admin-acceso-titulo">Gestionar productos</div>
-      <div class="admin-acceso-sub">Agrega, edita o elimina productos del catálogo</div>
-    </div>
-    <svg class="admin-acceso-flecha" viewBox="0 0 24 24">
-      <path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z" />
-    </svg>
-  </a>
+  <!-- ══ 2. 4 TARJETAS KPI INTERACTIVAS ══ -->
+  <section class="adm-kpi-grid" id="kpi-grid">
+    <!-- KPI 1 -->
+    <a href="/admin/productos" class="adm-kpi-card">
+      <div class="adm-kpi-bar primary"></div>
+      <div class="adm-kpi-inner">
+        <div class="adm-kpi-text">
+          <span class="adm-kpi-label">PRODUCTOS ACTIVOS</span>
+          <span class="adm-kpi-value adm-count" data-count={metricas.productos}>{metricas.productos}</span>
+          <span class="adm-kpi-sub">en tu catálogo</span>
+        </div>
+        <div class="adm-kpi-ico primary">
+          <span class="material-symbols-outlined">inventory_2</span>
+        </div>
+      </div>
+    </a>
 
-  <a class="admin-acceso-card" href="/admin/pedidos">
-    <div class="admin-acceso-icono azul">
-      <svg viewBox="0 0 24 24">
-        <path d="M7 18c-1.1 0-1.99.9-1.99 2S5.9 22 7 22s2-.9 2-2-.9-2-2-2zM1 2v2h2l3.6 7.59-1.35 2.45C5.16 12.37 5 12.82 5 13.3 5 15.1 6.9 18 9 18h12v-2H9.42a.25.25 0 01-.25-.25l.03-.12.9-1.63H19c.75 0 1.41-.41 1.75-1.03l3.58-6.49A1 1 0 0023.44 6H5.21l-.94-2H1z" />
-      </svg>
-    </div>
-    <div>
-      <div class="admin-acceso-titulo">Ver pedidos</div>
-      <div class="admin-acceso-sub">Aprueba y gestiona pedidos de clientes</div>
-    </div>
-    <svg class="admin-acceso-flecha" viewBox="0 0 24 24">
-      <path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z" />
-    </svg>
-  </a>
+    <!-- KPI 2 -->
+    <a href="/admin/pedidos" class="adm-kpi-card">
+      <div class="adm-kpi-bar secondary"></div>
+      <div class="adm-kpi-inner">
+        <div class="adm-kpi-text">
+          <span class="adm-kpi-label">PEDIDOS PENDIENTES</span>
+          <span class="adm-kpi-value adm-count" data-count={metricas.pendientes}>{metricas.pendientes}</span>
+          <span class="adm-kpi-sub">requieren acción</span>
+        </div>
+        <div class="adm-kpi-ico secondary">
+          <span class="material-symbols-outlined">pending_actions</span>
+        </div>
+      </div>
+    </a>
 
-  <a class="admin-acceso-card" href="/admin/repartidores">
-    <div class="admin-acceso-icono naranja">
-      <svg viewBox="0 0 24 24">
-        <path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z" />
-      </svg>
-    </div>
-    <div>
-      <div class="admin-acceso-titulo">Repartidores</div>
-      <div class="admin-acceso-sub">Asigna pedidos a repartidores disponibles</div>
-    </div>
-    <svg class="admin-acceso-flecha" viewBox="0 0 24 24">
-      <path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z" />
-    </svg>
-  </a>
+    <!-- KPI 3 -->
+    <a href="/admin/mapa" class="adm-kpi-card">
+      <div class="adm-kpi-bar indigo"></div>
+      <div class="adm-kpi-inner">
+        <div class="adm-kpi-text">
+          <span class="adm-kpi-label">EN TRÁNSITO</span>
+          <span class="adm-kpi-value adm-count" data-count={metricas.enTransito}>{metricas.enTransito}</span>
+          <span class="adm-kpi-sub">pedidos activos</span>
+        </div>
+        <div class="adm-kpi-ico indigo">
+          <span class="material-symbols-outlined">local_shipping</span>
+        </div>
+      </div>
+    </a>
 
-  <a class="admin-acceso-card" href="/admin/perfil">
-    <div class="admin-acceso-icono morado">
-      <svg viewBox="0 0 24 24">
-        <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" />
-      </svg>
+    <!-- KPI 4 -->
+    <a href="/admin/repartidores" class="adm-kpi-card">
+      <div class="adm-kpi-bar tertiary"></div>
+      <div class="adm-kpi-inner">
+        <div class="adm-kpi-text">
+          <span class="adm-kpi-label">REPARTIDORES</span>
+          <span class="adm-kpi-value adm-count" data-count={metricas.repartidores}>{metricas.repartidores}</span>
+          <span class="adm-kpi-sub">disponibles</span>
+        </div>
+        <div class="adm-kpi-ico tertiary">
+          <span class="material-symbols-outlined">two_wheeler</span>
+        </div>
+      </div>
+    </a>
+  </section>
+
+  <!-- ══ 3. INTELIGENCIA OPERATIVA: GRÁFICO SEMANAL + ACTIVIDAD RECIENTE ══ -->
+  <section class="adm-ops-grid">
+    <!-- Rendimiento semanal (7 cols) -->
+    <div class="adm-ops-card adm-chart-card">
+      <div class="adm-ops-head">
+        <div>
+          <span class="adm-ops-eyebrow">ANALÍTICA OPERATIVA</span>
+          <h2>Rendimiento semanal</h2>
+        </div>
+        <div class="adm-trend-pill">
+          <span class="material-symbols-outlined">trending_up</span>
+          <span>Operación activa</span>
+        </div>
+      </div>
+
+      <div class="adm-chart-wrap">
+        <svg class="adm-bar-svg" viewBox="0 0 420 140" role="img" aria-label="Gráfico de rendimiento semanal">
+          <line class="grid-line" stroke-dasharray="4 4" x1="0" x2="420" y1="20" y2="20"></line>
+          <line class="grid-line" stroke-dasharray="4 4" x1="0" x2="420" y1="65" y2="65"></line>
+          <line class="grid-line" x1="0" x2="420" y1="110" y2="110"></line>
+
+          <g class="bar-col">
+            <rect height="48" rx="6" width="28" x="18" y="62"></rect>
+            <text text-anchor="middle" x="32" y="128">Lun</text>
+          </g>
+          <g class="bar-col">
+            <rect height="65" rx="6" width="28" x="76" y="45"></rect>
+            <text text-anchor="middle" x="90" y="128">Mar</text>
+          </g>
+          <g class="bar-col">
+            <rect height="56" rx="6" width="28" x="134" y="54"></rect>
+            <text text-anchor="middle" x="148" y="128">Mié</text>
+          </g>
+          <g class="bar-col">
+            <rect height="80" rx="6" width="28" x="192" y="30"></rect>
+            <text text-anchor="middle" x="206" y="128">Jue</text>
+          </g>
+          <g class="bar-col is-peak">
+            <rect height="92" rx="6" width="28" x="250" y="18"></rect>
+            <text text-anchor="middle" x="264" y="128">Vie</text>
+          </g>
+          <g class="bar-col">
+            <rect height="70" rx="6" width="28" x="308" y="40"></rect>
+            <text text-anchor="middle" x="322" y="128">Sáb</text>
+          </g>
+          <g class="bar-col is-mint">
+            <rect height="38" rx="6" width="28" x="366" y="72"></rect>
+            <text text-anchor="middle" x="380" y="128">Dom</text>
+          </g>
+        </svg>
+      </div>
+
+      <div class="adm-chart-foot">
+        <span>Pedidos en gestión actualmente</span>
+        <strong>{totalPedidosActivos} {totalPedidosActivos === 1 ? 'pedido activo' : 'pedidos activos'}</strong>
+      </div>
     </div>
-    <div>
-      <div class="admin-acceso-titulo">Mi perfil</div>
-      <div class="admin-acceso-sub">Edita tus datos y los de tu empresa</div>
+
+    <!-- Resumen de actividad reciente (5 cols) -->
+    <div class="adm-ops-card adm-activity-card">
+      <div class="adm-ops-head">
+        <div>
+          <span class="adm-ops-eyebrow">TIEMPO REAL</span>
+          <h2>Resumen de actividad reciente</h2>
+        </div>
+        <span class="adm-live-dot" aria-hidden="true"></span>
+      </div>
+
+      <div class="adm-activity-list">
+        <a href="/admin/pedidos" class="adm-activity-item">
+          <span class="adm-act-dot primary"></span>
+          <div class="adm-act-body">
+            <strong>
+              {metricas.enTransito > 0
+                ? `${metricas.enTransito} ${metricas.enTransito === 1 ? 'pedido' : 'pedidos'} en tránsito`
+                : 'Sin pedidos en tránsito'}
+            </strong>
+            <span>
+              {metricas.pendientes > 0
+                ? `${metricas.pendientes} pendientes por aprobar o asignar`
+                : 'Cola de aprobación al día'}
+            </span>
+          </div>
+        </a>
+
+        <a href="/admin/repartidores" class="adm-activity-item">
+          <span class="adm-act-dot tertiary"></span>
+          <div class="adm-act-body">
+            <strong>
+              {metricas.repartidores} {metricas.repartidores === 1 ? 'repartidor disponible' : 'repartidores disponibles'}
+            </strong>
+            <span>Listos para despachos y seguimiento GPS en vivo</span>
+          </div>
+        </a>
+
+        <a href="/admin/productos" class="adm-activity-item">
+          <span class="adm-act-dot secondary"></span>
+          <div class="adm-act-body">
+            <strong>Catálogo activo</strong>
+            <span>{metricas.productos} {metricas.productos === 1 ? 'producto publicado' : 'productos publicados'} en tu tienda</span>
+          </div>
+        </a>
+      </div>
     </div>
-    <svg class="admin-acceso-flecha" viewBox="0 0 24 24">
-      <path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z" />
-    </svg>
-  </a>
+  </section>
+
+  <!-- ══ 4. 4 TARJETAS DE ACCESO RÁPIDO (2×2) ══ -->
+  <section class="adm-quick-grid">
+    <a class="adm-quick-card" href="/admin/productos">
+      <div class="adm-quick-left">
+        <div class="adm-quick-ico mint">
+          <span class="material-symbols-outlined">inventory_2</span>
+        </div>
+        <div class="adm-quick-copy">
+          <strong>Gestionar productos</strong>
+          <span>Agrega, edita o elimina productos del catálogo</span>
+        </div>
+      </div>
+      <span class="material-symbols-outlined adm-quick-arrow">chevron_right</span>
+    </a>
+
+    <a class="adm-quick-card" href="/admin/pedidos">
+      <div class="adm-quick-left">
+        <div class="adm-quick-ico indigo">
+          <span class="material-symbols-outlined">shopping_cart</span>
+        </div>
+        <div class="adm-quick-copy">
+          <strong>Ver pedidos</strong>
+          <span>Aprueba y gestiona pedidos de clientes</span>
+        </div>
+      </div>
+      <span class="material-symbols-outlined adm-quick-arrow">chevron_right</span>
+    </a>
+
+    <a class="adm-quick-card" href="/admin/repartidores">
+      <div class="adm-quick-left">
+        <div class="adm-quick-ico slate">
+          <span class="material-symbols-outlined">group</span>
+        </div>
+        <div class="adm-quick-copy">
+          <strong>Repartidores</strong>
+          <span>Asigna pedidos a repartidores disponibles</span>
+        </div>
+      </div>
+      <span class="material-symbols-outlined adm-quick-arrow">chevron_right</span>
+    </a>
+
+    <a class="adm-quick-card" href="/admin/perfil">
+      <div class="adm-quick-left">
+        <div class="adm-quick-ico violet">
+          <span class="material-symbols-outlined">person</span>
+        </div>
+        <div class="adm-quick-copy">
+          <strong>Mi perfil</strong>
+          <span>Edita tus datos y los de tu empresa</span>
+        </div>
+      </div>
+      <span class="material-symbols-outlined adm-quick-arrow">chevron_right</span>
+    </a>
+  </section>
 </div>
 
 <script>
-  // saludo segun la hora local del navegador — misma logica que cargarDatosInicioAdmin()
-  // del script original, pero aqui solo hace falta el texto de la hora, porque nombre y
-  // metricas ya vienen renderizados por astro en el html inicial (sin parpadeo de "—")
+  // Saludo dinámico según hora local
   const elSaludo = document.getElementById('saludo-admin');
   if (elSaludo) {
     const hora = new Date().getHours();
     elSaludo.textContent =
       hora >= 5 && hora < 12 ? '¡Buenos días,' :
-      hora >= 12 && hora < 18 ? '¡Buenas tardes,' :
+      hora >= 12 && hora < 19 ? '¡Buenas tardes,' :
       '¡Buenas noches,';
   }
+
+  // Conteo animado en KPIs
+  if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    document.querySelectorAll<HTMLElement>('.adm-count').forEach((el) => {
+      const target = Number(el.dataset.count ?? el.textContent ?? 0);
+      if (!Number.isFinite(target) || target <= 0) return;
+      const dur = 480;
+      const inicio = performance.now();
+      const step = (ahora: number) => {
+        const p = Math.min((ahora - inicio) / dur, 1);
+        el.textContent = String(Math.round(target * (1 - Math.pow(1 - p, 3))));
+        if (p < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
+  }
 </script>
+
+<style>
+  .adm-inicio-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    width: 100%;
+  }
+
+  /* ── 1. Hero Banner Índigo ── */
+  .adm-hero-banner {
+    position: relative;
+    overflow: hidden;
+    border-radius: 16px;
+    background: linear-gradient(90deg, #3525cd 0%, #4f46e5 55%, #4d44e3 100%);
+    padding: 30px 32px;
+    color: #ffffff;
+    box-shadow: 0 12px 28px rgba(53, 37, 205, 0.22);
+    animation: admRevealUp 0.35s ease both;
+  }
+
+  .adm-hero-orb {
+    position: absolute;
+    border-radius: 999px;
+    filter: blur(42px);
+    pointer-events: none;
+  }
+
+  .adm-hero-orb.orb-1 {
+    width: 260px;
+    height: 260px;
+    top: -64px;
+    right: -48px;
+    background: rgba(255, 255, 255, 0.14);
+  }
+
+  .adm-hero-orb.orb-2 {
+    width: 210px;
+    height: 210px;
+    bottom: -70px;
+    right: 110px;
+    background: rgba(111, 251, 190, 0.22);
+  }
+
+  .adm-hero-content {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-width: 680px;
+  }
+
+  .adm-hero-eyebrow {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #dad7ff;
+  }
+
+  .adm-hero-title {
+    font-family: var(--adm-font-display);
+    font-size: clamp(24px, 2.8vw, 32px);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+    margin: 0;
+    color: #ffffff;
+  }
+
+  .adm-hero-name {
+    color: #e2dfff;
+  }
+
+  .adm-wave-hand {
+    display: inline-block;
+    transform-origin: 70% 70%;
+    animation: admWaveHand 2.4s ease-in-out infinite;
+  }
+
+  .adm-hero-sub {
+    margin: 4px 0 0;
+    font-size: 15px;
+    line-height: 1.5;
+    color: #dad7ff;
+  }
+
+  /* ── 2. 4 KPI Cards ── */
+  .adm-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 18px;
+  }
+
+  .adm-kpi-card {
+    position: relative;
+    overflow: hidden;
+    background: #ffffff;
+    border: 1px solid #e5e8ec;
+    border-radius: 14px;
+    padding: 22px 22px 20px;
+    text-decoration: none;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+    animation: admRevealUp 0.4s ease both;
+  }
+
+  .adm-kpi-card:nth-child(2) { animation-delay: 0.06s; }
+  .adm-kpi-card:nth-child(3) { animation-delay: 0.12s; }
+  .adm-kpi-card:nth-child(4) { animation-delay: 0.18s; }
+
+  .adm-kpi-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 14px 30px rgba(24, 28, 31, 0.09);
+    border-color: #c7c4d8;
+  }
+
+  .adm-kpi-bar {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+  }
+
+  .adm-kpi-bar.primary { background: #3525cd; }
+  .adm-kpi-bar.secondary { background: #4d5f80; }
+  .adm-kpi-bar.indigo { background: #4f46e5; }
+  .adm-kpi-bar.tertiary { background: #005338; }
+
+  .adm-kpi-inner {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .adm-kpi-text {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .adm-kpi-label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: #464555;
+  }
+
+  .adm-kpi-value {
+    font-family: var(--adm-font-display);
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: #181c1f;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .adm-kpi-sub {
+    font-size: 12px;
+    color: #464555;
+  }
+
+  .adm-kpi-ico {
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    transition: transform 0.2s ease;
+  }
+
+  .adm-kpi-card:hover .adm-kpi-ico { transform: scale(1.1); }
+  .adm-kpi-ico .material-symbols-outlined { font-size: 21px; }
+  .adm-kpi-ico.primary { background: #e2dfff; color: #3525cd; }
+  .adm-kpi-ico.secondary { background: #d7e2ff; color: #4d5f80; }
+  .adm-kpi-ico.indigo { background: #e2dfff; color: #4f46e5; }
+  .adm-kpi-ico.tertiary { background: #6ffbbe; color: #005338; }
+
+  /* ── 3. Analítica Operativa + Actividad Reciente ── */
+  .adm-ops-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    gap: 18px;
+  }
+
+  .adm-ops-card {
+    background: #ffffff;
+    border: 1px solid #e5e8ec;
+    border-radius: 14px;
+    padding: 22px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 14px;
+  }
+
+  .adm-ops-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .adm-ops-eyebrow {
+    display: block;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: #464555;
+    margin-bottom: 2px;
+  }
+
+  .adm-ops-head h2 {
+    font-family: var(--adm-font-display);
+    font-size: 16px;
+    font-weight: 700;
+    color: #181c1f;
+    margin: 0;
+  }
+
+  .adm-trend-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #6ffbbe;
+    color: #002113;
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .adm-trend-pill .material-symbols-outlined { font-size: 16px; }
+
+  .adm-chart-wrap { padding: 6px 0; }
+
+  .adm-bar-svg {
+    width: 100%;
+    height: 144px;
+    overflow: visible;
+  }
+
+  .adm-bar-svg .grid-line { stroke: #e5e8ec; stroke-width: 1; }
+  .adm-bar-svg .bar-col { cursor: pointer; }
+  .adm-bar-svg .bar-col rect { fill: #c3c0ff; transition: fill 0.2s ease, transform 0.2s ease; }
+  .adm-bar-svg .bar-col:hover rect { fill: #3525cd; }
+  .adm-bar-svg .bar-col.is-peak rect { fill: #3525cd; }
+  .adm-bar-svg .bar-col.is-peak:hover rect { fill: #4f46e5; }
+  .adm-bar-svg .bar-col.is-mint rect { fill: #4edea3; }
+  .adm-bar-svg .bar-col.is-mint:hover rect { fill: #005338; }
+
+  .adm-bar-svg .bar-col text {
+    fill: #464555;
+    font-size: 10.5px;
+    font-weight: 500;
+    font-family: var(--adm-font-body);
+  }
+  .adm-bar-svg .bar-col.is-peak text { fill: #181c1f; font-weight: 700; }
+
+  .adm-chart-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 8px;
+    border-top: 1px solid #f1f4f8;
+    font-size: 12.5px;
+    color: #464555;
+  }
+
+  .adm-chart-foot strong { color: #181c1f; font-size: 13.5px; }
+
+  .adm-live-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 999px;
+    background: #005338;
+    box-shadow: 0 0 0 4px rgba(111, 251, 190, 0.55);
+  }
+
+  .adm-activity-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .adm-activity-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 11px 12px;
+    border-radius: 10px;
+    background: #f1f4f8;
+    text-decoration: none;
+    transition: background-color 0.16s ease, transform 0.16s ease;
+  }
+
+  .adm-activity-item:hover {
+    background: #e5e8ec;
+    transform: translateX(2px);
+  }
+
+  .adm-act-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 999px;
+    margin-top: 5px;
+    flex-shrink: 0;
+  }
+
+  .adm-act-dot.primary { background: #3525cd; }
+  .adm-act-dot.tertiary { background: #005338; }
+  .adm-act-dot.secondary { background: #4d5f80; }
+
+  .adm-act-body { min-width: 0; }
+  .adm-act-body strong { display: block; font-size: 13.5px; font-weight: 600; color: #181c1f; }
+  .adm-act-body span { display: block; font-size: 12px; color: #464555; margin-top: 2px; }
+
+  /* ── 4. 4 Tarjetas de acceso rápido (2×2) ── */
+  .adm-quick-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+  }
+
+  .adm-quick-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 20px 22px;
+    border-radius: 14px;
+    background: #ffffff;
+    border: 1px solid #e5e8ec;
+    text-decoration: none;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  }
+
+  .adm-quick-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 26px rgba(24, 28, 31, 0.08);
+    border-color: #c7c4d8;
+  }
+
+  .adm-quick-left {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+  }
+
+  .adm-quick-ico {
+    width: 48px;
+    height: 48px;
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+
+  .adm-quick-ico .material-symbols-outlined { font-size: 24px; }
+  .adm-quick-ico.mint { background: #6ffbbe; color: #005338; }
+  .adm-quick-ico.indigo { background: #e2dfff; color: #3525cd; }
+  .adm-quick-ico.slate { background: #d7e2ff; color: #4d5f80; }
+  .adm-quick-ico.violet { background: #e2dfff; color: #4f46e5; }
+
+  .adm-quick-copy { min-width: 0; }
+  .adm-quick-copy strong {
+    display: block;
+    font-family: var(--adm-font-display);
+    font-size: 16px;
+    font-weight: 700;
+    color: #181c1f;
+  }
+  .adm-quick-copy span {
+    display: block;
+    font-size: 12.5px;
+    color: #464555;
+    margin-top: 2px;
+  }
+
+  .adm-quick-arrow {
+    color: #464555;
+    transition: transform 0.2s ease, color 0.2s ease;
+    flex-shrink: 0;
+  }
+
+  .adm-quick-card:hover .adm-quick-arrow {
+    transform: translateX(4px);
+    color: #3525cd;
+  }
+
+  @media (max-width: 1180px) {
+    .adm-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+
+  @media (max-width: 960px) {
+    .adm-ops-grid { grid-template-columns: 1fr; }
+  }
+
+  @media (max-width: 680px) {
+    .adm-kpi-grid,
+    .adm-quick-grid { grid-template-columns: 1fr; }
+    .adm-hero-banner { padding: 22px 20px; }
+  }
+</style>

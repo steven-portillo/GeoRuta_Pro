@@ -1,5 +1,6 @@
 ---
 import "./Sidebar.css";
+import ModalCerrarSesion from "./ModalCerrarSesion.astro";
 
 export interface SidebarLink {
   href: string;
@@ -164,6 +165,11 @@ const iniciales = usuario?.nombre
   </div>
 </aside>
 
+<ModalCerrarSesion
+  descripcion="Tus pedidos, entregas y herramientas de gestión seguirán disponibles cuando regreses a GeoRuta."
+  textoCancelar="Quiero seguir trabajando"
+/>
+
 <script>
   //
   // Elementos
@@ -227,12 +233,11 @@ const iniciales = usuario?.nombre
   backdrop?.addEventListener("click", closeMobileSidebar);
 
   //
-  // Cerrar sesión: mismo flujo que ClienteLayout (confirm + POST a /api/auth/logout)
+  // Cerrar sesión: abre el modal estilizado unificado de GeoRuta
   //
-  logoutBtn?.addEventListener("click", async () => {
-    if (!confirm("¿Cerrar sesión?")) return;
-    await fetch("/api/auth/logout", { method: "POST" });
-    window.location.href = "/login";
+  logoutBtn?.addEventListener("click", (e) => {
+    e.preventDefault();
+    window.dispatchEvent(new CustomEvent("georuta:abrir-logout"));
   });
 
   applyStoredCollapsedState();

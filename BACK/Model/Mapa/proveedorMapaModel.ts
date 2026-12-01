@@ -132,12 +132,18 @@ export class ProveedorMapaModel {
         p.fecha_pedido,
         p.total,
         CONCAT(cli.nombre, ' ', cli.apellido) AS nombre_cliente,
+        CASE
+          WHEN REPLACE(LOWER(ep.nombre_estado), 'á', 'a') IN ('entregado', 'cancelado')
+          THEN NULL
+          ELSE cli.telefono
+        END AS telefono_cliente,
         cli.email AS email_cliente,
         d.direccion_texto,
         d.latitud AS lat,
         d.longitud AS lng
       FROM pedidos p
       INNER JOIN asignacion_pedido a ON a.id_pedido = p.id_pedido
+      INNER JOIN estados_pedido ep ON ep.id_estado = p.id_estado
       INNER JOIN usuarios cli ON cli.id_usuario = p.id_usuario
       INNER JOIN direcciones d ON d.id_direccion = p.id_direccion
       WHERE p.id_pedido = ?

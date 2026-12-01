@@ -118,6 +118,21 @@ export const obtenerPedidoCliente = async (
         ? "En preparacion"
         : valor;
     };
+    const estadoNormalizado = normalizarEstado(pedido.estado);
+    const estadoPedidoNorm = estadoNormalizado.normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const pagoConfirmado = Boolean(Number(pedido.pago_confirmado));
+    const estadoPagoDb = pedido.estado_pago
+      ? String(pedido.estado_pago).toLowerCase()
+      : "";
+    const estadoPago = pagoConfirmado
+      ? "aprobado"
+      : estadoPagoDb && estadoPagoDb !== "contra_entrega"
+      ? estadoPagoDb
+      : estadoPedidoNorm === "cancelado"
+      ? "cancelado"
+      : "pendiente";
+
     ctx.response.body = {
       success: true,
       data: {
@@ -126,26 +141,32 @@ export const obtenerPedidoCliente = async (
           fecha: new Date(String(pedido.fecha_pedido)).toISOString(),
           total: Number(pedido.total),
           metodoPago: pedido.metodo_pago,
-          pagoConfirmado: Boolean(Number(pedido.pago_confirmado)),
+          pagoConfirmado,
           observaciones: pedido.observaciones ?? "",
-          estado: normalizarEstado(pedido.estado),
+          estado: estadoNormalizado,
           empresa: pedido.nombre_empresa,
           empresaLogo: pedido.empresa_logo ?? "",
+          empresaTelefono: pedido.empresa_telefono ?? "",
           direccion: pedido.direccion_texto,
           alias: pedido.alias ?? "",
           latitud: pedido.latitud,
           longitud: pedido.longitud,
-          estadoPago: pedido.metodo_pago === "contra_entrega"
-            ? "contra_entrega"
-            : pedido.estado_pago ?? "pendiente",
+          estadoPago,
           pasarela: pedido.pasarela ?? "",
-          codigoEntrega: pedido.metodo_pago === "contra_entrega" &&
-              !["entregado", "cancelado"].includes(
-                normalizarEstado(pedido.estado).normalize("NFD")
-                  .replace(/[\u0300-\u036f]/g, "").toLowerCase(),
-              )
+          codigoEntrega: !["entregado", "cancelado"].includes(estadoPedidoNorm)
             ? pedido.codigo_entrega ?? ""
             : "",
+          repartidor: pedido.nombre_proveedor
+            ? {
+              nombre: `${pedido.nombre_proveedor ?? ""} ${
+                pedido.apellido_proveedor ?? ""
+              }`.trim(),
+              telefono: !["entregado", "cancelado"].includes(estadoPedidoNorm)
+                ? pedido.telefono_proveedor ?? ""
+                : "",
+              imagenUrl: pedido.imagen_proveedor ?? "",
+            }
+            : null,
           fechaPago: pedido.fecha_pago
             ? new Date(String(pedido.fecha_pago)).toISOString()
             : "",

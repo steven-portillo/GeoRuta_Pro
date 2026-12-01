@@ -1,8 +1,7 @@
 ---
 // src/components/proveedor/PerfilProveedor.astro
-// vista "perfil" del repartidor (puerto de Views/Proveedor/Perfil.cshtml): cabecera con foto,
-// formulario de datos personales y tarjeta de estadisticas. los datos llegan ya cargados desde
-// el servidor, asi que no hay "cargando..." ni el fetch inicial que hacia Script_Repartidor.js
+import CambiarPasswordCard from '../comunes/CambiarPasswordCard.astro';
+import { resolverUrlBackend } from '../../lib/Backend';
 
 export interface PerfilProveedor {
   nombre: string;
@@ -22,130 +21,349 @@ export interface MetricasPerfil {
 
 interface Props {
   perfilInicial: PerfilProveedor;
-  // si el backend fallo llega undefined y las estadisticas muestran "—"
   metricas?: MetricasPerfil;
 }
 
 const { perfilInicial: p, metricas } = Astro.props;
 
+const nombreCompleto = `${p.nombre ?? ''} ${p.apellido ?? ''}`.trim() || 'Repartidor';
 const iniciales = `${p.nombre?.[0] ?? 'R'}${p.apellido?.[0] ?? ''}`.toUpperCase();
+const fotoFinal = p.imagenUrl ? (resolverUrlBackend(p.imagenUrl) ?? p.imagenUrl) : '';
+const empresaMostrar = p.empresaNombre || 'GeoRuta Flota';
+
+const total = metricas?.total ?? 0;
+const entregados = metricas?.entregados ?? 0;
+const enTransito = metricas?.enTransito ?? 0;
+const pendientes = metricas?.pendientes ?? 0;
 const valor = (n?: number) => (metricas ? String(n ?? 0) : '—');
+
+const eficienciaPct = total > 0 ? Math.round((entregados / total) * 100) : 100;
+const donutCirc = 251.2;
+const donutOffset = Math.round((donutCirc - (donutCirc * eficienciaPct) / 100) * 10) / 10;
 ---
 
-<!-- cabecera -->
-<div class="rep-perfil-header">
-  <div class="rep-perfil-avatar-wrap">
-    <div class="rep-perfil-avatar" id="rep-avatar-grande">
-      {
-        p.imagenUrl ? (
-          <img src={p.imagenUrl} alt="Foto de perfil" />
-        ) : (
-          <span id="rep-iniciales-perfil">{iniciales}</span>
-        )
-      }
+<section class="prvf-root">
+  <!-- Breadcrumb -->
+  <div class="prvf-ribbon">
+    <div class="prvf-crumb">
+      <a href="/proveedor/inicio" class="prvf-crumb-link">
+        <span class="material-symbols-outlined">home</span>
+        <span>Inicio</span>
+      </a>
+      <span class="material-symbols-outlined prvf-crumb-sep">chevron_right</span>
+      <span class="prvf-crumb-cur">Mi Perfil</span>
     </div>
-    <label class="rep-perfil-cam" for="input-foto-rep" title="Cambiar foto">
-      <svg viewBox="0 0 24 24">
-        <path
-          d="M12 15.2A3.2 3.2 0 1 1 15.2 12 3.2 3.2 0 0 1 12 15.2zm0-14.2A10 10 0 1 0 22 12 10 10 0 0 0 12 1zm0 18a8 8 0 1 1 8-8 8 8 0 0 1-8 8z"
-        ></path>
-      </svg>
-    </label>
-    <input type="file" id="input-foto-rep" accept="image/jpeg,image/png,image/webp" style="display:none" />
-  </div>
-  <div style="position:relative;z-index:1">
-    <div class="rep-nombre-display" id="rep-nombre-display">
-      {`${p.nombre} ${p.apellido}`.trim() || 'Repartidor'}
-    </div>
-    <div class="rep-perfil-rol">REPARTIDOR</div>
-    <div class="rep-email-display" id="rep-email-display">{p.email}</div>
-  </div>
-</div>
-
-<div class="rep-perfil-grid">
-  <!-- datos personales -->
-  <div class="rep-perfil-card">
-    <div class="rep-perfil-card-titulo">
-      <svg viewBox="0 0 24 24">
-        <path
-          d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"
-        ></path>
-      </svg>
-      Datos personales
-    </div>
-    <div class="rep-perfil-fila">
-      <div class="rep-perfil-grupo">
-        <label class="rep-perfil-label" for="rep-input-nombre">Nombre</label>
-        <input class="rep-perfil-input" id="rep-input-nombre" placeholder="Tu nombre" value={p.nombre} />
-      </div>
-      <div class="rep-perfil-grupo">
-        <label class="rep-perfil-label" for="rep-input-apellido">Apellido</label>
-        <input class="rep-perfil-input" id="rep-input-apellido" placeholder="Tu apellido" value={p.apellido} />
-      </div>
-    </div>
-    <div class="rep-perfil-grupo">
-      <label class="rep-perfil-label" for="rep-input-email">Correo electrónico</label>
-      <input class="rep-perfil-input" id="rep-input-email" type="email" value={p.email} />
-    </div>
-    <div class="rep-perfil-grupo">
-      <label class="rep-perfil-label" for="rep-input-telefono">Teléfono</label>
-      <input
-        class="rep-perfil-input"
-        id="rep-input-telefono"
-        placeholder="+57 300 000 0000"
-        maxlength="20"
-        value={p.telefono}
-      />
-    </div>
-    <div id="msg-datos-rep" style="display:none"></div>
-    <button type="button" class="rep-btn-guardar" id="btn-guardar-rep">Guardar cambios</button>
   </div>
 
-  <!-- estadisticas -->
-  <div class="rep-perfil-card">
-    <div class="rep-perfil-card-titulo">
-      <svg viewBox="0 0 24 24">
-        <path
-          d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z"
-        ></path>
-      </svg>
-      Mis estadísticas
+  <!-- Hero Operator Card -->
+  <section class="prvf-hero">
+    <svg class="prvf-hero-bg" viewBox="0 0 1000 300" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="prvfGridGrad" x1="0%" x2="100%" y1="0%" y2="100%">
+          <stop offset="0%" stop-color="#00855d" stop-opacity="0.10"></stop>
+          <stop offset="100%" stop-color="#006948" stop-opacity="0"></stop>
+        </linearGradient>
+      </defs>
+      <path d="M0,90 Q250,25 500,110 T1000,45 L1000,300 L0,300 Z" fill="url(#prvfGridGrad)"></path>
+      <line stroke="#006948" stroke-dasharray="6,6" stroke-width="0.6" stroke-opacity="0.14" x1="0" x2="1000" y1="120" y2="120"></line>
+      <line stroke="#006948" stroke-dasharray="6,6" stroke-width="0.6" stroke-opacity="0.14" x1="0" x2="1000" y1="200" y2="200"></line>
+    </svg>
+
+    <div class="prvf-hero-inner">
+      <div class="prvf-hero-id">
+        <!-- Avatar + Upload foto -->
+        <div class="prvf-avatar-wrap">
+          <div class="prvf-avatar-frame">
+            <div class="prvf-avatar-box" id="rep-avatar-grande">
+              {fotoFinal ? (
+                <img src={fotoFinal} alt="Foto de perfil" class="prvf-avatar-img" />
+              ) : (
+                <span id="rep-iniciales-perfil" class="prvf-avatar-init">{iniciales}</span>
+              )}
+            </div>
+          </div>
+          <label class="prvf-cam-btn" for="input-foto-rep" title="Cambiar foto de perfil">
+            <span class="material-symbols-outlined">photo_camera</span>
+          </label>
+          <input type="file" id="input-foto-rep" accept="image/jpeg,image/png,image/webp" hidden />
+        </div>
+
+        <div class="prvf-hero-meta">
+          <div class="prvf-hero-title-row">
+            <h1 class="prvf-hero-name" id="rep-nombre-display">{nombreCompleto}</h1>
+            <span class="prvf-badge prvf-badge--mint">{empresaMostrar}</span>
+          </div>
+
+          <div class="prvf-hero-details">
+            <span>
+              <span class="material-symbols-outlined prvf-c-mint">mail</span>
+              <span id="rep-email-display">{p.email || 'Sin correo'}</span>
+            </span>
+            <span>
+              <span class="material-symbols-outlined prvf-c-ice">call</span>
+              <span id="rep-tel-display">{p.telefono || 'Sin teléfono'}</span>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div class="prvf-hero-actions">
+        <a href="/proveedor/mapa" class="prvf-btn-glass">
+          <span class="material-symbols-outlined">map</span>
+          <span>Ir al Mapa</span>
+        </a>
+        <button type="button" class="prvf-btn-logout-hero" id="btn-cerrar-sesion-rep">
+          <span class="material-symbols-outlined">logout</span>
+          <span>Cerrar sesión</span>
+        </button>
+      </div>
     </div>
-    <div class="rep-stats-lista">
-      <div class="rep-stat-fila rep-stat-gris">
-        <span class="rep-stat-label">Total asignados</span>
-        <span class="rep-stat-valor" id="stat-total">{valor(metricas?.total)}</span>
+  </section>
+
+  <!-- Asymmetric 2-Column Workspace (7 + 5) -->
+  <div class="prvf-grid">
+    <!-- Left Column (7 cols) -->
+    <div class="prvf-left-col">
+      <!-- Datos Personales y Operativos -->
+      <section class="prvf-card">
+        <div class="prvf-card-head">
+          <div class="prvf-head-left">
+            <div class="prvf-head-icon">
+              <span class="material-symbols-outlined">badge</span>
+            </div>
+            <div>
+              <h2>Datos personales</h2>
+              <p>Información de contacto y despacho</p>
+            </div>
+          </div>
+        </div>
+
+        <div id="msg-datos-rep" class="prvf-msg" style="display:none"></div>
+
+        <form class="prvf-form" id="profile-form" onsubmit="return false;">
+          <div class="prvf-row-2">
+            <div class="prvf-field">
+              <label for="rep-input-nombre">NOMBRE</label>
+              <div class="prvf-input-wrap">
+                <input
+                  class="prvf-input"
+                  id="rep-input-nombre"
+                  type="text"
+                  placeholder="Tu nombre"
+                  value={p.nombre}
+                />
+                <span class="material-symbols-outlined">person</span>
+              </div>
+            </div>
+
+            <div class="prvf-field">
+              <label for="rep-input-apellido">APELLIDO</label>
+              <div class="prvf-input-wrap">
+                <input
+                  class="prvf-input"
+                  id="rep-input-apellido"
+                  type="text"
+                  placeholder="Tu apellido"
+                  value={p.apellido}
+                />
+                <span class="material-symbols-outlined">person_outline</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="prvf-row-2">
+            <div class="prvf-field">
+              <label for="rep-input-email">CORREO ELECTRÓNICO</label>
+              <div class="prvf-input-wrap">
+                <input
+                  class="prvf-input"
+                  id="rep-input-email"
+                  type="email"
+                  placeholder="correo@ejemplo.com"
+                  value={p.email}
+                />
+                <span class="material-symbols-outlined">alternate_email</span>
+              </div>
+            </div>
+
+            <div class="prvf-field">
+              <label for="rep-input-telefono">TELÉFONO MÓVIL</label>
+              <div class="prvf-input-wrap">
+                <input
+                  class="prvf-input"
+                  id="rep-input-telefono"
+                  type="tel"
+                  placeholder="+57 300 000 0000"
+                  maxlength="20"
+                  value={p.telefono}
+                />
+                <span class="material-symbols-outlined">phone</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Empresa asignada (dato real) -->
+          <div class="prvf-hub-box">
+            <div class="prvf-readonly-chip">
+              <span>EMPRESA ASIGNADA</span>
+              <div>
+                <strong>{empresaMostrar}</strong>
+                <span class="material-symbols-outlined">warehouse</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="prvf-form-actions">
+            <button type="reset" class="prvf-btn-ghost" id="btn-descartar-rep">Descartar</button>
+            <button type="button" class="prvf-btn-primary" id="btn-guardar-rep">
+              <span class="material-symbols-outlined">save</span>
+              <span>Guardar cambios</span>
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <!-- Middle Column: Cambiar contraseña -->
+    <div class="prvf-mid-col">
+      <CambiarPasswordCard tema="proveedor" compacto={true} />
+    </div>
+
+    <!-- Right Column (KPIs) -->
+    <div class="prvf-right-col">
+      <!-- 2x2 KPI Telemetry Grid -->
+      <div class="prvf-kpi-grid">
+        <article class="prvf-kpi">
+          <div class="prvf-kpi-bar prvf-kpi-bar--slate"></div>
+          <div class="prvf-kpi-head">
+            <span>TOTAL ASIGNADOS</span>
+            <span class="material-symbols-outlined">assignment</span>
+          </div>
+          <div class="prvf-kpi-foot">
+            <strong id="stat-total">{valor(metricas?.total)}</strong>
+            <small>Histórico</small>
+          </div>
+        </article>
+
+        <article class="prvf-kpi">
+          <div class="prvf-kpi-bar prvf-kpi-bar--emerald"></div>
+          <div class="prvf-kpi-head prvf-c-emerald">
+            <span>ENTREGADOS</span>
+            <span class="material-symbols-outlined">task_alt</span>
+          </div>
+          <div class="prvf-kpi-foot">
+            <strong id="stat-entregados" class="prvf-c-emerald">{valor(metricas?.entregados)}</strong>
+            <small class="prvf-c-emerald">Completados</small>
+          </div>
+        </article>
+
+        <article class="prvf-kpi">
+          <div class="prvf-kpi-bar prvf-kpi-bar--cobalt"></div>
+          <div class="prvf-kpi-head prvf-c-cobalt">
+            <span>EN TRÁNSITO</span>
+            <span class="material-symbols-outlined">local_shipping</span>
+          </div>
+          <div class="prvf-kpi-foot">
+            <strong id="stat-transito" class="prvf-c-cobalt">{valor(metricas?.enTransito)}</strong>
+            <small class="prvf-c-cobalt">Activos</small>
+          </div>
+        </article>
+
+        <article class="prvf-kpi">
+          <div class="prvf-kpi-bar prvf-kpi-bar--muted"></div>
+          <div class="prvf-kpi-head">
+            <span>PENDIENTES</span>
+            <span class="material-symbols-outlined">hourglass_empty</span>
+          </div>
+          <div class="prvf-kpi-foot">
+            <strong id="stat-pendientes">{valor(metricas?.pendientes)}</strong>
+            <small>{pendientes === 0 ? 'Al día' : 'Por iniciar'}</small>
+          </div>
+        </article>
       </div>
-      <div class="rep-stat-fila rep-stat-verde">
-        <span class="rep-stat-label">Entregados</span>
-        <span class="rep-stat-valor" id="stat-entregados">{valor(metricas?.entregados)}</span>
-      </div>
-      <div class="rep-stat-fila rep-stat-azul">
-        <span class="rep-stat-label">En tránsito</span>
-        <span class="rep-stat-valor" id="stat-transito">{valor(metricas?.enTransito)}</span>
-      </div>
-      <div class="rep-stat-fila rep-stat-amber">
-        <span class="rep-stat-label">Pendientes</span>
-        <span class="rep-stat-valor" id="stat-pendientes">{valor(metricas?.pendientes)}</span>
+
+      <!-- Eficiencia de Entrega (Donut SVG real) -->
+      <section class="prvf-card prvf-card--compact">
+        <div class="prvf-eff-head">
+          <div>
+            <span class="material-symbols-outlined prvf-c-emerald">speed</span>
+            <h3>Eficiencia de Entrega</h3>
+          </div>
+          <span class="prvf-muted-tag">Resumen real</span>
+        </div>
+
+        <div class="prvf-eff-body">
+          <div class="prvf-donut-wrap">
+            <svg viewBox="0 0 100 100">
+              <circle cx="50" cy="50" r="40" fill="none" stroke="#dce9ff" stroke-width="9" />
+              <circle
+                cx="50"
+                cy="50"
+                r="40"
+                fill="none"
+                stroke="#00855d"
+                stroke-width="9"
+                stroke-linecap="round"
+                stroke-dasharray={donutCirc}
+                stroke-dashoffset={donutOffset}
+              />
+            </svg>
+            <div class="prvf-donut-center">
+              <strong>{eficienciaPct}%</strong>
+              <span>Score</span>
+            </div>
+          </div>
+
+          <div class="prvf-eff-bars">
+            <div class="prvf-eff-row">
+              <span>Entregas completadas</span>
+              <strong>{entregados} / {total}</strong>
+            </div>
+            <div class="prvf-bar-track">
+              <div class="prvf-bar-fill" style={`width: ${eficienciaPct}%`}></div>
+            </div>
+
+            <div class="prvf-eff-row">
+              <span>Pedidos activos</span>
+              <strong>{enTransito + pendientes}</strong>
+            </div>
+            <div class="prvf-bar-track">
+              <div class="prvf-bar-fill prvf-bar-fill--cobalt" style={`width: ${total > 0 ? Math.min(100, Math.round(((enTransito + pendientes) / total) * 100)) : 0}%`}></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Acceso rápido al Mapa Live -->
+      <div class="prvf-quick-map">
+        <div class="prvf-qm-left">
+          <div class="prvf-qm-icon">
+            <span class="material-symbols-outlined">navigation</span>
+          </div>
+          <div>
+            <span>NAVEGACIÓN EN VIVO</span>
+            <strong>{enTransito > 0 ? `${enTransito} pedido(s) en tránsito` : 'Abrir mapa de entregas'}</strong>
+          </div>
+        </div>
+        <a href="/proveedor/mapa" class="prvf-qm-btn">Ver Mapa</a>
       </div>
     </div>
   </div>
-</div>
+</section>
 
 <script>
-  const LIMITE_FOTO = 2 * 1024 * 1024; // mismo tope de 2mb que valida el backend
+  const LIMITE_FOTO = 2 * 1024 * 1024;
 
   function mostrarMsg(el: HTMLElement | null, texto: string, ok: boolean) {
     if (!el) return;
     el.textContent = texto;
-    el.className = ok ? 'rep-msg-ok' : 'rep-msg-err';
+    el.className = ok ? 'prvf-msg prvf-msg--ok' : 'prvf-msg prvf-msg--err';
     el.style.display = 'block';
     setTimeout(() => {
       el.style.display = 'none';
     }, 4000);
   }
 
-  // el backend responde rutas relativas ("/img/...") que sirve deno, no astro
   function urlAbsolutaBackend(url: string): string {
     if (/^(https?:|data:|blob:|\/\/)/i.test(url)) return url;
     const backendUrl =
@@ -155,17 +373,22 @@ const valor = (n?: number) => (metricas ? String(n ?? 0) : '—');
     return `${backendUrl.replace(/\/+$/, '')}${url.startsWith('/') ? url : `/${url}`}`;
   }
 
-  // cambia la foto grande y la del footer del sidebar a la vez
   function actualizarAvatarTodos(url: string) {
     const urlFinal = urlAbsolutaBackend(url);
     const avatar = document.getElementById('rep-avatar-grande');
-    if (avatar) avatar.innerHTML = `<img src="${urlFinal}" alt="Foto de perfil">`;
+    if (avatar) avatar.innerHTML = `<img src="${urlFinal}" alt="Foto de perfil" class="prvf-avatar-img">`;
 
-    const avatarSidebar = document.querySelector('.sidebar-profile-avatar');
-    if (avatarSidebar) avatarSidebar.innerHTML = `<img src="${urlFinal}" alt="Foto de perfil">`;
+    document.querySelectorAll('.prv-sb-avatar, .prv-tb-avatar').forEach((el) => {
+      el.innerHTML = `<img src="${urlFinal}" alt="Foto de perfil">`;
+    });
   }
 
-  // ── guardar datos personales ──
+  // ── Cerrar sesión modal unificado ──
+  document.getElementById('btn-cerrar-sesion-rep')?.addEventListener('click', () => {
+    window.dispatchEvent(new CustomEvent('georuta:abrir-logout'));
+  });
+
+  // ── Guardar datos personales ──
   document.getElementById('btn-guardar-rep')?.addEventListener('click', async () => {
     const valorDe = (id: string) =>
       (document.getElementById(id) as HTMLInputElement | null)?.value.trim() ?? '';
@@ -178,7 +401,6 @@ const valor = (n?: number) => (metricas ? String(n ?? 0) : '—');
     const btn = document.getElementById('btn-guardar-rep');
     if (!(btn instanceof HTMLButtonElement)) return;
 
-    // el backend exige minimo 2 caracteres en el nombre
     if (nombre.length < 2) {
       mostrarMsg(msg, 'El nombre debe tener al menos 2 caracteres.', false);
       return;
@@ -188,60 +410,59 @@ const valor = (n?: number) => (metricas ? String(n ?? 0) : '—');
       return;
     }
 
-    const textoOriginal = btn.textContent;
-    btn.textContent = 'Guardando...';
+    const htmlOriginal = btn.innerHTML;
+    btn.innerHTML = '<span>Guardando...</span>';
     btn.disabled = true;
 
     try {
       const res = await fetch('/api/auth/proveedor/perfil/datos', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        // un telefono vacio no se manda para que quede null en la base, no una cadena vacia
-        body: JSON.stringify({ nombre, apellido, email, telefono: telefono || undefined }),
+        body: JSON.stringify({ nombre, apellido, email, telefono }),
       });
       const data = await res.json();
 
       if (data.success) {
-        mostrarMsg(msg, '✅ ' + data.message, true);
+        mostrarMsg(msg, '✓ ' + (data.message ?? 'Datos guardados correctamente'), true);
         const nombreCompleto = `${nombre} ${apellido}`.trim();
         const elNombre = document.getElementById('rep-nombre-display');
         if (elNombre) elNombre.textContent = nombreCompleto;
         const elEmail = document.getElementById('rep-email-display');
         if (elEmail) elEmail.textContent = email;
-        const elSidebar = document.querySelector('.sidebar-profile-name');
+        const elTel = document.getElementById('rep-tel-display');
+        if (elTel) elTel.textContent = telefono || 'Sin teléfono';
+        const elSidebar = document.querySelector('.prv-sb-user-name');
         if (elSidebar) elSidebar.textContent = nombreCompleto;
       } else {
-        mostrarMsg(msg, '❌ ' + (data.message ?? 'No fue posible guardar.'), false);
+        mostrarMsg(msg, '✗ ' + (data.message ?? 'No fue posible guardar.'), false);
       }
     } catch {
-      mostrarMsg(msg, '❌ Error de conexión.', false);
+      mostrarMsg(msg, '✗ Error de conexión.', false);
     } finally {
-      btn.textContent = textoOriginal;
+      btn.innerHTML = htmlOriginal;
       btn.disabled = false;
     }
   });
 
-  // ── foto de perfil ──
+  // ── Foto de perfil ──
   document.getElementById('input-foto-rep')?.addEventListener('change', async (e) => {
     const input = e.target as HTMLInputElement;
     const archivo = input.files?.[0];
     if (!archivo) return;
 
     if (archivo.size > LIMITE_FOTO) {
-      alert('La imagen no puede superar 2MB.');
+      mostrarMsg(document.getElementById('msg-datos-rep'), '✗ La imagen no puede superar 2MB.', false);
       input.value = '';
       return;
     }
 
-    // guarda lo que habia para volver atras si la subida falla
     const avatar = document.getElementById('rep-avatar-grande');
     const htmlPrevio = avatar?.innerHTML ?? '';
 
-    // vista previa inmediata mientras sube
     const lector = new FileReader();
     lector.onload = () => {
       if (avatar && typeof lector.result === 'string') {
-        avatar.innerHTML = `<img src="${lector.result}" alt="Foto de perfil">`;
+        avatar.innerHTML = `<img src="${lector.result}" alt="Foto de perfil" class="prvf-avatar-img">`;
       }
     };
     lector.readAsDataURL(archivo);
@@ -253,19 +474,677 @@ const valor = (n?: number) => (metricas ? String(n ?? 0) : '—');
       const res = await fetch('/api/auth/proveedor/perfil/foto', { method: 'POST', body: formData });
       const data = await res.json();
 
-      if (data.success) {
-        // "?t=" evita que el navegador muestre la foto vieja (el nombre del archivo no cambia)
+      if (data.success && data.imagenUrl) {
         actualizarAvatarTodos(`${data.imagenUrl}?t=${Date.now()}`);
+        mostrarMsg(document.getElementById('msg-datos-rep'), '✓ Foto de perfil actualizada.', true);
       } else {
         if (avatar) avatar.innerHTML = htmlPrevio;
-        alert(data.message ?? 'No fue posible subir la foto.');
+        mostrarMsg(document.getElementById('msg-datos-rep'), '✗ ' + (data.message ?? 'No fue posible subir la foto.'), false);
       }
     } catch (error) {
       console.error('error subiendo foto:', error);
       if (avatar) avatar.innerHTML = htmlPrevio;
-      alert('Error de conexión al subir la foto.');
+      mostrarMsg(document.getElementById('msg-datos-rep'), '✗ Error de conexión al subir la foto.', false);
     } finally {
       input.value = '';
     }
   });
 </script>
+
+<style is:global>
+  .prvf-root {
+    display: flex;
+    flex-direction: column;
+    gap: 1.35rem;
+    padding-bottom: 2rem;
+    font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+    color: #0b1c30;
+    min-width: 0;
+  }
+
+  .prvf-fill { font-variation-settings: 'FILL' 1; }
+  .prvf-c-mint { color: #85f8c4; }
+  .prvf-c-ice { color: #b4c5ff; }
+  .prvf-c-amber { color: #fcd34d; }
+  .prvf-c-emerald { color: #006948; }
+  .prvf-c-cobalt { color: #0051d5; }
+
+  /* ─── Ribbon ─── */
+  .prvf-ribbon {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .prvf-crumb {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #565e74;
+  }
+
+  .prvf-crumb-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    color: #565e74;
+    text-decoration: none;
+  }
+
+  .prvf-crumb-link:hover { color: #0b1c30; }
+  .prvf-crumb-link .material-symbols-outlined { font-size: 17px; }
+  .prvf-crumb-sep { font-size: 16px; color: #bccac0; }
+  .prvf-crumb-cur { color: #006948; font-weight: 700; }
+
+  .prvf-ribbon-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.55rem;
+  }
+
+  .prvf-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.32rem 0.8rem;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 700;
+  }
+
+  .prvf-pill .material-symbols-outlined { font-size: 15px; color: #006948; }
+  .prvf-pill--sec { background: #e5eeff; color: #565e74; }
+  .prvf-pill--live { background: rgba(0, 133, 93, 0.12); color: #006948; letter-spacing: 0.04em; }
+  .prvf-dot-live { width: 7px; height: 7px; border-radius: 50%; background: #006948; }
+
+  /* ─── Hero Card ─── */
+  .prvf-hero {
+    position: relative;
+    overflow: hidden;
+    padding: 0;
+    border-radius: 18px;
+    background: linear-gradient(135deg, #ffffff 0%, #ecfdf5 58%, #eff6ff 100%);
+    border: 1px solid #d1e7dd;
+    color: #0d1c2e;
+    box-shadow: 0 10px 26px -12px rgba(15, 23, 42, 0.12);
+  }
+
+  .prvf-hero-bg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  .prvf-hero-inner {
+    position: relative;
+    z-index: 2;
+    padding: 1.5rem 1.7rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.3rem;
+  }
+
+  .prvf-hero-id {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1.25rem;
+    min-width: 0;
+  }
+
+  .prvf-avatar-wrap { position: relative; flex-shrink: 0; }
+  .prvf-avatar-frame {
+    width: 96px;
+    height: 96px;
+    border-radius: 18px;
+    padding: 3.5px;
+    background: linear-gradient(135deg, #10b981, #006948);
+    box-shadow: 0 10px 20px rgba(0, 105, 72, 0.18);
+  }
+
+  .prvf-avatar-box {
+    width: 100%;
+    height: 100%;
+    border-radius: 14px;
+    background: #ecfdf5;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .prvf-avatar-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .prvf-avatar-init { font-size: 30px; font-weight: 800; color: #006948; }
+
+  .prvf-cam-btn {
+    position: absolute;
+    right: -6px;
+    bottom: -6px;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: #ffffff;
+    border: 1px solid #d1e7dd;
+    color: #006948;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.14);
+    transition: transform 0.16s, background 0.16s;
+  }
+
+  .prvf-cam-btn:hover { transform: scale(1.08); background: #ecfdf5; }
+  .prvf-cam-btn .material-symbols-outlined { font-size: 18px; }
+
+  .prvf-hero-meta { display: flex; flex-direction: column; gap: 0.45rem; min-width: 0; }
+  .prvf-hero-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+  .prvf-hero-name { margin: 0; font-size: clamp(1.35rem, 2.2vw, 1.75rem); font-weight: 800; color: #0d1c2e; }
+
+  .prvf-badge {
+    padding: 0.24rem 0.65rem;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+  }
+  .prvf-badge--mint { background: #dcfce7; color: #047857; border: 1px solid #a7f3d0; }
+  .prvf-badge--glass { background: #f1f5f9; color: #475569; border: 1px solid #e2e8f0; }
+
+  .prvf-hero-details {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 1.15rem;
+    font-size: 13px;
+    color: #475569;
+  }
+
+  .prvf-hero-details > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  .prvf-hero-details .material-symbols-outlined { font-size: 16px; color: #006948; }
+  .prvf-hero-details strong { color: #0d1c2e; }
+
+  .prvf-hero-prog {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    max-width: 380px;
+    margin-top: 0.2rem;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #047857;
+  }
+
+  .prvf-hero-track {
+    flex: 1;
+    height: 7px;
+    border-radius: 999px;
+    background: #e2e8f0;
+    overflow: hidden;
+  }
+
+  .prvf-hero-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #10b981, #006948);
+  }
+
+  .prvf-hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+  }
+
+  .prvf-btn-glass,
+  .prvf-btn-logout-hero {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.42rem;
+    padding: 0.68rem 1.05rem;
+    min-height: 44px;
+    border-radius: 12px;
+    font-size: 13.5px;
+    font-weight: 700;
+    text-decoration: none;
+    cursor: pointer;
+    border: none;
+    transition: background 0.16s, border-color 0.16s, transform 0.14s;
+  }
+
+  .prvf-btn-glass {
+    background: #006948;
+    color: #ffffff;
+    box-shadow: 0 6px 14px rgba(0, 105, 72, 0.22);
+  }
+  .prvf-btn-glass:hover { background: #00855d; }
+  .prvf-btn-glass .material-symbols-outlined { color: #ffffff; font-size: 19px; }
+
+  .prvf-btn-logout-hero {
+    background: #ffffff;
+    border: 1px solid #fecaca;
+    color: #b91c1c;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+  }
+  .prvf-btn-logout-hero:hover { background: #fef2f2; border-color: #fca5a5; }
+  .prvf-btn-logout-hero .material-symbols-outlined { font-size: 18px; }
+
+  /* ─── 3-Column Grid (Datos | Contraseña | KPIs) ─── */
+  .prvf-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.95fr) minmax(0, 0.95fr);
+    gap: 1.25rem;
+    align-items: stretch;
+  }
+
+  .prvf-mid-col {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .prvf-mid-col > * {
+    flex: 1;
+  }
+
+  @media (max-width: 1240px) {
+    .prvf-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 820px) {
+    .prvf-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .prvf-left-col,
+  .prvf-right-col {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+    min-width: 0;
+  }
+
+  .prvf-card {
+    background: #ffffff;
+    border: 1px solid rgba(188, 202, 192, 0.42);
+    border-radius: 16px;
+    padding: 1.4rem;
+    box-shadow: 0 3px 12px rgba(11, 28, 48, 0.04);
+    display: flex;
+    flex-direction: column;
+    gap: 1.15rem;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .prvf-left-col > .prvf-card {
+    flex: 1;
+  }
+
+  .prvf-card--compact { padding: 1.25rem; }
+
+  .prvf-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+  }
+
+  .prvf-head-left { display: flex; align-items: center; gap: 0.8rem; }
+  .prvf-head-icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    background: rgba(0, 133, 93, 0.14);
+    color: #006948;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .prvf-card-head h2 { margin: 0; font-size: 17.5px; font-weight: 800; }
+  .prvf-card-head p { margin: 2px 0 0; font-size: 12.5px; color: #565e74; }
+
+  .prvf-verified-pill {
+    padding: 0.22rem 0.6rem;
+    border-radius: 7px;
+    background: #e5eeff;
+    color: #565e74;
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+  }
+
+  .prvf-msg {
+    padding: 0.7rem 0.9rem;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .prvf-msg--ok { background: #85f8c4; color: #002114; }
+  .prvf-msg--err { background: #ffdad6; color: #93000a; }
+
+  .prvf-form { display: flex; flex-direction: column; gap: 1rem; }
+  .prvf-row-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.9rem; }
+
+  .prvf-field { display: flex; flex-direction: column; gap: 0.35rem; }
+  .prvf-field label { font-size: 11px; font-weight: 700; letter-spacing: 0.05em; color: #565e74; }
+
+  .prvf-input-wrap { position: relative; }
+  .prvf-input-wrap .material-symbols-outlined {
+    position: absolute;
+    right: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 18px;
+    color: #6d7a72;
+    pointer-events: none;
+  }
+
+  .prvf-input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0.68rem 2.4rem 0.68rem 0.9rem;
+    border-radius: 11px;
+    border: 1px solid transparent;
+    background: #eff4ff;
+    font-size: 14px;
+    font-weight: 600;
+    font-family: inherit;
+    color: #0b1c30;
+    outline: none;
+    transition: background 0.16s, border-color 0.16s;
+  }
+
+  .prvf-input:focus {
+    background: #ffffff;
+    border-color: #006948;
+    box-shadow: 0 0 0 3px rgba(0, 105, 72, 0.12);
+  }
+
+  .prvf-hub-box {
+    padding: 1rem;
+    border-radius: 13px;
+    background: #eff4ff;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .prvf-hub-title {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 14px;
+    font-weight: 800;
+  }
+  .prvf-hub-title .material-symbols-outlined { color: #006948; font-size: 19px; }
+
+  .prvf-readonly-chip {
+    background: #ffffff;
+    border-radius: 10px;
+    padding: 0.65rem 0.85rem;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .prvf-readonly-chip > span { font-size: 10px; font-weight: 700; color: #565e74; }
+  .prvf-readonly-chip > div { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; }
+  .prvf-readonly-chip strong { font-size: 13.5px; color: #0b1c30; }
+  .prvf-readonly-chip .material-symbols-outlined { font-size: 18px; color: #565e74; }
+
+  .prvf-form-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.65rem;
+    padding-top: 0.25rem;
+  }
+
+  .prvf-btn-ghost {
+    padding: 0.62rem 1rem;
+    border-radius: 11px;
+    border: none;
+    background: #dce9ff;
+    color: #565e74;
+    font-size: 13.5px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .prvf-btn-ghost:hover { background: #d3e4fe; color: #0b1c30; }
+
+  .prvf-btn-primary {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.62rem 1.25rem;
+    border-radius: 11px;
+    border: none;
+    background: linear-gradient(90deg, #006948, #00855d);
+    color: #ffffff;
+    font-size: 13.5px;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 6px 14px rgba(0, 105, 72, 0.24);
+  }
+  .prvf-btn-primary:hover { filter: brightness(1.06); }
+  .prvf-btn-primary:disabled { opacity: 0.65; cursor: not-allowed; }
+
+  /* Safety Card */
+  .prvf-safety-card {
+    background: #eff4ff;
+    border-radius: 16px;
+    padding: 1.2rem 1.35rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+  }
+
+  .prvf-safety-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; }
+  .prvf-safety-title { display: flex; align-items: center; gap: 0.5rem; }
+  .prvf-safety-title .material-symbols-outlined { color: #006948; font-size: 22px; }
+  .prvf-safety-title h3 { margin: 0; font-size: 15px; font-weight: 800; }
+
+  .prvf-btn-logout {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.45rem 0.85rem;
+    border-radius: 9px;
+    border: 1px solid rgba(186, 26, 26, 0.25);
+    background: #ffffff;
+    color: #ba1a1a;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .prvf-btn-logout:hover { background: #ffdad6; }
+  .prvf-btn-logout .material-symbols-outlined { font-size: 16px; }
+
+  .prvf-safety-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.65rem; }
+  .prvf-safety-item {
+    background: #ffffff;
+    border-radius: 10px;
+    padding: 0.65rem 0.75rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .prvf-safety-item .material-symbols-outlined { color: #006948; font-size: 18px; }
+  .prvf-safety-item strong { display: block; font-size: 12.5px; color: #0b1c30; }
+  .prvf-safety-item span { display: block; font-size: 11px; color: #565e74; }
+
+  /* ─── Right Col KPIs ─── */
+  .prvf-kpi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.9rem; }
+  .prvf-kpi {
+    position: relative;
+    overflow: hidden;
+    background: #ffffff;
+    border: 1px solid rgba(188, 202, 192, 0.4);
+    border-radius: 14px;
+    padding: 1rem 1.05rem;
+    box-shadow: 0 2px 8px rgba(11, 28, 48, 0.04);
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+  }
+  .prvf-kpi-bar { position: absolute; top: 0; left: 0; right: 0; height: 4px; }
+  .prvf-kpi-bar--slate { background: #565e74; }
+  .prvf-kpi-bar--emerald { background: #006948; }
+  .prvf-kpi-bar--cobalt { background: #0051d5; }
+  .prvf-kpi-bar--muted { background: #cbdbf5; }
+
+  .prvf-kpi-head { display: flex; align-items: center; justify-content: space-between; font-size: 11px; font-weight: 700; color: #565e74; }
+  .prvf-kpi-head .material-symbols-outlined { font-size: 19px; }
+  .prvf-kpi-foot { display: flex; align-items: baseline; justify-content: space-between; }
+  .prvf-kpi-foot strong { font-size: 28px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+  .prvf-kpi-foot small { font-size: 11px; font-weight: 600; color: #565e74; }
+
+  /* Efficiency Card */
+  .prvf-eff-head { display: flex; align-items: center; justify-content: space-between; }
+  .prvf-eff-head > div { display: flex; align-items: center; gap: 0.4rem; }
+  .prvf-eff-head h3 { margin: 0; font-size: 15.5px; font-weight: 800; }
+  .prvf-muted-tag { font-size: 11px; font-weight: 600; color: #565e74; }
+
+  .prvf-eff-body { display: flex; align-items: center; gap: 1.25rem; }
+  .prvf-donut-wrap { position: relative; width: 102px; height: 102px; flex-shrink: 0; }
+  .prvf-donut-wrap svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .prvf-donut-center {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+  .prvf-donut-center strong { font-size: 20px; font-weight: 800; line-height: 1; }
+  .prvf-donut-center span { font-size: 10.5px; color: #565e74; }
+
+  .prvf-eff-bars { flex: 1; display: flex; flex-direction: column; gap: 0.45rem; }
+  .prvf-eff-row { display: flex; justify-content: space-between; font-size: 12.5px; color: #565e74; }
+  .prvf-eff-row strong { color: #0b1c30; }
+  .prvf-bar-track { width: 100%; height: 6px; border-radius: 999px; background: #dce9ff; overflow: hidden; margin-bottom: 0.25rem; }
+  .prvf-bar-fill { height: 100%; background: #006948; border-radius: 999px; }
+  .prvf-bar-fill--cobalt { background: #0051d5; }
+
+  /* Rank Card */
+  .prvf-rank-card {
+    background: linear-gradient(135deg, #e5eeff, #ffffff);
+    border: 1px solid rgba(188, 202, 192, 0.42);
+    border-radius: 16px;
+    padding: 1.2rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+  }
+  .prvf-rank-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+  .prvf-rank-left { display: flex; align-items: center; gap: 0.65rem; }
+  .prvf-rank-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    background: rgba(245, 158, 11, 0.18);
+    color: #d97706;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .prvf-rank-cap { display: block; font-size: 10px; font-weight: 700; color: #565e74; letter-spacing: 0.05em; }
+  .prvf-rank-head h4 { margin: 0; font-size: 17px; font-weight: 800; }
+  .prvf-rank-badge {
+    padding: 0.25rem 0.65rem;
+    border-radius: 999px;
+    background: rgba(245, 158, 11, 0.14);
+    color: #b45309;
+    font-size: 11.5px;
+    font-weight: 700;
+  }
+  .prvf-rank-prog-head { display: flex; justify-content: space-between; font-size: 12px; color: #565e74; margin-bottom: 0.35rem; }
+  .prvf-rank-prog-head strong { color: #0b1c30; }
+  .prvf-rank-track { width: 100%; height: 9px; border-radius: 999px; background: #d3e4fe; overflow: hidden; }
+  .prvf-rank-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #fbbf24, #006948, #68dba9); }
+
+  /* Quick Map Hook */
+  .prvf-quick-map {
+    background: #ffffff;
+    border: 1px solid rgba(188, 202, 192, 0.4);
+    border-radius: 14px;
+    padding: 0.95rem 1.1rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .prvf-qm-left { display: flex; align-items: center; gap: 0.7rem; min-width: 0; }
+  .prvf-qm-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    background: rgba(49, 107, 243, 0.14);
+    color: #0051d5;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .prvf-qm-left span { display: block; font-size: 10px; font-weight: 800; color: #0051d5; letter-spacing: 0.05em; }
+  .prvf-qm-left strong { display: block; font-size: 13.5px; color: #0b1c30; }
+  .prvf-qm-btn {
+    padding: 0.5rem 0.9rem;
+    border-radius: 9px;
+    background: #0051d5;
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .prvf-qm-btn:hover { background: #316bf3; }
+
+  /* ─── Responsive ─── */
+  @media (max-width: 1080px) {
+    .prvf-grid { grid-template-columns: minmax(0, 1fr); }
+  }
+
+  @media (max-width: 640px) {
+    .prvf-ribbon { gap: 0.5rem; }
+    .prvf-row-2 { grid-template-columns: 1fr; }
+    .prvf-hero-inner { padding: 1.15rem; gap: 1rem; }
+    .prvf-avatar-frame { width: 80px; height: 80px; }
+    .prvf-hero-actions { width: 100%; }
+    .prvf-btn-glass,
+    .prvf-btn-logout-hero {
+      flex: 1 1 100%;
+      min-height: 46px;
+    }
+    .prvf-quick-map {
+      flex-direction: column;
+      align-items: stretch;
+    }
+    .prvf-qm-btn {
+      text-align: center;
+      padding: 0.7rem 1rem;
+      min-height: 44px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+  }
+</style>

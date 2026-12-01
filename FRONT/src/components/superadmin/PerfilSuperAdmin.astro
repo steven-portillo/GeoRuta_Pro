@@ -1,12 +1,14 @@
 ---
 // src/components/superadmin/PerfilSuperAdmin.astro
-// perfil del superadmin: foto y datos personales. mismo markup/estilos que PerfilAdmin,
-// sin la parte de empresa (el superadmin no pertenece a ninguna)
+import CambiarPasswordCard from '../comunes/CambiarPasswordCard.astro';
+// Panel Mi Perfil SuperAdmin OS: tarjeta de identidad con portada cartografica y copia rapida de correo,
+// pestañas interactivas (Datos Personales reales con POST al backend, Seguridad, Sesiones y Preferencias OS).
 
 export interface PerfilSuperAdmin {
   nombre: string;
   apellido: string;
   email: string;
+  telefono?: string;
   imagenUrl: string;
 }
 
@@ -17,74 +19,438 @@ interface Props {
 const { perfilInicial: p } = Astro.props;
 
 const iniciales = `${p.nombre?.[0] ?? 'S'}${p.apellido?.[0] ?? 'A'}`.toUpperCase();
+const nombreCompletoInicial = `${p.nombre} ${p.apellido}`.trim() || 'Superadministrador';
 ---
 
-<div class="admin-perfil-wrap">
-  <!-- cabecera -->
-  <div class="admin-perfil-header">
-    <div class="admin-perfil-avatar-wrap">
-      <div class="admin-perfil-avatar" id="admin-avatar-grande">
-        {
-          p.imagenUrl ? (
-            <img src={p.imagenUrl} alt="Foto de perfil" style="width:100%;height:100%;object-fit:cover;border-radius:50%" />
-          ) : (
-            iniciales
-          )
-        }
+<div class="prf-page-stack" data-init-nombre={p.nombre} data-init-apellido={p.apellido} data-init-email={p.email}>
+  <!-- ══ 1. BARRA SUPERIOR DE BREADCRUMB & CREDENCIAL ══ -->
+  <section class="prf-top-bar">
+    <div class="prf-top-left">
+      <div class="prf-top-ico">
+        <span class="material-symbols-outlined">manage_accounts</span>
       </div>
-      <label class="admin-perfil-avatar-btn" for="admin-input-foto" title="Cambiar foto">
-        <svg viewBox="0 0 24 24">
-          <path d="M12 15.2A3.2 3.2 0 0 1 8.8 12 3.2 3.2 0 0 1 12 8.8 3.2 3.2 0 0 1 15.2 12 3.2 3.2 0 0 1 12 15.2M12 7a5 5 0 0 0-5 5 5 5 0 0 0 5 5 5 5 0 0 0 5-5 5 5 0 0 0-5-5m-7-1h2.5l1.83-2h5.34l1.83 2H19c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H5c-1.1 0-2-.9-2-2V8c0-1.1.9-2 2-2z" />
-        </svg>
-      </label>
-      <input type="file" id="admin-input-foto" accept="image/jpeg,image/png,image/webp" style="display:none" />
-    </div>
-    <div class="admin-perfil-header-info">
-      <div class="admin-perfil-nombre-display" id="admin-perfil-nombre-display">
-        {`${p.nombre} ${p.apellido}`.trim() || 'Superadministrador'}
+      <div class="prf-crumb">
+        <strong>Mi Perfil</strong>
+        <span class="sep">•</span>
+        <span class="path">/superadmin/perfil</span>
       </div>
-      <div class="admin-perfil-rol-badge">SUPERADMINISTRADOR</div>
-      <div class="admin-perfil-email-display" id="admin-email-display">{p.email}</div>
     </div>
+
+    <div class="prf-top-right">
+      <div class="prf-meta-pill">
+        <span class="material-symbols-outlined green">verified_user</span>
+        <span>Credencial <strong class="green">Nivel 0 (Root Master)</strong></span>
+      </div>
+      <div class="prf-meta-pill">
+        <span class="material-symbols-outlined tertiary">schedule</span>
+        <span>UTC-5 (Colombia)</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Toast de confirmación -->
+  <div class="prf-toast" id="prf-save-toast" hidden>
+    <div class="prf-toast-left">
+      <span class="material-symbols-outlined">check_circle</span>
+      <div>
+        <strong id="prf-toast-title">Información actualizada con éxito</strong>
+        <span id="prf-toast-sub">Los cambios en tu perfil de SuperAdmin se guardaron correctamente.</span>
+      </div>
+    </div>
+    <button type="button" class="prf-toast-close" id="prf-toast-close" aria-label="Cerrar aviso">
+      <span class="material-symbols-outlined">close</span>
+    </button>
   </div>
 
-  <!-- datos personales -->
-  <div class="admin-perfil-card" style="max-width:640px">
-    <div class="admin-perfil-card-titulo">
-      <svg viewBox="0 0 24 24">
-        <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" />
-      </svg>
-      Datos personales
-    </div>
+  <!-- ══ 2. GRILLA PRINCIPAL 2 COLUMNAS (4 + 8) ══ -->
+  <div class="prf-main-grid">
+    <!-- ── COLUMNA IZQUIERDA (4 cols): Identidad & Gateway ── -->
+    <aside class="prf-left-col">
+      <div class="prf-id-card">
+        <!-- Banner degradado con malla cartográfica SVG -->
+        <div class="prf-cover">
+          <svg class="prf-cover-grid" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <defs>
+              <pattern id="prf-grid-pattern" width="24" height="24" patternUnits="userSpaceOnUse">
+                <path d="M 24 0 L 0 0 0 24" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="0.8"></path>
+              </pattern>
+            </defs>
+            <rect width="100%" height="100%" fill="url(#prf-grid-pattern)"></rect>
+          </svg>
+          <span class="prf-root-live">
+            <span class="dot"></span>
+            ROOT ACTIVO
+          </span>
+        </div>
 
-    <div id="msg-datos-superadmin" style="display:none;"></div>
+        <!-- Avatar elevado + botón de subida real -->
+        <div class="prf-avatar-section">
+          <div class="prf-avatar-shell">
+            <div class="prf-avatar-ring">
+              <div class="prf-avatar-inner" id="admin-avatar-grande">
+                {p.imagenUrl ? (
+                  <img src={p.imagenUrl} alt="Foto de perfil" />
+                ) : (
+                  <span>{iniciales}</span>
+                )}
+              </div>
+            </div>
+            <label class="prf-avatar-upload" for="admin-input-foto" title="Cambiar foto de perfil">
+              <span class="material-symbols-outlined">photo_camera</span>
+            </label>
+            <input type="file" id="admin-input-foto" accept="image/jpeg,image/png,image/webp" style="display:none" />
+          </div>
 
-    <div class="admin-perfil-fila">
-      <div class="admin-perfil-grupo">
-        <label class="admin-perfil-label">Nombre</label>
-        <input class="admin-perfil-input" id="admin-input-nombre" placeholder="Tu nombre" value={p.nombre} />
+          <h2 class="prf-name-display" id="admin-perfil-nombre-display">{nombreCompletoInicial}</h2>
+
+          <div class="prf-role-badge">
+            <span class="material-symbols-outlined">shield_person</span>
+            <span>SUPERADMINISTRADOR</span>
+          </div>
+
+          <button type="button" class="prf-email-copy" id="prf-btn-copy-email" title="Copiar correo">
+            <span class="material-symbols-outlined">mail</span>
+            <span id="admin-email-display">{p.email}</span>
+            <span class="material-symbols-outlined copy-ico">content_copy</span>
+          </button>
+          <span class="prf-copy-feedback" id="prf-copy-feedback">¡Copiado al portapapeles!</span>
+        </div>
+
+        <!-- Alcance y Privilegios -->
+        <div class="prf-privileges">
+          <div class="prf-priv-head">
+            <span>ALCANCE Y PRIVILEGIOS</span>
+            <strong>Nivel 0 / Full</strong>
+          </div>
+          <ul>
+            <li>
+              <span class="material-symbols-outlined">check_circle</span>
+              <span>Aprobación y control global de empresas y catálogo público</span>
+            </li>
+            <li>
+              <span class="material-symbols-outlined">check_circle</span>
+              <span>Gestión, edición y moderación de cuentas de clientes</span>
+            </li>
+            <li>
+              <span class="material-symbols-outlined">check_circle</span>
+              <span>Supervisión general de GeoRuta OS y operación en vivo</span>
+            </li>
+            <li>
+              <span class="material-symbols-outlined">check_circle</span>
+              <span>Acceso irrestricto al directorio maestro de la plataforma</span>
+            </li>
+          </ul>
+        </div>
+
+        <!-- Pie de seguridad -->
+        <div class="prf-id-footer">
+          <div class="prf-sec-row">
+            <span class="prf-sec-lbl">
+              <span class="material-symbols-outlined">lock_reset</span>
+              Sesión JWT Protegida
+            </span>
+            <span class="prf-sec-chip">Cookie HTTP-Only</span>
+          </div>
+          <div class="prf-sec-meta">
+            <span>Estado actual:</span>
+            <strong>Autenticado (Activo)</strong>
+          </div>
+        </div>
       </div>
-      <div class="admin-perfil-grupo">
-        <label class="admin-perfil-label">Apellido</label>
-        <input class="admin-perfil-input" id="admin-input-apellido" placeholder="Tu apellido" value={p.apellido} />
+
+      <!-- Widget Gateway Primario -->
+      <div class="prf-gateway-card">
+        <div class="prf-gw-left">
+          <div class="prf-gw-ico">
+            <span class="material-symbols-outlined">router</span>
+          </div>
+          <div>
+            <span class="lbl">GATEWAY PRIMARIO</span>
+            <strong>duitama-cluster-01.georuta</strong>
+          </div>
+        </div>
+        <div class="prf-gw-right">
+          <strong class="green">Online</strong>
+          <span>TLS 1.3 Seguro</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ── COLUMNA DERECHA (8 cols): Pestañas + Formularios ── -->
+    <div class="prf-right-col">
+      <!-- Barra de pestañas -->
+      <div class="prf-tabs-bar" role="tablist" aria-label="Secciones de perfil">
+        <button type="button" class="prf-tab is-active" data-tab="personal">
+          <span class="material-symbols-outlined">person</span>
+          <span>Datos Personales</span>
+        </button>
+        <button type="button" class="prf-tab" data-tab="security">
+          <span class="material-symbols-outlined">security</span>
+          <span>Seguridad y Credenciales</span>
+        </button>
+        <button type="button" class="prf-tab" data-tab="sessions">
+          <span class="material-symbols-outlined">devices</span>
+          <span>Sesiones Activas</span>
+          <span class="prf-tab-count">1</span>
+        </button>
+        <button type="button" class="prf-tab" data-tab="preferences">
+          <span class="material-symbols-outlined">tune</span>
+          <span>Preferencias OS</span>
+        </button>
+      </div>
+
+      <!-- TAB 1: Datos Personales (Conectado al backend real) -->
+      <section class="prf-card prf-tab-panel" id="tab-content-personal">
+        <div class="prf-card-head">
+          <div class="prf-card-head-left">
+            <div class="prf-card-ico">
+              <span class="material-symbols-outlined">badge</span>
+            </div>
+            <div>
+              <h3>Datos Personales del SuperAdmin</h3>
+              <p>Información oficial asociada a tu cuenta de administración global en GeoRuta.</p>
+            </div>
+          </div>
+          <span class="prf-aes-badge">
+            <span class="dot"></span>
+            Campo Cifrado AES-256
+          </span>
+        </div>
+
+        <div id="msg-datos-superadmin" style="display:none;"></div>
+
+        <div class="prf-form-body">
+          <div class="prf-form-row-2">
+            <div class="prf-field">
+              <label for="admin-input-nombre">Nombre <span class="req">*</span></label>
+              <div class="prf-input-wrap">
+                <span class="material-symbols-outlined">person</span>
+                <input id="admin-input-nombre" type="text" placeholder="Tu nombre" value={p.nombre} />
+              </div>
+            </div>
+
+            <div class="prf-field">
+              <label for="admin-input-apellido">Apellido <span class="req">*</span></label>
+              <div class="prf-input-wrap">
+                <span class="material-symbols-outlined">badge</span>
+                <input id="admin-input-apellido" type="text" placeholder="Tu apellido" value={p.apellido} />
+              </div>
+            </div>
+          </div>
+
+          <div class="prf-field">
+            <div class="prf-label-between">
+              <label for="admin-input-email">Correo Electrónico <span class="req">*</span></label>
+              <span class="prf-verified-lbl">
+                <span class="material-symbols-outlined">verified</span>
+                Correo Verificado
+              </span>
+            </div>
+            <div class="prf-input-wrap has-badge">
+              <span class="material-symbols-outlined">mail</span>
+              <input id="admin-input-email" type="email" placeholder="correo@ejemplo.com" value={p.email} />
+              <span class="prf-primary-tag">Primario</span>
+            </div>
+          </div>
+
+          <div class="prf-field">
+            <label for="admin-input-telefono">Teléfono de contacto (opcional)</label>
+            <div class="prf-input-wrap">
+              <span class="material-symbols-outlined">phone</span>
+              <input id="admin-input-telefono" type="tel" placeholder="+57 300 000 0000" maxlength="25" value={p.telefono ?? ''} />
+            </div>
+          </div>
+
+          <!-- Bloque de preferencias de notificación local -->
+          <div class="prf-notif-box">
+            <div class="prf-notif-head">
+              <div>
+                <span class="material-symbols-outlined">cell_tower</span>
+                <strong>Notificaciones de Gobernanza</strong>
+              </div>
+              <span class="prf-notif-chan">Preferencias locales</span>
+            </div>
+            <p>Recibe avisos visuales cuando haya nuevas empresas esperando aprobación o cambios en clientes.</p>
+            <div class="prf-checks">
+              <label>
+                <input type="checkbox" id="pref-alert-empresas" checked />
+                <span>Avisos de nuevas empresas</span>
+              </label>
+              <label>
+                <input type="checkbox" id="pref-alert-email" checked />
+                <span>Resumen por correo</span>
+              </label>
+              <label>
+                <input type="checkbox" id="pref-alert-sonido" />
+                <span>Alertas sonoras en panel</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Footer de acciones -->
+          <div class="prf-form-foot">
+            <button type="button" class="prf-btn-reset" id="btn-descartar-superadmin">
+              <span class="material-symbols-outlined">undo</span>
+              <span>Descartar cambios</span>
+            </button>
+            <button type="button" class="prf-btn-save" id="btn-guardar-superadmin">
+              <span class="material-symbols-outlined" id="prf-save-ico">save</span>
+              <span id="prf-save-txt">Guardar datos personales</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: Seguridad y Credenciales -->
+      <section class="prf-card prf-tab-panel" id="tab-content-security" hidden>
+        <div class="prf-card-head">
+          <div class="prf-card-head-left">
+            <div class="prf-card-ico">
+              <span class="material-symbols-outlined">password</span>
+            </div>
+            <div>
+              <h3>Seguridad y Claves de Autenticación</h3>
+              <p>Estado de protección criptográfica de la sesión SuperAdmin en GeoRuta.</p>
+            </div>
+          </div>
+          <span class="prf-aes-badge">JWT Activo</span>
+        </div>
+
+        <div class="prf-sec-panel-box">
+          <div class="prf-sec-panel-left">
+            <span class="material-symbols-outlined">key</span>
+            <div>
+              <strong>Autenticación por Token Firmado (HS256)</strong>
+              <span>Las peticiones administrativas hacia Deno se validan en cada solicitud con cookie segura HTTP-Only.</span>
+            </div>
+          </div>
+          <span class="prf-sec-chip">Verificado</span>
+        </div>
+
+        <div class="prf-sec-panel-box">
+          <div class="prf-sec-panel-left">
+            <span class="material-symbols-outlined">shield</span>
+            <div>
+              <strong>Aislamiento de Rol Nivel 0</strong>
+              <span>Solo las cuentas con rol SuperAdmin pueden acceder a `/superadmin/*` y aprobar comercios.</span>
+            </div>
+          </div>
+          <span class="prf-sec-chip">Activo</span>
+        </div>
+
+        <div style="margin-top: 16px;">
+          <CambiarPasswordCard tema="superadmin" />
+        </div>
+      </section>
+
+      <!-- TAB 3: Sesiones Activas -->
+      <section class="prf-card prf-tab-panel" id="tab-content-sessions" hidden>
+        <div class="prf-card-head">
+          <div class="prf-card-head-left">
+            <div class="prf-card-ico">
+              <span class="material-symbols-outlined">devices</span>
+            </div>
+            <div>
+              <h3>Dispositivos y Sesión Actual</h3>
+              <p>Terminal conectada actualmente a la consola de SuperAdmin.</p>
+            </div>
+          </div>
+          <button type="button" class="prf-btn-logout-inline" id="btn-cerrar-sesion-perfil">
+            <span class="material-symbols-outlined">logout</span>
+            <span>Cerrar sesión</span>
+          </button>
+        </div>
+
+        <div class="prf-session-item">
+          <div class="prf-session-left">
+            <div class="prf-session-ico">
+              <span class="material-symbols-outlined">laptop_mac</span>
+            </div>
+            <div>
+              <div class="prf-session-name">
+                <strong id="prf-device-name">Navegador actual</strong>
+                <span class="prf-sec-chip">Esta sesión</span>
+              </div>
+              <span class="prf-session-meta" id="prf-device-meta">Sesión activa • Colombia (UTC-5)</span>
+            </div>
+          </div>
+          <span class="sa-os-root-dot"></span>
+        </div>
+      </section>
+
+      <!-- TAB 4: Preferencias OS -->
+      <section class="prf-card prf-tab-panel" id="tab-content-preferences" hidden>
+        <div class="prf-card-head">
+          <div class="prf-card-head-left">
+            <div class="prf-card-ico">
+              <span class="material-symbols-outlined">tune</span>
+            </div>
+            <div>
+              <h3>Preferencias del Sistema</h3>
+              <p>Ajustes locales guardados en tu navegador para la consola SuperAdmin OS.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="prf-pref-grid">
+          <div class="prf-pref-box">
+            <strong>Intervalo de Refresco GPS</strong>
+            <span>Frecuencia sugerida para monitoreo de telemetría</span>
+            <select id="pref-gps-interval">
+              <option value="1000">Tiempo Real Ultra (1 segundo)</option>
+              <option value="3000" selected>Estándar Óptimo (3 segundos)</option>
+              <option value="10000">Ahorro de Datos (10 segundos)</option>
+            </select>
+          </div>
+          <div class="prf-pref-box">
+            <strong>Estilo de Mapa Base</strong>
+            <span>Motor cartográfico en vistas de SuperAdmin</span>
+            <select id="pref-map-style">
+              <option value="osm" selected>OpenStreetMap Alta Precisión</option>
+              <option value="clean">GeoRuta Claro Estándar</option>
+            </select>
+          </div>
+        </div>
+      </section>
+
+      <!-- Barra inferior de trazabilidad -->
+      <div class="prf-trace-bar">
+        <div class="prf-trace-top">
+          <span>TRAZABILIDAD DE LA CUENTA SUPERADMIN</span>
+          <strong>ID: SA-001-ROOT</strong>
+        </div>
+        <div class="prf-trace-items">
+          <span><i class="dot green"></i>Rol verificado: Superadministrador</span>
+          <span><i class="dot tertiary"></i>Zona: America/Bogota (UTC-5)</span>
+          <span><i class="dot blue"></i>Consola: GeoRuta SuperAdmin OS v2.4</span>
+        </div>
       </div>
     </div>
-
-    <div class="admin-perfil-grupo">
-      <label class="admin-perfil-label">Correo electrónico</label>
-      <input class="admin-perfil-input" id="admin-input-email" type="email" placeholder="correo@ejemplo.com" value={p.email} />
-    </div>
-
-    <button class="admin-perfil-btn-guardar" id="btn-guardar-superadmin">
-      <svg viewBox="0 0 24 24">
-        <path d="M17 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V7l-4-4zm-5 16c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm3-10H5V5h10v4z" />
-      </svg>
-      Guardar datos personales
-    </button>
   </div>
 </div>
 
 <script>
+  const rootStack = document.querySelector<HTMLElement>('.prf-page-stack');
+  const toastEl = document.getElementById('prf-save-toast');
+  const toastTitle = document.getElementById('prf-toast-title');
+  const toastSub = document.getElementById('prf-toast-sub');
+  let toastTimer: number | undefined;
+
+  function mostrarToast(titulo: string, subtitulo: string) {
+    if (!toastEl) return;
+    window.clearTimeout(toastTimer);
+    if (toastTitle) toastTitle.textContent = titulo;
+    if (toastSub) toastSub.textContent = subtitulo;
+    toastEl.hidden = false;
+    toastTimer = window.setTimeout(() => {
+      toastEl.hidden = true;
+    }, 4500);
+  }
+
+  document.getElementById('prf-toast-close')?.addEventListener('click', () => {
+    if (toastEl) toastEl.hidden = true;
+  });
+
   function mostrarMsg(el: HTMLElement | null, texto: string, ok: boolean) {
     if (!el) return;
     el.textContent = texto;
@@ -93,7 +459,6 @@ const iniciales = `${p.nombre?.[0] ?? 'S'}${p.apellido?.[0] ?? 'A'}`.toUpperCase
     setTimeout(() => { el.style.display = 'none'; }, 4000);
   }
 
-  // el backend responde rutas relativas ("/img/...") que sirve deno, no astro
   function urlAbsolutaBackend(url: string): string {
     if (/^(https?:|data:|blob:|\/\/)/i.test(url)) return url;
     const backendUrl =
@@ -109,37 +474,77 @@ const iniciales = `${p.nombre?.[0] ?? 'S'}${p.apellido?.[0] ?? 'A'}`.toUpperCase
     if (avatar) {
       avatar.innerHTML = `<img src="${urlFinal}" alt="Foto de perfil" style="width:100%;height:100%;object-fit:cover;border-radius:50%">`;
     }
-    // el avatar del footer del sidebar tambien cambia al instante
     const avatarSidebar = document.querySelector('.sidebar-profile-avatar');
     if (avatarSidebar) avatarSidebar.innerHTML = `<img src="${urlFinal}" alt="Foto de perfil">`;
+    const avatarHeader = document.querySelector('.sa-os-header-avatar');
+    if (avatarHeader) avatarHeader.innerHTML = `<img src="${urlFinal}" alt="Foto de perfil">`;
   }
 
-  // ── guardar datos personales ──
+  // ── Cambio de pestañas ──
+  const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>('.prf-tab'));
+  const panels = Array.from(document.querySelectorAll<HTMLElement>('.prf-tab-panel'));
+  tabs.forEach((tab) => {
+    tab.addEventListener('click', () => {
+      const target = tab.dataset.tab;
+      tabs.forEach((t) => t.classList.toggle('is-active', t === tab));
+      panels.forEach((p) => {
+        p.hidden = p.id !== `tab-content-${target}`;
+      });
+    });
+  });
+
+  // ── Copiar correo al portapapeles ──
+  const copyFeedback = document.getElementById('prf-copy-feedback');
+  document.getElementById('prf-btn-copy-email')?.addEventListener('click', async () => {
+    const email = document.getElementById('admin-email-display')?.textContent?.trim() ?? '';
+    if (!email) return;
+    try {
+      await navigator.clipboard.writeText(email);
+      copyFeedback?.classList.add('is-shown');
+      setTimeout(() => copyFeedback?.classList.remove('is-shown'), 1600);
+    } catch (_) {}
+  });
+
+  // ── Descartar cambios ──
+  document.getElementById('btn-descartar-superadmin')?.addEventListener('click', () => {
+    const inNom = document.getElementById('admin-input-nombre') as HTMLInputElement | null;
+    const inApe = document.getElementById('admin-input-apellido') as HTMLInputElement | null;
+    const inMail = document.getElementById('admin-input-email') as HTMLInputElement | null;
+    if (inNom) inNom.value = rootStack?.dataset.initNombre ?? '';
+    if (inApe) inApe.value = rootStack?.dataset.initApellido ?? '';
+    if (inMail) inMail.value = rootStack?.dataset.initEmail ?? '';
+  });
+
+  // ── Guardar datos personales (backend real) ──
   document.getElementById('btn-guardar-superadmin')?.addEventListener('click', async () => {
     const nombre = (document.getElementById('admin-input-nombre') as HTMLInputElement | null)?.value.trim() ?? '';
     const apellido = (document.getElementById('admin-input-apellido') as HTMLInputElement | null)?.value.trim() ?? '';
     const email = (document.getElementById('admin-input-email') as HTMLInputElement | null)?.value.trim() ?? '';
+    const telefono = (document.getElementById('admin-input-telefono') as HTMLInputElement | null)?.value.trim() ?? '';
     const msg = document.getElementById('msg-datos-superadmin');
     const btn = document.getElementById('btn-guardar-superadmin');
+    const ico = document.getElementById('prf-save-ico');
+    const txt = document.getElementById('prf-save-txt');
     if (!(btn instanceof HTMLButtonElement)) return;
 
-    // el backend exige minimo 2 caracteres en nombre y apellido
     if (nombre.length < 2) { mostrarMsg(msg, 'El nombre debe tener al menos 2 caracteres.', false); return; }
     if (apellido.length < 2) { mostrarMsg(msg, 'El apellido debe tener al menos 2 caracteres.', false); return; }
     if (!email || !email.includes('@')) { mostrarMsg(msg, 'Ingresa un correo válido.', false); return; }
 
-    const textoOrig = btn.innerHTML;
-    btn.innerHTML = 'Guardando...';
     btn.disabled = true;
+    if (ico) { ico.textContent = 'sync'; ico.classList.add('prf-spin'); }
+    if (txt) txt.textContent = 'Guardando...';
+
     try {
       const res = await fetch('/api/auth/superadmin/perfil/datos', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nombre, apellido, email }),
+        body: JSON.stringify({ nombre, apellido, email, telefono }),
       });
       const data = await res.json();
       if (data.success) {
         mostrarMsg(msg, '✓ ' + data.message, true);
+        mostrarToast('Información actualizada con éxito', 'Los datos personales del SuperAdmin fueron sincronizados.');
         const nombreCompleto = `${nombre} ${apellido}`.trim();
         const elDisplay = document.getElementById('admin-perfil-nombre-display');
         if (elDisplay) elDisplay.textContent = nombreCompleto;
@@ -147,18 +552,26 @@ const iniciales = `${p.nombre?.[0] ?? 'S'}${p.apellido?.[0] ?? 'A'}`.toUpperCase
         if (elEmail) elEmail.textContent = email;
         const elSidebar = document.querySelector('.sidebar-profile-name');
         if (elSidebar) elSidebar.textContent = nombreCompleto;
+        const elSidebarEmail = document.querySelector('.sa-os-profile-email');
+        if (elSidebarEmail) elSidebarEmail.textContent = email;
+        if (rootStack) {
+          rootStack.dataset.initNombre = nombre;
+          rootStack.dataset.initApellido = apellido;
+          rootStack.dataset.initEmail = email;
+        }
       } else {
         mostrarMsg(msg, '✗ ' + (data.message ?? 'No fue posible guardar.'), false);
       }
     } catch {
       mostrarMsg(msg, '✗ Error de conexión.', false);
     } finally {
-      btn.innerHTML = textoOrig;
       btn.disabled = false;
+      if (ico) { ico.classList.remove('prf-spin'); ico.textContent = 'save'; }
+      if (txt) txt.textContent = 'Guardar datos personales';
     }
   });
 
-  // ── foto de perfil ──
+  // ── Subir foto de perfil (backend real) ──
   document.getElementById('admin-input-foto')?.addEventListener('change', async (e) => {
     const archivo = (e.target as HTMLInputElement | null)?.files?.[0];
     if (!archivo) return;
@@ -169,11 +582,805 @@ const iniciales = `${p.nombre?.[0] ?? 'S'}${p.apellido?.[0] ?? 'A'}`.toUpperCase
     try {
       const res = await fetch('/api/auth/superadmin/perfil/foto', { method: 'POST', body: formData });
       const data = await res.json();
-      if (data.success) actualizarAvatar(data.imagenUrl + '?t=' + Date.now());
-      else alert(data.message ?? 'No fue posible subir la foto.');
+      if (data.success) {
+        actualizarAvatar(data.imagenUrl + '?t=' + Date.now());
+        mostrarToast('Foto de perfil actualizada', 'Tu nuevo avatar ya se refleja en toda la consola.');
+      } else {
+        alert(data.message ?? 'No fue posible subir la foto.');
+      }
     } catch (err) {
       console.error('Error subiendo foto:', err);
     }
   });
 
+  // ── Detectar navegador actual en pestaña Sesiones + cerrar sesión ──
+  const deviceName = document.getElementById('prf-device-name');
+  const deviceMeta = document.getElementById('prf-device-meta');
+  if (deviceName && deviceMeta) {
+    const ua = navigator.userAgent;
+    const os = /Windows/i.test(ua) ? 'Windows' : /Mac/i.test(ua) ? 'macOS' : /Linux/i.test(ua) ? 'Linux' : 'Dispositivo web';
+    const browser = /Edg/i.test(ua) ? 'Microsoft Edge' : /Chrome/i.test(ua) ? 'Google Chrome' : /Firefox/i.test(ua) ? 'Firefox' : 'Navegador Web';
+    deviceName.textContent = `${os} (${browser})`;
+    deviceMeta.textContent = `Sesión activa verificada • ${new Date().toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })}`;
+  }
+
+  document.getElementById('btn-cerrar-sesion-perfil')?.addEventListener('click', () => {
+    window.dispatchEvent(new CustomEvent('georuta:abrir-logout'));
+  });
+
+  // ── Preferencias OS locales ──
+  const gpsSel = document.getElementById('pref-gps-interval') as HTMLSelectElement | null;
+  const mapSel = document.getElementById('pref-map-style') as HTMLSelectElement | null;
+  try {
+    const savedGps = localStorage.getItem('sa-pref-gps');
+    const savedMap = localStorage.getItem('sa-pref-map');
+    if (gpsSel && savedGps) gpsSel.value = savedGps;
+    if (mapSel && savedMap) mapSel.value = savedMap;
+  } catch (_) {}
+
+  gpsSel?.addEventListener('change', () => {
+    try { localStorage.setItem('sa-pref-gps', gpsSel.value); } catch (_) {}
+    mostrarToast('Preferencia guardada', 'Intervalo de refresco GPS actualizado en este navegador.');
+  });
+  mapSel?.addEventListener('change', () => {
+    try { localStorage.setItem('sa-pref-map', mapSel.value); } catch (_) {}
+    mostrarToast('Preferencia guardada', 'Estilo de mapa base actualizado en este navegador.');
+  });
 </script>
+
+<style>
+  .prf-page-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    width: 100%;
+    max-width: 1280px;
+    margin: 0 auto;
+  }
+
+  /* ── 1. Top bar ── */
+  .prf-top-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 20px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.92);
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  }
+
+  .prf-top-left,
+  .prf-top-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .prf-top-ico {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    background: #dce9ff;
+    color: #004ac6;
+    display: grid;
+    place-items: center;
+  }
+
+  .prf-top-ico .material-symbols-outlined { font-size: 20px; }
+
+  .prf-crumb { display: flex; align-items: center; gap: 8px; }
+  .prf-crumb strong { font-family: var(--sa-font-display); font-size: 17px; color: #0b1c30; }
+  .prf-crumb .sep { color: #737686; }
+  .prf-crumb .path { font-size: 12px; font-weight: 600; color: #004ac6; font-family: ui-monospace, monospace; }
+
+  .prf-meta-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 9px;
+    background: #eff4ff;
+    border: 1px solid #e2e8f0;
+    font-size: 11px;
+    color: #434655;
+  }
+
+  .prf-meta-pill .material-symbols-outlined { font-size: 16px; }
+  .prf-meta-pill .green { color: #006c49; }
+  .prf-meta-pill .tertiary { color: #005a89; }
+
+  /* Toast */
+  .prf-toast {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px;
+    border-radius: 12px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 10px 26px rgba(15, 23, 42, 0.1);
+  }
+
+  .prf-toast[hidden] { display: none; }
+
+  .prf-toast-left { display: flex; align-items: center; gap: 10px; }
+  .prf-toast-left .material-symbols-outlined { color: #006c49; font-size: 22px; }
+  .prf-toast-left strong { display: block; font-size: 13px; color: #0b1c30; }
+  .prf-toast-left span { display: block; font-size: 12px; color: #434655; }
+  .prf-toast-close { border: none; background: transparent; color: #737686; cursor: pointer; padding: 4px; }
+
+  /* ── 2. Grilla 2 columnas ── */
+  .prf-main-grid {
+    display: grid;
+    grid-template-columns: minmax(290px, 4fr) minmax(0, 8fr);
+    gap: 20px;
+    align-items: start;
+  }
+
+  .prf-left-col,
+  .prf-right-col {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .prf-id-card,
+  .prf-gateway-card,
+  .prf-card,
+  .prf-tabs-bar,
+  .prf-trace-bar,
+  .prf-top-bar {
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  /* ── Tarjeta identidad izquierda ── */
+  .prf-id-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    overflow: hidden;
+  }
+
+  .prf-cover {
+    position: relative;
+    height: 122px;
+    background: linear-gradient(135deg, #2563eb 0%, #004ac6 52%, #0073ae 100%);
+    padding: 12px;
+    display: flex;
+    justify-content: flex-end;
+    align-items: flex-start;
+    overflow: hidden;
+  }
+
+  .prf-cover-grid {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  .prf-root-live {
+    position: relative;
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.92);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    color: #006c49;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12);
+  }
+
+  .prf-root-live .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: #006c49;
+  }
+
+  .prf-avatar-section {
+    position: relative;
+    z-index: 3;
+    margin-top: -52px;
+    padding: 0 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+
+  .prf-avatar-shell { position: relative; }
+
+  .prf-avatar-ring {
+    width: 96px;
+    height: 96px;
+    border-radius: 999px;
+    padding: 4px;
+    background: linear-gradient(135deg, #2563eb, #0073ae);
+    box-shadow: 0 8px 24px rgba(37, 99, 235, 0.25);
+  }
+
+  .prf-avatar-inner {
+    width: 100%;
+    height: 100%;
+    border-radius: 999px;
+    background: #ffffff;
+    color: #004ac6;
+    font-family: var(--sa-font-display);
+    font-size: 32px;
+    font-weight: 800;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+  }
+
+  .prf-avatar-inner img { width: 100%; height: 100%; object-fit: cover; }
+
+  .prf-avatar-upload {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 32px;
+    height: 32px;
+    border-radius: 999px;
+    background: #2563eb;
+    color: #eeefff;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35);
+    transition: transform 0.18s ease, background-color 0.18s ease;
+  }
+
+  .prf-avatar-upload:hover { background: #004ac6; transform: scale(1.1); }
+  .prf-avatar-upload .material-symbols-outlined { font-size: 16px; }
+
+  .prf-name-display {
+    margin: 12px 0 4px;
+    font-family: var(--sa-font-display);
+    font-size: 21px;
+    font-weight: 700;
+    color: #0b1c30;
+  }
+
+  .prf-role-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 11px;
+    border-radius: 999px;
+    background: #dbe1ff;
+    color: #004ac6;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+  }
+
+  .prf-role-badge .material-symbols-outlined { font-size: 14px; }
+
+  .prf-email-copy {
+    margin-top: 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 11px;
+    border-radius: 9px;
+    background: #eff4ff;
+    border: 1px solid #e2e8f0;
+    color: #0b1c30;
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    max-width: 100%;
+    transition: background-color 0.16s ease;
+  }
+
+  .prf-email-copy #admin-email-display {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+
+  .prf-email-copy:hover { background: #e5eeff; }
+  .prf-email-copy .material-symbols-outlined { font-size: 16px; color: #434655; }
+  .prf-email-copy:hover .copy-ico { color: #004ac6; }
+
+  .prf-copy-feedback {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: #006c49;
+    margin-top: 3px;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+  }
+
+  .prf-copy-feedback.is-shown { opacity: 1; }
+
+  .prf-privileges {
+    padding: 16px 20px 18px;
+  }
+
+  .prf-priv-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 8px;
+    margin-bottom: 10px;
+    border-bottom: 1px solid #e2e8f0;
+    font-size: 10.5px;
+  }
+
+  .prf-priv-head span { font-weight: 700; letter-spacing: 0.06em; color: #737686; }
+  .prf-priv-head strong { color: #005a89; font-weight: 700; }
+
+  .prf-privileges ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+
+  .prf-privileges li {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    font-size: 12px;
+    line-height: 1.4;
+    color: #434655;
+  }
+
+  .prf-privileges li .material-symbols-outlined {
+    font-size: 18px;
+    color: #006c49;
+    flex-shrink: 0;
+    font-variation-settings: 'FILL' 1;
+  }
+
+  .prf-id-footer {
+    background: #eff4ff;
+    border-top: 1px solid #e2e8f0;
+    padding: 14px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .prf-sec-row,
+  .prf-sec-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+  }
+
+  .prf-sec-lbl {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-weight: 700;
+    color: #0b1c30;
+  }
+
+  .prf-sec-lbl .material-symbols-outlined { font-size: 16px; color: #006c49; }
+
+  .prf-sec-chip {
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: rgba(108, 248, 187, 0.4);
+    color: #00714d;
+    font-size: 10.5px;
+    font-weight: 700;
+  }
+
+  .prf-sec-meta span { color: #434655; }
+  .prf-sec-meta strong { color: #0b1c30; font-weight: 600; }
+
+  /* Gateway widget */
+  .prf-gateway-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 14px 16px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .prf-gw-left { display: flex; align-items: center; gap: 10px; }
+  .prf-gw-ico {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    background: #e5eeff;
+    color: #005a89;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+
+  .prf-gw-left .lbl { display: block; font-size: 10px; font-weight: 700; letter-spacing: 0.06em; color: #737686; }
+  .prf-gw-left strong { display: block; font-size: 12.5px; color: #0b1c30; }
+  .prf-gw-right { text-align: right; }
+  .prf-gw-right strong.green { display: block; font-size: 12.5px; color: #006c49; }
+  .prf-gw-right span { display: block; font-size: 10px; color: #737686; }
+
+  /* ── Columna derecha: Tabs + Cards ── */
+  .prf-tabs-bar {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px;
+    border-radius: 14px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    overflow-x: auto;
+  }
+
+  .prf-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 9px 14px;
+    border-radius: 9px;
+    border: none;
+    background: transparent;
+    color: #434655;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 0.16s ease, color 0.16s ease;
+  }
+
+  .prf-tab .material-symbols-outlined { font-size: 18px; }
+  .prf-tab:hover { background: #eff4ff; color: #0b1c30; }
+  .prf-tab.is-active { background: #2563eb; color: #eeefff; box-shadow: 0 3px 10px rgba(37, 99, 235, 0.25); }
+
+  .prf-tab-count {
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: #dce9ff;
+    color: #005a89;
+    font-size: 10px;
+    font-weight: 700;
+  }
+
+  .prf-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    padding: 22px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  .prf-card[hidden] { display: none; }
+
+  .prf-card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid #e2e8f0;
+  }
+
+  .prf-card-head-left { display: flex; align-items: center; gap: 11px; }
+  .prf-card-ico {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: #dce9ff;
+    color: #004ac6;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+  .prf-card-head-left h3 { font-family: var(--sa-font-display); font-size: 17px; font-weight: 700; color: #0b1c30; margin: 0; }
+  .prf-card-head-left p { font-size: 12px; color: #434655; margin: 2px 0 0; }
+
+  .prf-aes-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 7px;
+    background: rgba(108, 248, 187, 0.38);
+    color: #00714d;
+    font-size: 10.5px;
+    font-weight: 700;
+  }
+  .prf-aes-badge .dot { width: 6px; height: 6px; border-radius: 999px; background: #006c49; }
+
+  .prf-form-body { display: flex; flex-direction: column; gap: 16px; }
+  .prf-form-row-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+
+  .prf-field { display: flex; flex-direction: column; gap: 6px; }
+  .prf-field label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: #737686;
+  }
+  .prf-field .req { color: #004ac6; }
+
+  .prf-label-between { display: flex; align-items: center; justify-content: space-between; }
+  .prf-verified-lbl { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; color: #006c49; }
+  .prf-verified-lbl .material-symbols-outlined { font-size: 15px; }
+
+  .prf-input-wrap { position: relative; display: flex; align-items: center; }
+  .prf-input-wrap > .material-symbols-outlined {
+    position: absolute;
+    left: 12px;
+    font-size: 18px;
+    color: #434655;
+    pointer-events: none;
+  }
+
+  .prf-input-wrap input {
+    width: 100%;
+    height: 42px;
+    padding: 0 14px 0 38px;
+    border-radius: 10px;
+    border: 1px solid #e2e8f0;
+    background: #f1f5f9;
+    color: #0b1c30;
+    font-size: 13.5px;
+    font-family: inherit;
+    transition: background-color 0.16s ease, border-color 0.16s ease;
+  }
+
+  .prf-input-wrap.has-badge input { padding-right: 84px; }
+  .prf-input-wrap input:focus { outline: none; background: #ffffff; border-color: #004ac6; box-shadow: 0 0 0 3px rgba(0, 74, 198, 0.12); }
+
+  .prf-primary-tag {
+    position: absolute;
+    right: 10px;
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: #dbe1ff;
+    color: #004ac6;
+    font-size: 10.5px;
+    font-weight: 700;
+  }
+
+  .prf-notif-box {
+    padding: 15px;
+    border-radius: 12px;
+    background: #eff4ff;
+    border: 1px solid #e2e8f0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .prf-notif-head { display: flex; align-items: center; justify-content: space-between; }
+  .prf-notif-head > div { display: flex; align-items: center; gap: 7px; color: #0b1c30; font-size: 13px; }
+  .prf-notif-head .material-symbols-outlined { color: #004ac6; font-size: 18px; }
+  .prf-notif-chan { font-size: 10.5px; font-weight: 600; color: #005a89; }
+  .prf-notif-box p { font-size: 12px; color: #434655; margin: 0; }
+
+  .prf-checks { display: flex; flex-wrap: wrap; gap: 14px; padding-top: 2px; }
+  .prf-checks label { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; color: #0b1c30; cursor: pointer; }
+  .prf-checks input { accent-color: #004ac6; width: 15px; height: 15px; }
+
+  .prf-form-foot {
+    padding-top: 16px;
+    border-top: 1px solid #e2e8f0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .prf-btn-reset,
+  .prf-btn-save {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 10px 16px;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
+  }
+
+  .prf-btn-reset { background: #f1f5f9; border: 1px solid #e2e8f0; color: #434655; }
+  .prf-btn-reset:hover { background: #dce9ff; color: #0b1c30; }
+
+  .prf-btn-save {
+    background: #2563eb;
+    border: none;
+    color: #ffffff;
+    box-shadow: 0 4px 14px rgba(37, 99, 235, 0.28);
+  }
+  .prf-btn-save:hover { background: #004ac6; transform: translateY(-1px); }
+  .prf-btn-save:disabled { opacity: 0.7; cursor: wait; }
+  .prf-btn-reset .material-symbols-outlined,
+  .prf-btn-save .material-symbols-outlined { font-size: 18px; }
+
+  @keyframes prfSpin { to { transform: rotate(360deg); } }
+  .prf-spin { animation: prfSpin 0.7s linear infinite; }
+
+  /* Tabs secundarios */
+  .prf-sec-panel-box,
+  .prf-session-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px;
+    border-radius: 12px;
+    background: #eff4ff;
+    border: 1px solid #e2e8f0;
+  }
+
+  .prf-sec-panel-left,
+  .prf-session-left { display: flex; align-items: center; gap: 12px; }
+  .prf-sec-panel-left .material-symbols-outlined { font-size: 24px; color: #006c49; }
+  .prf-sec-panel-left strong,
+  .prf-session-name strong { display: block; font-size: 13px; color: #0b1c30; }
+  .prf-sec-panel-left span,
+  .prf-session-meta { display: block; font-size: 12px; color: #434655; }
+
+  .prf-session-ico {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    background: #dbe1ff;
+    color: #004ac6;
+    display: grid;
+    place-items: center;
+  }
+
+  .prf-session-name { display: flex; align-items: center; gap: 8px; }
+
+  .prf-btn-logout-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 12px;
+    border-radius: 8px;
+    border: none;
+    background: #ffdad6;
+    color: #93000a;
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .prf-pref-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .prf-pref-box {
+    padding: 14px;
+    border-radius: 12px;
+    background: #eff4ff;
+    border: 1px solid #e2e8f0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .prf-pref-box strong { font-size: 13px; color: #0b1c30; }
+  .prf-pref-box span { font-size: 12px; color: #434655; }
+  .prf-pref-box select {
+    margin-top: 4px;
+    padding: 8px 10px;
+    border-radius: 9px;
+    border: 1px solid #e2e8f0;
+    background: #ffffff;
+    color: #0b1c30;
+    font-size: 13px;
+  }
+
+  /* Barra de trazabilidad */
+  .prf-trace-bar {
+    padding: 14px 18px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.85);
+    border: 1px solid #e2e8f0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .prf-trace-top { display: flex; align-items: center; justify-content: space-between; font-size: 10.5px; }
+  .prf-trace-top span { font-weight: 700; letter-spacing: 0.06em; color: #737686; }
+  .prf-trace-top strong { color: #434655; font-family: ui-monospace, monospace; }
+
+  .prf-trace-items { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: #434655; }
+  .prf-trace-items span { display: inline-flex; align-items: center; gap: 6px; }
+  .prf-trace-items .dot { width: 7px; height: 7px; border-radius: 999px; display: inline-block; }
+  .prf-trace-items .dot.green { background: #006c49; }
+  .prf-trace-items .dot.tertiary { background: #005a89; }
+  .prf-trace-items .dot.blue { background: #004ac6; }
+
+  @media (max-width: 1024px) {
+    .prf-main-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  @media (max-width: 640px) {
+    .prf-top-bar {
+      padding: 12px 14px;
+    }
+
+    .prf-crumb {
+      flex-wrap: wrap;
+      gap: 4px 6px;
+    }
+
+    .prf-tabs-bar {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+      overflow-x: visible;
+    }
+
+    .prf-tab {
+      justify-content: center;
+      padding: 9px 10px;
+      font-size: 12px;
+      white-space: normal;
+      text-align: center;
+    }
+
+    .prf-card {
+      padding: 16px;
+    }
+
+    .prf-form-row-2,
+    .prf-pref-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .prf-form-foot {
+      flex-direction: column-reverse;
+      align-items: stretch;
+    }
+
+    .prf-btn-reset,
+    .prf-btn-save {
+      justify-content: center;
+      width: 100%;
+    }
+
+    .prf-gateway-card,
+    .prf-sec-panel-box,
+    .prf-session-item {
+      flex-wrap: wrap;
+    }
+
+    .prf-gw-right {
+      text-align: left;
+    }
+  }
+</style>

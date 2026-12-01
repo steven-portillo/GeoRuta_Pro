@@ -1,15 +1,18 @@
 ---
 // src/components/cliente/PerfilCliente.astro
+import CambiarPasswordCard from '../comunes/CambiarPasswordCard.astro';
 
 interface Props {
   perfil: {
     nombre: string;
     apellido: string;
     email: string;
+    telefono?: string;
     imagenUrl: string;
     activo: boolean;
     fechaCreacion: string;
     estadoCuenta: string;
+    esGoogle?: boolean;
   };
   iniciales: string;
 }
@@ -35,10 +38,18 @@ const fechaFormateada = perfil.fechaCreacion
       <img src="" alt="" class="foto-perfil-grande" id="foto-preview-nueva" style="display:none;" />
     </div>
 
-    <label class="btn-cambiar-foto" for="input-foto">
-      Cambiar foto
-      <input type="file" id="input-foto" accept="image/png,image/jpeg,image/webp" hidden />
-    </label>
+    <div class="perfil-foto-acciones">
+      <label class="btn-cambiar-foto" for="input-foto">
+        Cambiar foto
+        <input type="file" id="input-foto" accept="image/png,image/jpeg,image/webp" hidden />
+      </label>
+
+      {perfil.imagenUrl && (
+        <button type="button" class="btn-eliminar-foto" id="btn-eliminar-foto">
+          Eliminar foto
+        </button>
+      )}
+    </div>
 
     <div class="perfil-nombre-tarjeta">{perfil.nombre} {perfil.apellido}</div>
 
@@ -49,7 +60,7 @@ const fechaFormateada = perfil.fechaCreacion
     <div class="perfil-miembro-desde">Miembro desde {fechaFormateada}</div>
   </div>
 
-  <!-- ── columna derecha: datos personales ── -->
+  <!-- ── columna central: datos personales ── -->
   <div class="perfil-tarjeta-datos">
     <div class="encabezado-seccion">
       <span class="titulo-seccion">Datos personales</span>
@@ -71,11 +82,26 @@ const fechaFormateada = perfil.fechaCreacion
         <input type="email" id="campo-email" name="email" value={perfil.email} required />
       </div>
 
+      <div class="campo-perfil campo-ancho">
+        <label for="campo-telefono">Teléfono de contacto (opcional)</label>
+        <input
+          type="tel"
+          id="campo-telefono"
+          name="telefono"
+          value={perfil.telefono ?? ''}
+          placeholder="+57 300 000 0000"
+          maxlength="25"
+        />
+      </div>
+
       <div class="form-perfil-acciones">
         <button type="submit" class="btn-guardar-perfil" id="btn-guardar-perfil">Guardar cambios</button>
       </div>
     </form>
   </div>
+
+  <!-- ── columna derecha: cambiar contraseña ── -->
+  <CambiarPasswordCard esGoogle={Boolean(perfil.esGoogle)} tema="cliente" compacto={true} />
 </div>
 
 <script>
@@ -103,12 +129,13 @@ const fechaFormateada = perfil.fechaCreacion
     const nombre = (document.getElementById('campo-nombre') as HTMLInputElement).value.trim();
     const apellido = (document.getElementById('campo-apellido') as HTMLInputElement).value.trim();
     const email = (document.getElementById('campo-email') as HTMLInputElement).value.trim();
+    const telefono = (document.getElementById('campo-telefono') as HTMLInputElement)?.value.trim() ?? '';
 
     try {
       const res = await fetch('/api/auth/cliente/perfil/datos', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nombre, apellido, email }),
+        body: JSON.stringify({ nombre, apellido, email, telefono }),
       });
       const data = await res.json();
 
@@ -167,6 +194,34 @@ const fechaFormateada = perfil.fechaCreacion
       URL.revokeObjectURL(urlLocal);
     }
   });
+
+  // ── eliminar foto ──
+  document.getElementById('btn-eliminar-foto')?.addEventListener('click', async () => {
+    const boton = document.getElementById('btn-eliminar-foto') as HTMLButtonElement;
+    const textoOriginal = boton.textContent;
+    boton.disabled = true;
+    boton.textContent = 'Eliminando...';
+
+    try {
+      const res = await fetch('/api/auth/cliente/perfil/foto', { method: 'DELETE' });
+      const data = await res.json();
+
+      if (!data.success) {
+        mostrarToast(data.message || 'No fue posible eliminar la foto', true);
+        boton.disabled = false;
+        boton.textContent = textoOriginal;
+        return;
+      }
+
+      mostrarToast('Foto de perfil eliminada');
+      setTimeout(() => window.location.reload(), 600);
+    } catch (err) {
+      console.error('error eliminando la foto:', err);
+      mostrarToast('Error al eliminar la foto', true);
+      boton.disabled = false;
+      boton.textContent = textoOriginal;
+    }
+  });
 </script>
 
 <style>
@@ -178,6 +233,13 @@ const fechaFormateada = perfil.fechaCreacion
     font-size: 0.88rem;
     font-weight: 700;
     color: var(--secondary-800);
+  }
+
+  .perfil-col-derecha {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+    min-width: 0;
   }
 
   .perfil-layout {
@@ -353,12 +415,226 @@ const fechaFormateada = perfil.fechaCreacion
   }
 
   @media (max-width: 768px) {
-    .perfil-layout {
+    .perfil-col-derecha {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+    min-width: 0;
+  }
+
+  .perfil-layout {
       grid-template-columns: 1fr;
     }
 
     .form-perfil {
       grid-template-columns: 1fr;
     }
+  }
+
+  /* Rediseño completo de Perfil Cliente — 3 columnas lado a lado sin scroll */
+  .perfil-layout {
+    display: grid;
+    grid-template-columns: minmax(250px, 0.85fr) minmax(0, 1.08fr) minmax(0, 1.08fr);
+    gap: 20px;
+    align-items: stretch;
+  }
+
+  @media (max-width: 1120px) {
+    .perfil-layout {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .perfil-tarjeta-foto {
+    position: relative;
+    overflow: hidden;
+    background: #ffffff;
+    border: 1px solid var(--cli-border, #dce4f5);
+    border-radius: 20px;
+    padding: 0 24px 26px;
+    box-shadow: var(--cli-shadow-sm);
+    justify-content: space-between;
+  }
+
+  .perfil-tarjeta-foto::before {
+    content: '';
+    display: block;
+    width: calc(100% + 48px);
+    height: 126px;
+    margin: 0 -24px -88px;
+    background: linear-gradient(135deg, #0037b0 0%, #1d4ed8 55%, #006e2d 100%);
+    flex-shrink: 0;
+  }
+
+  .foto-perfil-wrap {
+    position: relative;
+    z-index: 1;
+    width: 176px;
+    height: 176px;
+    margin: 0 auto 16px;
+  }
+
+  .foto-perfil-grande,
+  .foto-perfil-placeholder {
+    width: 176px;
+    height: 176px;
+    font-size: 3.1rem;
+    border: 5px solid #ffffff;
+    box-shadow: 0 14px 32px rgba(13, 28, 46, 0.18);
+  }
+
+  .perfil-nombre-tarjeta {
+    font-family: var(--cli-font-display);
+    font-size: 1.35rem;
+    font-weight: 800;
+    color: var(--cli-ink, #0d1c2e);
+    margin-bottom: 8px;
+  }
+
+  .badge-cuenta {
+    font-size: 0.82rem;
+    padding: 5px 14px;
+  }
+
+  .perfil-miembro-desde {
+    font-size: 0.86rem;
+    color: var(--cli-muted, #526075);
+    margin-top: 6px;
+  }
+
+  .perfil-foto-acciones {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+
+  .btn-cambiar-foto {
+    border-radius: 12px;
+    border: 1px solid #c4d1ec;
+    background: #eff4ff;
+    color: var(--cli-brand-dark, #0037b0);
+    padding: 9px 16px;
+    font-size: 0.86rem;
+    margin-bottom: 0;
+    transition: background 0.2s ease, transform 0.2s ease;
+  }
+
+  .btn-cambiar-foto:hover {
+    background: var(--cli-brand, #1d4ed8);
+    border-color: var(--cli-brand, #1d4ed8);
+    color: #ffffff;
+    transform: translateY(-1px);
+  }
+
+  .btn-eliminar-foto {
+    border-radius: 12px;
+    border: 1px solid #fecaca;
+    background: #fef2f2;
+    color: #dc2626;
+    padding: 9px 14px;
+    font-size: 0.86rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.2s ease, color 0.2s ease, transform 0.2s ease;
+  }
+
+  .btn-eliminar-foto:hover:not(:disabled) {
+    background: #dc2626;
+    border-color: #dc2626;
+    color: #ffffff;
+    transform: translateY(-1px);
+  }
+
+  .btn-eliminar-foto:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+
+  .perfil-tarjeta-datos {
+    background: #ffffff;
+    border: 1px solid var(--cli-border, #dce4f5);
+    border-radius: 20px;
+    padding: 22px 24px;
+    box-shadow: var(--cli-shadow-sm);
+    min-width: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .encabezado-seccion {
+    padding-bottom: 14px;
+    margin-bottom: 16px;
+    border-bottom: 1px solid var(--cli-border, #dce4f5);
+  }
+
+  .titulo-seccion {
+    font-family: var(--cli-font-display);
+    font-size: 1.25rem;
+    font-weight: 800;
+    letter-spacing: -0.025em;
+    color: var(--cli-ink, #0d1c2e);
+  }
+
+  .form-perfil {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .campo-perfil {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .campo-perfil label {
+    font-size: 0.76rem;
+    color: var(--cli-ink-soft, #334155);
+  }
+
+  .campo-perfil input {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    border-radius: 10px;
+    border: 1px solid var(--cli-border, #dce4f5);
+    background: #f6f8ff;
+    padding: 11px 14px;
+    font-size: 0.92rem;
+    color: var(--cli-ink, #0d1c2e);
+  }
+
+  .campo-perfil input:focus {
+    background: #ffffff;
+    border-color: var(--cli-brand, #1d4ed8);
+    box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.12);
+  }
+
+  .form-perfil-acciones {
+    margin-top: auto;
+    padding-top: 8px;
+    display: flex;
+  }
+
+  .btn-guardar-perfil {
+    width: 100%;
+    border-radius: 10px;
+    background: linear-gradient(135deg, var(--cli-brand-dark, #0037b0), var(--cli-brand, #1d4ed8));
+    min-height: 44px;
+    padding: 0 20px;
+    font-size: 0.9rem;
+    box-shadow: 0 8px 20px rgba(29, 78, 216, 0.24);
+    transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
+  }
+
+  .btn-guardar-perfil:hover:not(:disabled) {
+    filter: brightness(1.06);
+    transform: translateY(-2px);
+    box-shadow: 0 12px 26px rgba(29, 78, 216, 0.3);
   }
 </style>

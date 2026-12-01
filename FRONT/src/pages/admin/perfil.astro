@@ -16,17 +16,21 @@ const empresa = respuestaEmpresa.datos.data ?? {};
 const imagenPerfil = perfilUsuario.imagenUrl ?? perfilUsuario.imagen_url ?? '';
 const perfil = ({
   ...perfilUsuario,
+  telefono: perfilUsuario.telefono ?? '',
   imagenUrl: resolverUrlBackend(imagenPerfil) ?? '',
   empresaNombre: empresa.nombre ?? '',
   empresaDesc: empresa.descripcion ?? '',
+  empresaTelefono: empresa.telefono ?? '',
   empresaLogo: resolverUrlBackend(empresa.logo_url) ?? '',
 } ?? {
   nombre: '',
   apellido: '',
   email: '',
+  telefono: '',
   imagenUrl: '',
   empresaNombre: '',
   empresaDesc: '',
+  empresaTelefono: '',
   empresaLogo: '',
 }) as import('../../components/admin/PerfilAdmin.astro').PerfilAdmin;
 

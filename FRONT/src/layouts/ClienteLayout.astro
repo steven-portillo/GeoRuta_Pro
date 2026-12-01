@@ -1,6 +1,7 @@
 ---
 
 import '../styles/global.css';
+import '../styles/ClienteTheme.css';
 import { resolverUrlBackend } from '../lib/Backend';
 
 interface Props {
@@ -33,12 +34,12 @@ const tieneFoto = Boolean(fotoUsuario);
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>{titulo} — GeoRuta</title>
 
-    <!-- fuentes del sistema de diseño (fraunces + plus jakarta sans) -->
+    <!-- fuentes del sistema de diseño (plus jakarta sans + inter, alineadas con la landing) -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Fraunces:wght@700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
     />
   </head>
   <body>
@@ -47,13 +48,8 @@ const tieneFoto = Boolean(fotoUsuario);
       <div class="barra-superior nueva-barra">
         <!-- ── logo ── -->
         <a class="top-logo" href="/cliente/inicio" title="Ir al inicio">
-          <div class="logo-icono">
-            <svg viewBox="0 0 24 24" fill="white">
-              <path
-                d="M20 8h-3V4H3c-1.1 0-2 .9-2 2v11h2c0 1.66 1.34 3
-                3 3s3-1.34 3-3h6c0 1.66 1.34 3 3 3s3-1.34 3-3h2v-5l-3-4z"
-              ></path>
-            </svg>
+          <div class="logo-icono" style="background:#ffffff;border:1px solid #e2e8f0;padding:3px;overflow:hidden;">
+            <img src="/Imagenes/GeoRuta_Logo.png" alt="GeoRuta" style="width:100%;height:100%;object-fit:contain;display:block;" />
           </div>
           <span class="top-logo-texto">Geo<span>Ruta</span></span>
         </a>
@@ -114,6 +110,7 @@ const tieneFoto = Boolean(fotoUsuario);
                 2v14c0 1.1.9 2 2 2h8v-2H4V5z"
               ></path>
             </svg>
+            <span>Cerrar sesión</span>
           </button>
 
           <a class="avatar-navbar" href="/cliente/perfil" title="Mi perfil">
@@ -129,6 +126,50 @@ const tieneFoto = Boolean(fotoUsuario);
       <!-- ── contenido de la vista ── -->
       <div class="zona-contenido">
         <slot />
+      </div>
+
+      <!-- ── navegación inferior flotante móvil ── -->
+      <nav class="cli-mobile-nav" aria-label="Navegación móvil">
+        <a class={vistaActual === 'inicio' ? 'activo' : ''} href="/cliente/inicio">
+          <svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7"></path><path d="M5 9v11h14V9M9 20v-6h6v6"></path></svg>
+          <span>Inicio</span>
+        </a>
+        <a class={vistaActual === 'catalogo' ? 'activo' : ''} href="/cliente/catalogo">
+          <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"></rect><rect x="14" y="3" width="7" height="7" rx="2"></rect><rect x="3" y="14" width="7" height="7" rx="2"></rect><rect x="14" y="14" width="7" height="7" rx="2"></rect></svg>
+          <span>Catálogo</span>
+        </a>
+        <a class={vistaActual === 'pedidos' ? 'activo' : ''} href="/cliente/pedidos">
+          <svg viewBox="0 0 24 24"><path d="m4 7 8-4 8 4-8 4-8-4Z"></path><path d="M4 7v10l8 4 8-4V7M12 11v10"></path></svg>
+          <span>Pedidos</span>
+        </a>
+        <a class={vistaActual === 'mapa' ? 'activo' : ''} href="/cliente/mapa">
+          <svg viewBox="0 0 24 24"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"></path><circle cx="12" cy="10" r="2.5"></circle></svg>
+          <span>Mapa</span>
+        </a>
+        <a class={vistaActual === 'resenas' ? 'activo' : ''} href="/cliente/resenas">
+          <svg viewBox="0 0 24 24"><path d="m12 2.5 3 6 6.5 1-4.7 4.5 1.1 6.5-5.9-3-5.9 3 1.1-6.5-4.7-4.5 6.5-1 3-6Z"></path></svg>
+          <span>Reseñas</span>
+        </a>
+        <a class={vistaActual === 'perfil' ? 'activo' : ''} href="/cliente/perfil">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"></circle><path d="M4 20a8 8 0 0 1 16 0"></path></svg>
+          <span>Perfil</span>
+        </a>
+      </nav>
+
+      <!-- ── modal de cierre de sesión ── -->
+      <div id="cli-modal-logout" class="cli-session-overlay" hidden>
+        <div class="cli-session-modal" role="dialog" aria-modal="true" aria-labelledby="cli-logout-title">
+          <div class="cli-session-icon">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"></path>
+            </svg>
+          </div>
+          <p class="cli-session-eyebrow">CERRAR SESIÓN</p>
+          <h2 id="cli-logout-title">¿Nos vemos pronto?</h2>
+          <p>Tus pedidos y el seguimiento GPS seguirán disponibles cuando regreses a GeoRuta.</p>
+          <button type="button" id="cli-confirm-logout" class="cli-session-confirm">Sí, cerrar sesión</button>
+          <button type="button" id="cli-cancel-logout" class="cli-session-cancel">Quiero seguir comprando</button>
+        </div>
       </div>
     </div>
 
@@ -160,8 +201,17 @@ const tieneFoto = Boolean(fotoUsuario);
         window.location.href = '/cliente/catalogo';
       });
 
-      document.getElementById('btn-cerrar-sesion')?.addEventListener('click', async () => {
-        if (!confirm('¿Estás seguro que deseas cerrar sesión?')) return;
+      const modalLogout = document.getElementById('cli-modal-logout');
+      document.getElementById('btn-cerrar-sesion')?.addEventListener('click', () => {
+        if (modalLogout) modalLogout.hidden = false;
+      });
+      document.getElementById('cli-cancel-logout')?.addEventListener('click', () => {
+        if (modalLogout) modalLogout.hidden = true;
+      });
+      modalLogout?.addEventListener('click', (e) => {
+        if (e.target === modalLogout) modalLogout.hidden = true;
+      });
+      document.getElementById('cli-confirm-logout')?.addEventListener('click', async () => {
         await fetch('/api/auth/logout', { method: 'POST' });
         window.location.href = '/login';
       });

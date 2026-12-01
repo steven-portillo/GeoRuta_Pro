@@ -1,7 +1,5 @@
 ---
 // src/components/proveedor/PedidosProveedor.astro
-// vista "Mis pedidos" del repartidor: tarjetas, mapa de entregas, detalle con mapa y rastreo gps en vivo
-
 export interface PedidoProveedor {
   id: number;
   total: number;
@@ -9,11 +7,11 @@ export interface PedidoProveedor {
   estado: string;
   cliente: string;
   clienteEmail: string;
+  clienteTelefono?: string | null;
   alias?: string | null;
   direccion: string;
   latitud: number | string | null;
   longitud: number | string | null;
-  alias?: string | null;
   empresa: string;
   productos: string;
   totalItems: number;
@@ -23,86 +21,253 @@ export interface PedidoProveedor {
 
 interface Props {
   pedidosIniciales: PedidoProveedor[];
-  // mensaje si el backend no pudo devolver los pedidos al renderizar la pagina
   error?: string;
 }
 
 const { pedidosIniciales, error } = Astro.props;
 
-// se escapa "<" para que un texto con "</script>" no rompa la etiqueta que lleva el json
 const datosJson = JSON.stringify({ pedidos: pedidosIniciales, error: error ?? null }).replace(
   /</g,
   '\\u003c',
 );
 ---
 
-<!-- leaflet: mapa de entregas y mini-mapa del detalle -->
+<!-- Leaflet: mapa de entregas y mini-mapa del detalle -->
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 <script is:inline src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
-<div class="rep-tabs">
-  <button type="button" class="rep-tab activo" id="tab-btn-pedidos" data-tab="pedidos">
-    📦 Pedidos asignados
-  </button>
-  <button type="button" class="rep-tab" id="tab-btn-mapa" data-tab="mapa">🗺️ Mapa de entregas</button>
-</div>
+<section class="prvp-root">
+  <!-- Cabecera de comando + KPIs rápidos -->
+  <header class="prvp-header">
+    <div class="prvp-header-left">
+      <div class="prvp-eyebrow-row">
+        <span class="prvp-eyebrow">CONSOLA DE REPARTO • GEORUTA FLOTA</span>
+        <span class="prvp-eyebrow-dot"></span>
+        <span class="prvp-eyebrow-sub">Operación en vivo</span>
+      </div>
+      <div class="prvp-title-row">
+        <h1 class="prvp-title">Mis pedidos</h1>
+        <span class="prvp-pending-pill" id="badge-pendientes-top">0 activos</span>
+      </div>
+    </div>
 
-<!-- ══ panel: pedidos asignados ══ -->
-<div id="panel-tab-pedidos">
-  <div class="rep-toolbar">
-    <span class="rep-toolbar-titulo">Pedidos asignados</span>
-    <div class="rep-toolbar-filtros">
-      <input
-        type="text"
-        class="rep-input-filtro"
-        id="buscar-pedido-rep"
-        placeholder="Buscar pedido..."
-      />
-      <select class="rep-input-filtro" id="filtro-estado-rep">
-        <option value="">Todos los estados</option>
-        <option value="Pendiente">Pendiente</option>
-        <option value="En preparacion">En preparación</option>
-        <option value="En transito">En tránsito</option>
-        <option value="Entregado">Entregado</option>
-      </select>
-      <button type="button" class="rep-btn-p" id="btn-iniciar-todas" style="display:none">
-        🚚 Iniciar todas las entregas
+    <div class="prvp-kpis">
+      <div class="prvp-kpi-pill">
+        <div class="prvp-kpi-icon prvp-kpi-icon--emerald">
+          <span class="material-symbols-outlined">payments</span>
+        </div>
+        <div class="prvp-kpi-txt">
+          <span class="prvp-kpi-lbl">EFECTIVO POR COBRAR</span>
+          <span class="prvp-kpi-val" id="kpi-efectivo-cobrar">$0</span>
+        </div>
+      </div>
+
+      <div class="prvp-kpi-pill">
+        <div class="prvp-kpi-icon prvp-kpi-icon--mint">
+          <span class="material-symbols-outlined">verified</span>
+        </div>
+        <div class="prvp-kpi-txt">
+          <span class="prvp-kpi-lbl">COMPLETADOS</span>
+          <span class="prvp-kpi-val prvp-kpi-val--emerald" id="kpi-completados-hoy">0 / 0 entregas</span>
+        </div>
+      </div>
+
+      <button type="button" class="prvp-btn-batch" id="btn-iniciar-todas" style="display:none">
+        <span class="material-symbols-outlined">local_shipping</span>
+        <span id="btn-iniciar-todas-txt">Iniciar entregas</span>
       </button>
     </div>
-  </div>
-  <div class="rep-pedidos-grid" id="grilla-pedidos-rep"></div>
-</div>
+  </header>
 
-<!-- ══ panel: mapa de entregas ══ -->
-<div id="panel-tab-mapa" style="display:none">
-  <div class="rep-toolbar">
-    <span class="rep-toolbar-titulo">Mapa de entregas</span>
-    <div class="rep-mapa-estado" id="mapa-entregas-estado">Cargando...</div>
-  </div>
-  <div class="rep-mapa-entregas" id="mapa-entregas-rep"></div>
-</div>
-
-<!-- ══ modal: detalle con mapa ══ -->
-<div class="rep-modal-overlay" id="modal-detalle-rep" style="display:none">
-  <div class="rep-modal rep-modal-detalle">
-    <div class="rep-modal-header">
-      <h2 class="rep-modal-titulo" id="modal-det-titulo">Detalle del pedido</h2>
-      <button type="button" class="rep-modal-cerrar" id="modal-det-cerrar" aria-label="Cerrar">
-        <svg viewBox="0 0 24 24">
-          <path
-            d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"
-          ></path>
-        </svg>
+  <!-- Barra de Tabs + Buscador + Filtro -->
+  <div class="prvp-toolbar">
+    <div class="prvp-tabs" role="tablist">
+      <button type="button" class="prvp-tab is-active" id="tab-btn-pedidos" data-tab="pedidos">
+        <span class="material-symbols-outlined">inbox</span>
+        <span>Pedidos asignados</span>
+        <span class="prvp-tab-count" id="count-tab-asignados">0</span>
+      </button>
+      <button type="button" class="prvp-tab" id="tab-btn-completados" data-tab="completados">
+        <span class="material-symbols-outlined">task_alt</span>
+        <span>Completados</span>
+        <span class="prvp-tab-count prvp-tab-count--muted" id="count-tab-completados">0</span>
+      </button>
+      <button type="button" class="prvp-tab" id="tab-btn-mapa" data-tab="mapa">
+        <span class="material-symbols-outlined">map</span>
+        <span>Mapa de entregas</span>
       </button>
     </div>
-    <div class="rep-modal-body">
-      <div class="rep-det-info" id="modal-det-info"></div>
-      <div class="rep-mapa-detalle" id="mapa-detalle-rep"></div>
-      <div id="modal-det-msg" style="display:none"></div>
+
+    <div class="prvp-filters" id="prvp-filters-wrap">
+      <div class="prvp-search-wrap">
+        <span class="material-symbols-outlined prvp-search-icon">search</span>
+        <input
+          type="text"
+          class="prvp-search-input"
+          id="buscar-pedido-rep"
+          placeholder="Buscar por #PED, cliente o dirección..."
+          autocomplete="off"
+        />
+      </div>
+
+      <div class="prvp-select-wrap">
+        <select class="prvp-select" id="filtro-estado-rep">
+          <option value="">Todos los estados</option>
+          <option value="Pendiente">Pendiente</option>
+          <option value="En preparacion">En preparación</option>
+          <option value="En transito">En tránsito</option>
+          <option value="Entregado">Entregado</option>
+        </select>
+        <span class="material-symbols-outlined prvp-select-arrow">expand_more</span>
+      </div>
     </div>
-    <div class="rep-modal-footer">
-      <button type="button" class="rep-btn-s" id="modal-det-cerrar-2">Cerrar</button>
-      <button type="button" class="rep-btn-p" id="btn-cambiar-estado-rep">Actualizar estado</button>
+  </div>
+
+  <!-- ══ Panel: Pedidos (Asignados / Completados) ══ -->
+  <div id="panel-tab-pedidos">
+    <div class="prvp-grid" id="grilla-pedidos-rep"></div>
+
+    <!-- Barra de progreso del itinerario -->
+    <section class="prvp-progress-card" id="prvp-progress-card">
+      <div class="prvp-progress-left">
+        <div class="prvp-progress-icon">
+          <span class="material-symbols-outlined">speed</span>
+        </div>
+        <div>
+          <h2 class="prvp-progress-title">Progreso del itinerario</h2>
+          <p class="prvp-progress-sub" id="prvp-progress-sub">Calculando resumen de entregas...</p>
+        </div>
+      </div>
+
+      <div class="prvp-progress-right">
+        <div class="prvp-progress-labels">
+          <span id="prvp-lbl-entregados">0 Entregados</span>
+          <span class="prvp-c-emerald" id="prvp-lbl-camino">0 En camino</span>
+          <span id="prvp-lbl-pendientes">0 Pendientes</span>
+        </div>
+        <div class="prvp-progress-track">
+          <div class="prvp-progress-done" id="prvp-bar-done" style="width:0%"></div>
+          <div class="prvp-progress-active" id="prvp-bar-active" style="width:0%"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ══ Panel: Mapa de entregas (mismo estilo Estándar / Satélite que Mapa) ══ -->
+  <div id="panel-tab-mapa" style="display:none">
+    <div class="prvp-map-card">
+      <div class="prvp-map-head">
+        <div class="prvp-map-title-wrap">
+          <span class="material-symbols-outlined">map</span>
+          <span>Mapa de entregas activas</span>
+        </div>
+        <span class="prvp-map-status" id="mapa-entregas-estado">Cargando...</span>
+      </div>
+      <div class="prvp-map-stage">
+        <div class="prvp-map-canvas" id="mapa-entregas-rep"></div>
+
+        <!-- Controles flotantes de zoom + centrar entregas -->
+        <div class="prvp-zoom-stack">
+          <button type="button" class="prvp-float-btn" id="prvp-zoom-in" aria-label="Acercar" title="Acercar">
+            <span class="material-symbols-outlined">add</span>
+          </button>
+          <button type="button" class="prvp-float-btn" id="prvp-zoom-out" aria-label="Alejar" title="Alejar">
+            <span class="material-symbols-outlined">remove</span>
+          </button>
+          <button type="button" class="prvp-float-btn prvp-float-btn--gap" id="prvp-zoom-fit" aria-label="Centrar entregas" title="Centrar entregas">
+            <span class="material-symbols-outlined">my_location</span>
+          </button>
+        </div>
+
+        <!-- Selector Estándar / Satélite -->
+        <div class="prvp-layer-bar" role="group" aria-label="Capa del mapa">
+          <button type="button" class="prvp-layer-btn is-active" data-layer="estandar">Estándar</button>
+          <button type="button" class="prvp-layer-btn" data-layer="satelite">Satélite</button>
+        </div>
+
+        <!-- Leyenda inferior izquierda + Zoom % -->
+        <div class="prvp-legend-pill">
+          <span class="prvp-legend-dot"></span>
+          <span>Entregas activas</span>
+          <span class="prvp-legend-sep">|</span>
+          <span id="prvp-zoom-lbl">100%</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══ Modal: Detalle con Mapa ══ -->
+<div class="prvp-modal-overlay" id="modal-detalle-rep" style="display:none">
+  <div class="prvp-modal-box">
+    <div class="prvp-modal-header">
+      <div class="prvp-modal-title-wrap">
+        <span class="prvp-modal-badge">
+          <span class="material-symbols-outlined">local_shipping</span>
+        </span>
+        <h2 class="prvp-modal-title" id="modal-det-titulo">Detalle del pedido</h2>
+      </div>
+      <button type="button" class="prvp-modal-close" id="modal-det-cerrar" aria-label="Cerrar">
+        <span class="material-symbols-outlined">close</span>
+      </button>
+    </div>
+
+    <div class="prvp-modal-body prvp-modal-body--split">
+      <div class="prvp-modal-col-info">
+        <div class="prvp-det-info" id="modal-det-info"></div>
+        <div id="modal-det-msg" style="display:none"></div>
+      </div>
+      <div class="prvp-modal-col-map">
+        <div class="prvp-mapa-detalle" id="mapa-detalle-rep"></div>
+      </div>
+    </div>
+
+    <div class="prvp-modal-footer">
+      <button type="button" class="prvp-btn-ghost" id="modal-det-cerrar-2">Cerrar</button>
+      <button type="button" class="prvp-btn-emerald" id="btn-cambiar-estado-rep">Actualizar estado</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ Modal: Código de entrega de 6 dígitos ══ -->
+<div class="prvp-modal-overlay" id="modal-codigo-entrega" style="display:none">
+  <div class="prvp-modal-box prvp-modal-box--code">
+    <div class="prvp-modal-header">
+      <div class="prvp-modal-title-wrap">
+        <span class="prvp-modal-badge">
+          <span class="material-symbols-outlined">pin</span>
+        </span>
+        <h2 class="prvp-modal-title" id="modal-cod-titulo">Código de entrega</h2>
+      </div>
+      <button type="button" class="prvp-modal-close" id="modal-cod-cerrar" aria-label="Cerrar">
+        <span class="material-symbols-outlined">close</span>
+      </button>
+    </div>
+
+    <div class="prvp-modal-body">
+      <p class="prvp-cod-desc" id="modal-cod-desc">
+        Solicita al cliente su código de entrega de 6 dígitos para confirmar la entrega del pedido.
+      </p>
+      <div class="prvp-cod-input-wrap">
+        <input
+          type="text"
+          id="input-codigo-entrega"
+          class="prvp-cod-input"
+          inputmode="numeric"
+          maxlength="6"
+          autocomplete="one-time-code"
+          placeholder="000000"
+        />
+      </div>
+      <div id="modal-cod-error" class="prvp-msg prvp-msg--err" style="display:none"></div>
+    </div>
+
+    <div class="prvp-modal-footer">
+      <button type="button" class="prvp-btn-ghost" id="modal-cod-cancelar">Cancelar</button>
+      <button type="button" class="prvp-btn-emerald" id="modal-cod-confirmar">
+        <span class="material-symbols-outlined">check_circle</span>
+        <span>Confirmar entrega</span>
+      </button>
     </div>
   </div>
 </div>
@@ -110,35 +275,22 @@ const datosJson = JSON.stringify({ pedidos: pedidosIniciales, error: error ?? nu
 <script is:inline type="application/json" id="datos-pedidos-iniciales" set:html={datosJson} />
 
 <script>
-  // ══════════════════════════════════════════════════════════
-  // tipos y constantes
-  // ══════════════════════════════════════════════════════════
   interface Pedido {
     id: number;
     total: number;
+    fecha?: string;
     estado: string;
     cliente: string;
+    clienteTelefono?: string | null;
     direccion: string;
     latitud: number | string | null;
     longitud: number | string | null;
+    alias?: string | null;
     empresa: string;
     productos: string;
+    totalItems?: number;
     metodoPago: string;
   }
-
-  interface EstiloEstado {
-    badge: string;
-    icono: string;
-  }
-
-  // las llaves van sin tilde: clave() normaliza el estado, asi sirve "En transito" y "En tránsito"
-  const COLOR_ESTADO: Record<string, EstiloEstado> = {
-    Pendiente: { badge: 'badge-amber', icono: '⏳' },
-    'En preparacion': { badge: 'badge-azul', icono: '📦' },
-    'En transito': { badge: 'badge-azul', icono: '🚚' },
-    Entregado: { badge: 'badge-verde', icono: '✅' },
-    Cancelado: { badge: 'badge-slate', icono: '❌' },
-  };
 
   const SIGUIENTE_ESTADO: Record<string, string> = {
     Pendiente: 'En transito',
@@ -148,26 +300,21 @@ const datosJson = JSON.stringify({ pedidos: pedidosIniciales, error: error ?? nu
 
   const COLOR_MAPA: Record<string, { fondo: string; borde: string }> = {
     Pendiente: { fondo: '#f59e0b', borde: '#d97706' },
-    'En preparacion': { fondo: '#3b82f6', borde: '#2563eb' },
-    'En transito': { fondo: '#8b5cf6', borde: '#7c3aed' },
+    'En preparacion': { fondo: '#316bf3', borde: '#0051d5' },
+    'En transito': { fondo: '#006948', borde: '#005137' },
     Entregado: { fondo: '#22c55e', borde: '#16a34a' },
     Cancelado: { fondo: '#94a3b8', borde: '#64748b' },
   };
 
-  // centro por defecto del mapa (el mismo del original)
-  const CENTRO_POR_DEFECTO: [number, number] = [5.5353, -73.3678];
+  const CENTRO_POR_DEFECTO: [number, number] = [5.8269, -73.0332];
   const URL_TILES = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
   const INTERVALO_GPS_MS = 5000;
   const REINTENTO_WS_MS = 3000;
 
-  // ══════════════════════════════════════════════════════════
-  // utilidades
-  // ══════════════════════════════════════════════════════════
   function obtener<T extends HTMLElement = HTMLElement>(id: string): T | null {
     return document.getElementById(id) as T | null;
   }
 
-  // escapa texto antes de insertarlo con innerHTML (el original no lo hacia)
   function esc(valor: unknown): string {
     return String(valor ?? '')
       .replace(/&/g, '&amp;')
@@ -177,28 +324,42 @@ const datosJson = JSON.stringify({ pedidos: pedidosIniciales, error: error ?? nu
       .replace(/'/g, '&#39;');
   }
 
-  // quita tildes para comparar estados sin importar como se guardaron en la base
   function clave(estado: string): string {
-    return estado.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    return String(estado || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   }
 
   function esTransito(p: Pedido): boolean {
     return clave(p.estado) === 'En transito';
   }
 
-  function formatoMoneda(valor: number): string {
-    return `$${Number(valor).toLocaleString('es-CO')}`;
+  function esEntregado(p: Pedido): boolean {
+    return clave(p.estado) === 'Entregado';
   }
 
-  function textoPago(metodo: string): string {
-    return metodo === 'online' ? '💳 Online' : '💵 Contra entrega';
+  function formatoMoneda(valor: number): string {
+    return `$${Math.round(Number(valor || 0)).toLocaleString('es-CO')}`;
+  }
+
+  function inicialesNombre(nombre: string): string {
+    return (
+      String(nombre || 'CL')
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((s) => s[0])
+        .join('')
+        .toUpperCase() || 'CL'
+    );
   }
 
   function textoBotonAvance(siguiente: string): string {
-    return siguiente === 'En transito' ? '🚚 Iniciar entrega' : '✅ Marcar entregado';
+    return siguiente === 'En transito' ? 'Iniciar entrega' : 'Marcar entregado';
   }
 
-  // leaflet viene del <script is:inline> de arriba, que corre antes que este modulo
+  function iconoBotonAvance(siguiente: string): string {
+    return siguiente === 'En transito' ? 'local_shipping' : 'check_circle';
+  }
+
   function leaflet(): any {
     return (window as any).L;
   }
@@ -206,7 +367,7 @@ const datosJson = JSON.stringify({ pedidos: pedidosIniciales, error: error ?? nu
   function mostrarMensaje(el: HTMLElement | null, texto: string, ok: boolean) {
     if (!el) return;
     el.textContent = texto;
-    el.className = ok ? 'rep-msg-ok' : 'rep-msg-err';
+    el.className = ok ? 'prvp-msg prvp-msg--ok' : 'prvp-msg prvp-msg--err';
     el.style.display = 'block';
     setTimeout(() => {
       el.style.display = 'none';
@@ -214,52 +375,221 @@ const datosJson = JSON.stringify({ pedidos: pedidosIniciales, error: error ?? nu
   }
 
   // ══════════════════════════════════════════════════════════
-  // estado de la vista
+  // Estado
   // ══════════════════════════════════════════════════════════
   let pedidos: Pedido[] = [];
   let pedidoSeleccionado: Pedido | null = null;
+  let tabActual: 'pedidos' | 'completados' | 'mapa' = 'pedidos';
 
   let mapaDetalle: any = null;
   let marcadorDetalle: any = null;
   let mapaEntregas: any = null;
+  let capaEntregasActiva: any = null;
+  let capasEntregas: Record<string, any> = {};
+  let ultimosLimitesEntregas: [number, number][] = [];
   let marcadoresEntregas: any[] = [];
 
   // ══════════════════════════════════════════════════════════
-  // lista de pedidos (tarjetas)
+  // KPIs & Progreso
+  // ══════════════════════════════════════════════════════════
+  function actualizarResumen() {
+    const entregados = pedidos.filter(esEntregado).length;
+    const enCamino = pedidos.filter(esTransito).length;
+    const pendientes = pedidos.filter((p) => {
+      const k = clave(p.estado);
+      return k === 'Pendiente' || k === 'En preparacion';
+    }).length;
+    const activos = enCamino + pendientes;
+
+    const efectivoCobrar = pedidos
+      .filter((p) => !esEntregado(p) && clave(p.estado) !== 'Cancelado' && p.metodoPago !== 'online')
+      .reduce((acc, p) => acc + Number(p.total || 0), 0);
+
+    const elPendTop = obtener('badge-pendientes-top');
+    if (elPendTop) elPendTop.textContent = `${activos} ${activos === 1 ? 'activo' : 'activos'}`;
+
+    const elEfectivo = obtener('kpi-efectivo-cobrar');
+    if (elEfectivo) elEfectivo.textContent = formatoMoneda(efectivoCobrar);
+
+    const elComp = obtener('kpi-completados-hoy');
+    if (elComp) elComp.textContent = `${entregados} / ${pedidos.length} entregas`;
+
+    const elTabAsig = obtener('count-tab-asignados');
+    if (elTabAsig) elTabAsig.textContent = String(activos);
+
+    const elTabComp = obtener('count-tab-completados');
+    if (elTabComp) elTabComp.textContent = String(entregados);
+
+    // Barra de progreso
+    const totalBase = Math.max(pedidos.length, 1);
+    const pctDone = Math.round((entregados / totalBase) * 100);
+    const pctActive = Math.round((enCamino / totalBase) * 100);
+
+    const sub = obtener('prvp-progress-sub');
+    if (sub) {
+      sub.textContent = `${pctDone}% completado • ${activos} ${activos === 1 ? 'entrega activa restante' : 'entregas activas restantes'}`;
+    }
+
+    const lEnt = obtener('prvp-lbl-entregados');
+    const lCam = obtener('prvp-lbl-camino');
+    const lPen = obtener('prvp-lbl-pendientes');
+    if (lEnt) lEnt.textContent = `${entregados} Entregados`;
+    if (lCam) lCam.textContent = `${enCamino} En camino`;
+    if (lPen) lPen.textContent = `${pendientes} Pendientes`;
+
+    const bDone = obtener('prvp-bar-done');
+    const bAct = obtener('prvp-bar-active');
+    if (bDone) bDone.style.width = `${pctDone}%`;
+    if (bAct) bAct.style.width = `${pctActive}%`;
+  }
+
+  // ══════════════════════════════════════════════════════════
+  // Tarjetas de Pedidos
   // ══════════════════════════════════════════════════════════
   function tarjetaPedido(p: Pedido): string {
-    const est = COLOR_ESTADO[clave(p.estado)] ?? { badge: 'badge-slate', icono: '📋' };
-    const siguiente = SIGUIENTE_ESTADO[clave(p.estado)];
+    const k = clave(p.estado);
+    const siguiente = SIGUIENTE_ESTADO[k];
+    const esOnline = p.metodoPago === 'online';
+
+    const stripClass =
+      k === 'En transito'
+        ? 'prvp-card-strip--route'
+        : k === 'Entregado'
+          ? 'prvp-card-strip--done'
+          : k === 'En preparacion'
+            ? 'prvp-card-strip--prep'
+            : 'prvp-card-strip--pending';
+
+    const tagSub =
+      k === 'En transito'
+        ? '<span class="prvp-subtag prvp-subtag--emerald">Ruta Actual</span>'
+        : k === 'Entregado'
+          ? '<span class="prvp-subtag">Despachado</span>'
+          : '<span class="prvp-subtag">Asignado</span>';
+
+    const badgeEstado =
+      k === 'En transito'
+        ? `<span class="prvp-status prvp-status--route"><span class="prvp-ping-dot"></span><span class="material-symbols-outlined">local_shipping</span>En tránsito</span>`
+        : k === 'Entregado'
+          ? `<span class="prvp-status prvp-status--done"><span class="material-symbols-outlined">check_circle</span>Entregado</span>`
+          : k === 'En preparacion'
+            ? `<span class="prvp-status prvp-status--prep"><span class="material-symbols-outlined">inventory_2</span>En preparación</span>`
+            : `<span class="prvp-status prvp-status--pending"><span class="material-symbols-outlined">schedule</span>${esc(p.estado)}</span>`;
+
+    const listaProductos = p.productos
+      ? p.productos
+          .split(',')
+          .map((item) => item.trim())
+          .filter(Boolean)
+      : [];
+    const maxChips = 3;
+    const chipsVisibles = listaProductos.slice(0, maxChips);
+    const chipsRestantes = Math.max(0, listaProductos.length - maxChips);
+    const itemsChips =
+      chipsVisibles
+        .map((item) => `<span class="prvp-item-chip" title="${esc(item)}"><span class="prvp-item-dot"></span><span class="prvp-item-txt">${esc(item)}</span></span>`)
+        .join('') +
+      (chipsRestantes > 0
+        ? `<span class="prvp-item-chip prvp-item-chip--more">+${chipsRestantes} más</span>`
+        : '');
+
+    const telCliente = !esEntregado(p) && clave(p.estado) !== 'Cancelado' ? String(p.clienteTelefono ?? '').trim() : '';
+    const telLimpio = telCliente.replace(/[^\d+]/g, '');
+    const telDigitos = telLimpio.replace(/\D/g, '');
+    const waNum = telDigitos.length === 10 ? `57${telDigitos}` : telDigitos;
+    const waHref = waNum
+      ? `https://wa.me/${waNum}?text=${encodeURIComponent(`Hola ${p.cliente}, soy tu repartidor de GeoRuta para el pedido #PED-${p.id}.`)}`
+      : '';
+
+    const contactoHtml = telCliente
+      ? `<div class="prvp-contact-row">
+          <span class="prvp-contact-num"><span class="material-symbols-outlined">call</span>${esc(telCliente)}</span>
+          <div class="prvp-contact-btns">
+            <a href="tel:${esc(telLimpio)}" class="prvp-contact-btn prvp-contact-btn--call" title="Llamar al cliente">Llamar</a>
+            ${waHref ? `<a href="${esc(waHref)}" target="_blank" rel="noopener noreferrer" class="prvp-contact-btn prvp-contact-btn--wa" title="Enviar WhatsApp">WhatsApp</a>` : ''}
+          </div>
+        </div>`
+      : '';
 
     return `
-      <div class="rep-pedido-card${esTransito(p) ? ' activo' : ''}">
-        <div class="rep-pedido-header">
-          <span class="rep-pedido-id">#PED-${p.id}</span>
-          <span class="badge ${est.badge}">${est.icono} ${esc(p.estado)}</span>
-        </div>
-        <div class="rep-pedido-body">
-          <div class="rep-pedido-fila"><strong>Cliente</strong>${esc(p.cliente)}</div>
-          <div class="rep-pedido-fila"><strong>Empresa</strong>${esc(p.empresa)}</div>
-          <div class="rep-pedido-fila">
-            <strong>Total</strong><span class="rep-total">${formatoMoneda(p.total)}</span>
+      <article class="prvp-card${esTransito(p) ? ' is-priority' : ''}">
+        <div class="prvp-card-strip ${stripClass}"></div>
+
+        <div class="prvp-card-head">
+          <div class="prvp-card-top">
+            <div class="prvp-card-id-wrap">
+              <span class="prvp-card-id">#PED-${p.id}</span>
+              ${tagSub}
+            </div>
+            ${badgeEstado}
           </div>
-          <div class="rep-pedido-fila"><strong>Pago</strong>${textoPago(p.metodoPago)}</div>
-          ${p.alias ? `<div class="rep-pedido-fila"><strong>Alias</strong>${esc(p.alias)}</div>` : ''}
-          <div class="rep-pedido-fila rep-pedido-fila-col">
-            <strong>Dirección</strong>
-            <span class="rep-pedido-direccion">📍 ${esc(p.direccion || 'No disponible')}</span>
+
+          <div class="prvp-card-client">
+            <div class="prvp-client-left">
+              <div class="prvp-avatar">${esc(inicialesNombre(p.cliente))}</div>
+              <div class="prvp-client-meta">
+                <span class="prvp-client-name">${esc(p.cliente)}</span>
+                <span class="prvp-client-emp">${esc(p.empresa || 'GeoRuta')}${p.alias ? ` • ${esc(p.alias)}` : ''}</span>
+              </div>
+            </div>
           </div>
-          ${p.productos ? `<div class="rep-pedido-productos">📦 ${esc(p.productos)}</div>` : ''}
         </div>
-        <div class="rep-pedido-footer">
-          <button type="button" class="rep-btn-s" data-accion="detalle" data-id="${p.id}">Ver mapa</button>
+
+        <div class="prvp-card-body">
+          <div class="prvp-money-box">
+            <div class="prvp-money-left">
+              <span class="prvp-money-lbl">${esOnline ? 'TOTAL PAGADO' : 'TOTAL A LIQUIDAR'}</span>
+              <span class="prvp-money-val${esTransito(p) ? ' is-emerald' : ''}">${formatoMoneda(p.total)}</span>
+            </div>
+            <div class="prvp-pay-badge">
+              <span class="material-symbols-outlined ${esOnline ? 'prvp-c-cobalt' : 'prvp-c-emerald'}">${esOnline ? 'credit_card' : 'payments'}</span>
+              <div>
+                <strong>${esOnline ? 'Online Pagado' : 'Contra entrega'}</strong>
+                <span>${esOnline ? 'Aprobado ✓' : 'Cobrar efectivo'}</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="prvp-addr-row">
+            <div class="prvp-addr-icon${esTransito(p) ? ' is-err' : ''}">
+              <span class="material-symbols-outlined">location_on</span>
+            </div>
+            <div class="prvp-addr-body">
+              <span class="prvp-addr-lbl">DESTINO DE ENTREGA</span>
+              <p class="prvp-addr-txt">${esc(p.direccion || 'Dirección no disponible')}</p>
+            </div>
+          </div>
+
+          ${contactoHtml}
+
           ${
-            siguiente
-              ? `<button type="button" class="rep-btn-p" data-accion="avanzar" data-id="${p.id}" data-estado="${siguiente}">${textoBotonAvance(siguiente)}</button>`
+            itemsChips
+              ? `<div class="prvp-items-box">
+                  <div class="prvp-items-head">
+                    <span>PRODUCTOS (${p.totalItems || listaProductos.length})</span>
+                    <span class="material-symbols-outlined">inventory_2</span>
+                  </div>
+                  <div class="prvp-items-list">${itemsChips}</div>
+                </div>`
               : ''
           }
+
+          <div class="prvp-card-actions${siguiente ? '' : ' is-single'}">
+            <button type="button" class="prvp-btn-map" data-accion="detalle" data-id="${p.id}">
+              <span class="material-symbols-outlined">${esEntregado(p) ? 'visibility' : 'map'}</span>
+              <span>${esEntregado(p) ? 'Ver detalle' : 'Ver mapa'}</span>
+            </button>
+            ${
+              siguiente
+                ? `<button type="button" class="prvp-btn-advance" data-accion="avanzar" data-id="${p.id}" data-estado="${siguiente}">
+                    <span class="material-symbols-outlined">${iconoBotonAvance(siguiente)}</span>
+                    <span>${textoBotonAvance(siguiente)}</span>
+                  </button>`
+                : ''
+            }
+          </div>
         </div>
-      </div>`;
+      </article>`;
   }
 
   function renderPedidos(lista: Pedido[]) {
@@ -267,26 +597,36 @@ const datosJson = JSON.stringify({ pedidos: pedidosIniciales, error: error ?? nu
     if (!grilla) return;
 
     if (lista.length === 0) {
-      grilla.innerHTML = '<p class="rep-vacio">No tienes pedidos asignados.</p>';
+      grilla.innerHTML = `
+        <div class="prvp-empty">
+          <span class="material-symbols-outlined">inventory_2</span>
+          <h3>No hay pedidos para mostrar</h3>
+          <p>Ajusta los filtros o espera nuevas asignaciones de tu empresa.</p>
+        </div>`;
       return;
     }
     grilla.innerHTML = lista.map(tarjetaPedido).join('');
   }
 
   function filtrarPedidos() {
-    const texto = (obtener<HTMLInputElement>('buscar-pedido-rep')?.value ?? '').toLowerCase();
-    const estado = obtener<HTMLSelectElement>('filtro-estado-rep')?.value ?? '';
+    const texto = (obtener<HTMLInputElement>('buscar-pedido-rep')?.value ?? '').toLowerCase().trim();
+    const estadoSel = obtener<HTMLSelectElement>('filtro-estado-rep')?.value ?? '';
 
-    renderPedidos(
-      pedidos.filter(
-        (p) =>
-          (p.cliente.toLowerCase().includes(texto) || String(p.id).includes(texto)) &&
-          (!estado || clave(p.estado) === estado),
-      ),
-    );
+    const lista = pedidos.filter((p) => {
+      if (tabActual === 'pedidos' && esEntregado(p)) return false;
+      if (tabActual === 'completados' && !esEntregado(p)) return false;
+      const coincideTexto =
+        !texto ||
+        String(p.cliente ?? '').toLowerCase().includes(texto) ||
+        String(p.direccion ?? '').toLowerCase().includes(texto) ||
+        String(p.id).includes(texto);
+      const coincideEstado = !estadoSel || clave(p.estado) === estadoSel;
+      return coincideTexto && coincideEstado;
+    });
+
+    renderPedidos(lista);
   }
 
-  // vuelve a pedir los pedidos al backend (via proxy) y refresca tarjetas, banner y mapa
   async function cargarPedidos() {
     try {
       const respuesta = await fetch('/api/auth/proveedor/pedidos');
@@ -295,24 +635,25 @@ const datosJson = JSON.stringify({ pedidos: pedidosIniciales, error: error ?? nu
       if (!datos.success) {
         const grilla = obtener('grilla-pedidos-rep');
         if (grilla) {
-          grilla.innerHTML = `<p class="rep-vacio error">Error: ${esc(datos.message)}</p>`;
+          grilla.innerHTML = `<div class="prvp-empty prvp-empty--err"><p>Error: ${esc(datos.message)}</p></div>`;
         }
         return;
       }
 
       pedidos = datos.data ?? [];
+      actualizarResumen();
       actualizarBotonLote();
       filtrarPedidos();
       sincronizarRastreo();
 
-      if (obtener('panel-tab-mapa')?.style.display !== 'none') pintarMapaEntregas();
+      if (tabActual === 'mapa') pintarMapaEntregas();
     } catch (error) {
       console.error('error cargando pedidos:', error);
     }
   }
 
   // ══════════════════════════════════════════════════════════
-  // cambio de estado
+  // Cambio de estado & Código de entrega
   // ══════════════════════════════════════════════════════════
   async function llamarCambiarEstado(
     idPedido: number,
@@ -333,27 +674,62 @@ const datosJson = JSON.stringify({ pedidos: pedidosIniciales, error: error ?? nu
     }
   }
 
-  function solicitarCodigoEntrega(p: Pedido): string | undefined | null {
-    if (p.metodoPago !== 'contra_entrega') return undefined;
-    const codigo = window.prompt('Solicita al cliente su código de entrega de 6 dígitos:');
-    if (codigo === null) return null;
-    const codigoNormalizado = codigo.trim();
-    if (!/^\d{6}$/.test(codigoNormalizado)) {
-      alert('El código debe contener exactamente 6 dígitos.');
-      return null;
-    }
-    return codigoNormalizado;
+  let resolverCodigoEntrega: ((val: string | null) => void) | null = null;
+
+  function cerrarModalCodigo(valor: string | null) {
+    const modal = obtener('modal-codigo-entrega');
+    if (modal) modal.style.display = 'none';
+    const cb = resolverCodigoEntrega;
+    resolverCodigoEntrega = null;
+    if (cb) cb(valor);
   }
 
-  // boton de la tarjeta: confirma, cambia el estado y arranca o detiene el rastreo segun corresponda
-  async function accionRapida(id: number, nuevoEstado: string) {
-    if (!confirm(`¿Cambiar el pedido #PED-${id} a "${nuevoEstado}"?`)) return;
+  function solicitarCodigoEntrega(p: Pedido): Promise<string | null> {
+    return new Promise((resolve) => {
+      resolverCodigoEntrega = resolve;
+      const modal = obtener('modal-codigo-entrega');
+      const titulo = obtener('modal-cod-titulo');
+      const desc = obtener('modal-cod-desc');
+      const input = obtener<HTMLInputElement>('input-codigo-entrega');
+      const err = obtener('modal-cod-error');
 
+      if (titulo) titulo.textContent = `Código de entrega — #PED-${p.id}`;
+      if (desc) {
+        desc.innerHTML = `Solicita a <strong>${esc(p.cliente)}</strong> su código de entrega de 6 dígitos para completar el pedido.`;
+      }
+      if (input) input.value = '';
+      if (err) err.style.display = 'none';
+      if (modal) modal.style.display = 'flex';
+      setTimeout(() => input?.focus(), 60);
+    });
+  }
+
+  function confirmarModalCodigo() {
+    const input = obtener<HTMLInputElement>('input-codigo-entrega');
+    const err = obtener('modal-cod-error');
+    const valor = (input?.value ?? '').replace(/\D/g, '').trim();
+    if (!/^\d{6}$/.test(valor)) {
+      if (err) {
+        err.textContent = 'El código debe contener exactamente 6 dígitos numéricos.';
+        err.style.display = 'block';
+      }
+      input?.focus();
+      return;
+    }
+    cerrarModalCodigo(valor);
+  }
+
+  async function accionRapida(id: number, nuevoEstado: string) {
     const pedido = pedidos.find((item) => item.id === id);
-    const codigo = nuevoEstado === 'Entregado' && pedido
-      ? solicitarCodigoEntrega(pedido)
-      : undefined;
-    if (codigo === null) return;
+    let codigo: string | undefined;
+
+    if (nuevoEstado === 'Entregado' && pedido) {
+      const ingresado = await solicitarCodigoEntrega(pedido);
+      if (ingresado === null) return;
+      codigo = ingresado;
+    } else {
+      if (!confirm(`¿Cambiar el pedido #PED-${id} a "${nuevoEstado}"?`)) return;
+    }
 
     const resultado = await llamarCambiarEstado(id, nuevoEstado, codigo);
     if (!resultado.success) {
@@ -366,22 +742,21 @@ const datosJson = JSON.stringify({ pedidos: pedidosIniciales, error: error ?? nu
     if (nuevoEstado === 'En transito') await activarRastreo(id);
   }
 
-
   // ══════════════════════════════════════════════════════════
-  // iniciar todas las entregas (boton opcional, no reemplaza el cambio pedido por pedido)
+  // Iniciar todas las entregas
   // ══════════════════════════════════════════════════════════
-  // el controller muestra "Asignado"/"Aprobado" como "En preparacion"; son los que el backend deja salir
   function listoParaSalir(p: Pedido): boolean {
     return clave(p.estado) === 'En preparacion';
   }
 
   function actualizarBotonLote() {
     const boton = obtener<HTMLButtonElement>('btn-iniciar-todas');
+    const txt = obtener('btn-iniciar-todas-txt');
     if (!boton) return;
     const cuantos = pedidos.filter(listoParaSalir).length;
     boton.style.display = cuantos > 0 ? 'inline-flex' : 'none';
     boton.disabled = false;
-    boton.textContent = `🚚 Iniciar todas las entregas (${cuantos})`;
+    if (txt) txt.textContent = `Iniciar entregas (${cuantos})`;
   }
 
   async function llamarIniciarEntregas(): Promise<{ success: boolean; message?: string }> {
@@ -402,32 +777,30 @@ const datosJson = JSON.stringify({ pedidos: pedidosIniciales, error: error ?? nu
     if (!confirm(`¿Iniciar la entrega de ${cuantos} pedido(s)? Todos pasarán a "En tránsito".`)) return;
 
     const boton = obtener<HTMLButtonElement>('btn-iniciar-todas');
-    if (boton) {
-      boton.disabled = true;
-      boton.textContent = 'Iniciando...';
-    }
+    const txt = obtener('btn-iniciar-todas-txt');
+    if (boton) boton.disabled = true;
+    if (txt) txt.textContent = 'Iniciando...';
 
     const resultado = await llamarIniciarEntregas();
     if (!resultado.success) {
       alert(resultado.message || 'No fue posible iniciar las entregas.');
-      await cargarPedidos(); // la lista pudo haber cambiado (p. ej. el admin reasigno un pedido)
+      await cargarPedidos();
       return;
     }
 
     await cargarPedidos();
-    // igual que "Iniciar entrega" de una tarjeta: si no se esta compartiendo ubicacion, se arranca
     const primero = pedidos.find(esTransito);
     if (primero && idRastreo === null) await activarRastreo(primero.id);
   }
+
   // ══════════════════════════════════════════════════════════
-  // modal de detalle con mapa
+  // Modal de detalle con mapa
   // ══════════════════════════════════════════════════════════
   function abrirDetalle(id: number) {
     const p = pedidos.find((x) => x.id === id);
     if (!p) return;
 
     pedidoSeleccionado = p;
-    const est = COLOR_ESTADO[clave(p.estado)] ?? { badge: 'badge-slate', icono: '📋' };
     const siguiente = SIGUIENTE_ESTADO[clave(p.estado)];
 
     const titulo = obtener('modal-det-titulo');
@@ -435,19 +808,54 @@ const datosJson = JSON.stringify({ pedidos: pedidosIniciales, error: error ?? nu
 
     const info = obtener('modal-det-info');
     if (info) {
+      const telDet = !esEntregado(p) && clave(p.estado) !== 'Cancelado' ? String(p.clienteTelefono ?? '').trim() : '';
+      const telDetLimpio = telDet.replace(/[^\d+]/g, '');
+      const telDetDig = telDetLimpio.replace(/\D/g, '');
+      const waDetNum = telDetDig.length === 10 ? `57${telDetDig}` : telDetDig;
+      const waDetHref = waDetNum
+        ? `https://wa.me/${waDetNum}?text=${encodeURIComponent(`Hola ${p.cliente}, soy tu repartidor de GeoRuta para el pedido #PED-${p.id}.`)}`
+        : '';
+
       info.innerHTML = `
-        <div class="rep-det-lista">
-          <div class="rep-det-estado">
-            <span>Estado actual</span>
-            <span class="badge ${est.badge}">${est.icono} ${esc(p.estado)}</span>
-          </div>
-          <div><strong>Cliente:</strong> ${esc(p.cliente)}</div>
-          <div><strong>Empresa:</strong> ${esc(p.empresa)}</div>
-          <div><strong>Total:</strong> <span class="rep-total">${formatoMoneda(p.total)}</span></div>
-          <div><strong>Pago:</strong> ${textoPago(p.metodoPago)}</div>
-          ${p.alias ? `<div><strong>Alias:</strong> ${esc(p.alias)}</div>` : ''}
-          <div class="rep-det-direccion">📍 ${esc(p.direccion || 'Dirección no disponible')}</div>
-        </div>`;
+        <div class="prvp-det-grid">
+          <div class="prvp-det-item"><span>Estado</span><strong>${esc(p.estado)}</strong></div>
+          <div class="prvp-det-item"><span>Cliente</span><strong>${esc(p.cliente)}</strong></div>
+          <div class="prvp-det-item"><span>Empresa</span><strong>${esc(p.empresa)}</strong></div>
+          <div class="prvp-det-item"><span>Total</span><strong class="prvp-c-emerald">${formatoMoneda(p.total)}</strong></div>
+          <div class="prvp-det-item"><span>Pago</span><strong>${p.metodoPago === 'online' ? 'Online' : 'Contra entrega'}</strong></div>
+          ${p.alias ? `<div class="prvp-det-item"><span>Alias</span><strong>${esc(p.alias)}</strong></div>` : ''}
+        </div>
+        ${
+          telDet
+            ? `<div class="prvp-contact-row" style="margin-top:0.55rem">
+                <span class="prvp-contact-num"><span class="material-symbols-outlined">call</span>${esc(telDet)}</span>
+                <div class="prvp-contact-btns">
+                  <a href="tel:${esc(telDetLimpio)}" class="prvp-contact-btn prvp-contact-btn--call">Llamar</a>
+                  ${waDetHref ? `<a href="${esc(waDetHref)}" target="_blank" rel="noopener noreferrer" class="prvp-contact-btn prvp-contact-btn--wa">WhatsApp</a>` : ''}
+                </div>
+              </div>`
+            : ''
+        }
+        <div class="prvp-det-addr">
+          <span class="material-symbols-outlined">location_on</span>
+          <span>${esc(p.direccion || 'Dirección no disponible')}</span>
+        </div>
+        ${
+          p.productos
+            ? `<div class="prvp-items-box" style="margin-top:0.65rem">
+                <div class="prvp-items-head">
+                  <span>PRODUCTOS DEL PEDIDO</span>
+                  <span class="material-symbols-outlined">inventory_2</span>
+                </div>
+                <div class="prvp-items-list">${p.productos
+                  .split(',')
+                  .map((it) => it.trim())
+                  .filter(Boolean)
+                  .map((it) => `<span class="prvp-item-chip"><span class="prvp-item-dot"></span>${esc(it)}</span>`)
+                  .join('')}</div>
+              </div>`
+            : ''
+        }`;
     }
 
     const botonAccion = obtener<HTMLButtonElement>('btn-cambiar-estado-rep');
@@ -467,7 +875,6 @@ const datosJson = JSON.stringify({ pedidos: pedidosIniciales, error: error ?? nu
     const modal = obtener('modal-detalle-rep');
     if (modal) modal.style.display = 'flex';
 
-    // el contenedor del mapa necesita estar visible antes de inicializar leaflet
     setTimeout(() => pintarMapaDetalle(p), 150);
   }
 
@@ -490,7 +897,7 @@ const datosJson = JSON.stringify({ pedidos: pedidosIniciales, error: error ?? nu
       marcadorDetalle = L.marker([lat, lng], {
         icon: L.divIcon({
           className: '',
-          html: `<div style="width:32px;height:32px;background:#16a34a;border:3px solid white;border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 2px 8px rgba(0,0,0,.3)"></div>`,
+          html: `<div style="width:32px;height:32px;background:#006948;border:3px solid white;border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 3px 10px rgba(0,0,0,.3)"></div>`,
           iconSize: [32, 32],
           iconAnchor: [16, 32],
         }),
@@ -504,7 +911,6 @@ const datosJson = JSON.stringify({ pedidos: pedidosIniciales, error: error ?? nu
     marcadorDetalle.bindPopup(`📍 ${esc(p.direccion || 'Destino')}`).openPopup();
   }
 
-  // boton "actualizar estado" del modal
   async function cambiarEstadoDesdeModal() {
     if (!pedidoSeleccionado) return;
     const siguiente = SIGUIENTE_ESTADO[clave(pedidoSeleccionado.estado)];
@@ -518,56 +924,63 @@ const datosJson = JSON.stringify({ pedidos: pedidosIniciales, error: error ?? nu
     }
 
     const idPedido = pedidoSeleccionado.id;
-    const codigo = siguiente === 'Entregado'
-      ? solicitarCodigoEntrega(pedidoSeleccionado)
-      : undefined;
-    if (codigo === null) {
+    let codigo: string | undefined;
+    if (siguiente === 'Entregado') {
+      const ingresado = await solicitarCodigoEntrega(pedidoSeleccionado);
+      if (ingresado === null) {
+        if (boton) {
+          boton.textContent = textoBotonAvance(siguiente);
+          boton.disabled = false;
+        }
+        return;
+      }
+      codigo = ingresado;
+    }
+
+    const resultado = await llamarCambiarEstado(idPedido, siguiente, codigo);
+    if (!resultado.success) {
+      mostrarMensaje(mensaje, `✗ ${resultado.message || 'Error al actualizar el estado.'}`, false);
       if (boton) {
         boton.textContent = textoBotonAvance(siguiente);
         boton.disabled = false;
       }
       return;
     }
-    const resultado = await llamarCambiarEstado(idPedido, siguiente, codigo);
 
-    if (!resultado.success) {
-      mostrarMensaje(
-        mensaje,
-        `❌ ${resultado.message || 'Error al actualizar el estado.'}`,
-        false,
-      );
-      if (boton) {
-        boton.textContent = 'Actualizar estado';
-        boton.disabled = false;
-      }
-      return;
-    }
-
-    mostrarMensaje(mensaje, `✅ Estado actualizado a "${siguiente}"`, true);
+    mostrarMensaje(mensaje, `✓ Estado actualizado a "${siguiente}"`, true);
     if (siguiente === 'Entregado') detenerRastreo();
 
     setTimeout(async () => {
       cerrarDetalle();
       await cargarPedidos();
       if (siguiente === 'En transito') await activarRastreo(idPedido);
-    }, 1200);
+    }, 1000);
   }
 
   // ══════════════════════════════════════════════════════════
-  // pestañas y mapa de entregas
+  // Tabs y Mapa de Entregas
   // ══════════════════════════════════════════════════════════
-  function cambiarTab(tab: 'pedidos' | 'mapa') {
+  function cambiarTab(tab: 'pedidos' | 'completados' | 'mapa') {
+    tabActual = tab;
     const panelPedidos = obtener('panel-tab-pedidos');
     const panelMapa = obtener('panel-tab-mapa');
+    const filtrosWrap = obtener('prvp-filters-wrap');
     if (!panelPedidos || !panelMapa) return;
 
-    const esPedidos = tab === 'pedidos';
-    panelPedidos.style.display = esPedidos ? 'block' : 'none';
-    panelMapa.style.display = esPedidos ? 'none' : 'block';
-    obtener('tab-btn-pedidos')?.classList.toggle('activo', esPedidos);
-    obtener('tab-btn-mapa')?.classList.toggle('activo', !esPedidos);
+    const esMapa = tab === 'mapa';
+    panelPedidos.style.display = esMapa ? 'none' : 'block';
+    panelMapa.style.display = esMapa ? 'block' : 'none';
+    if (filtrosWrap) filtrosWrap.style.display = esMapa ? 'none' : 'flex';
 
-    if (!esPedidos) setTimeout(pintarMapaEntregas, 150);
+    obtener('tab-btn-pedidos')?.classList.toggle('is-active', tab === 'pedidos');
+    obtener('tab-btn-completados')?.classList.toggle('is-active', tab === 'completados');
+    obtener('tab-btn-mapa')?.classList.toggle('is-active', tab === 'mapa');
+
+    if (esMapa) {
+      setTimeout(pintarMapaEntregas, 150);
+    } else {
+      filtrarPedidos();
+    }
   }
 
   function pintarMapaEntregas() {
@@ -576,14 +989,50 @@ const datosJson = JSON.stringify({ pedidos: pedidosIniciales, error: error ?? nu
     const estado = obtener('mapa-entregas-estado');
     if (!L || !contenedor || !estado) return;
 
-    // el mapa se crea solo la primera vez; despues solo se limpian los marcadores
     if (!mapaEntregas) {
       mapaEntregas = L.map('mapa-entregas-rep', {
-        zoomControl: true,
+        zoomControl: false,
         dragging: true,
         scrollWheelZoom: true,
       }).setView(CENTRO_POR_DEFECTO, 13);
-      L.tileLayer(URL_TILES, { attribution: '© OpenStreetMap', maxZoom: 19 }).addTo(mapaEntregas);
+
+      capasEntregas = {
+        estandar: L.tileLayer(URL_TILES, { attribution: '© OpenStreetMap', maxZoom: 19 }),
+        satelite: L.tileLayer(
+          'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+          { attribution: 'Tiles © Esri', maxZoom: 19 },
+        ),
+      };
+      capaEntregasActiva = capasEntregas.estandar.addTo(mapaEntregas);
+
+      const actualizarZoomEnt = () => {
+        const lbl = obtener('prvp-zoom-lbl');
+        if (lbl && mapaEntregas) lbl.textContent = `${Math.round((mapaEntregas.getZoom() / 13) * 100)}%`;
+      };
+      mapaEntregas.on('zoomend', actualizarZoomEnt);
+      actualizarZoomEnt();
+
+      obtener('prvp-zoom-in')?.addEventListener('click', () => mapaEntregas?.zoomIn());
+      obtener('prvp-zoom-out')?.addEventListener('click', () => mapaEntregas?.zoomOut());
+      obtener('prvp-zoom-fit')?.addEventListener('click', () => {
+        if (!mapaEntregas) return;
+        if (ultimosLimitesEntregas.length > 0) {
+          mapaEntregas.fitBounds(ultimosLimitesEntregas, { padding: [60, 60] });
+        } else {
+          mapaEntregas.setView(CENTRO_POR_DEFECTO, 13);
+        }
+      });
+
+      document.querySelectorAll<HTMLButtonElement>('.prvp-layer-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const tipo = btn.dataset.layer ?? 'estandar';
+          if (!capasEntregas[tipo] || !mapaEntregas) return;
+          if (capaEntregasActiva) mapaEntregas.removeLayer(capaEntregasActiva);
+          capaEntregasActiva = capasEntregas[tipo].addTo(mapaEntregas);
+          document.querySelectorAll('.prvp-layer-btn').forEach((b) => b.classList.remove('is-active'));
+          btn.classList.add('is-active');
+        });
+      });
     } else {
       marcadoresEntregas.forEach((m) => mapaEntregas.removeLayer(m));
       marcadoresEntregas = [];
@@ -591,20 +1040,17 @@ const datosJson = JSON.stringify({ pedidos: pedidosIniciales, error: error ?? nu
     }
 
     if (pedidos.length === 0) {
-      estado.textContent = '⚠️ Sin pedidos asignados';
-      estado.classList.add('aviso');
+      estado.textContent = 'Sin pedidos asignados';
       return;
     }
 
-    // solo pedidos abiertos y con coordenadas
     const conUbicacion = pedidos.filter(
       (p) =>
         p.latitud && p.longitud && clave(p.estado) !== 'Entregado' && clave(p.estado) !== 'Cancelado',
     );
 
     if (conUbicacion.length === 0) {
-      estado.textContent = '⚠️ Los pedidos no tienen coordenadas registradas';
-      estado.classList.add('aviso');
+      estado.textContent = 'Sin pedidos activos con coordenadas';
       return;
     }
 
@@ -639,12 +1085,12 @@ const datosJson = JSON.stringify({ pedidos: pedidosIniciales, error: error ?? nu
         .addTo(mapaEntregas)
         .bindPopup(`
           <div style="font-size:13px;min-width:190px">
-            <div style="font-weight:800;color:#1e293b;margin-bottom:4px">#PED-${p.id}</div>
-            <div style="color:#475569;font-size:11px;margin-bottom:2px">👤 ${esc(p.cliente)}</div>
-            <div style="color:#475569;font-size:11px;margin-bottom:6px">📍 ${esc(p.direccion || 'Sin dirección')}</div>
+            <div style="font-weight:800;color:#0b1c30;margin-bottom:4px">#PED-${p.id}</div>
+            <div style="color:#565e74;font-size:11px;margin-bottom:2px">👤 ${esc(p.cliente)}</div>
+            <div style="color:#565e74;font-size:11px;margin-bottom:6px">📍 ${esc(p.direccion || 'Sin dirección')}</div>
             <div style="display:flex;justify-content:space-between;align-items:center">
               <span style="font-size:10px;font-weight:700;padding:2px 8px;border-radius:100px;background:${color.fondo}22;color:${color.borde};border:1px solid ${color.borde}">${esc(p.estado)}</span>
-              <span style="font-size:11px;font-weight:700;color:#16a34a">${formatoMoneda(p.total)}</span>
+              <span style="font-size:11px;font-weight:700;color:#006948">${formatoMoneda(p.total)}</span>
             </div>
           </div>`);
 
@@ -652,41 +1098,27 @@ const datosJson = JSON.stringify({ pedidos: pedidosIniciales, error: error ?? nu
       limites.push([lat, lng]);
     });
 
+    ultimosLimitesEntregas = limites;
     mapaEntregas.fitBounds(limites, { padding: [60, 60] });
     estado.textContent = `${conUbicacion.length} de ${pedidos.length} pedido(s) con ubicación`;
-    estado.classList.remove('aviso');
   }
 
   // ══════════════════════════════════════════════════════════
-  // rastreo gps en vivo (websocket del backend deno, reemplaza a signalr)
-  // protocolo: ws://backend/ws/rastreo/:idPedido?token=...  →  { tipo: 'ubicacion', lat, lng }
-  // el backend guarda la ubicacion en la base y la reenvia al cliente que mira ese pedido
+  // Rastreo GPS en vivo (WebSocket + Floating Telemetry Hub)
   // ══════════════════════════════════════════════════════════
   let socket: WebSocket | null = null;
   let intervaloGps: number | null = null;
   let temporizadorReconexion: number | null = null;
-  // pedido que se esta rastreando ahora mismo (null = rastreo apagado)
   let idRastreo: number | null = null;
 
   function alertaGps(mensaje: string) {
     if (obtener('banner-gps')) return;
-
     const banner = document.createElement('div');
     banner.id = 'banner-gps';
-    banner.className = 'rep-banner-gps';
-
-    const icono = document.createElement('span');
-    icono.textContent = '📍';
-    const texto = document.createElement('span');
-    texto.textContent = mensaje;
-    const cerrar = document.createElement('button');
-    cerrar.type = 'button';
-    cerrar.textContent = '✕';
-    cerrar.addEventListener('click', () => banner.remove());
-
-    banner.append(icono, texto, cerrar);
+    banner.className = 'prvp-gps-toast';
+    banner.innerHTML = `<span class="material-symbols-outlined">location_on</span><span>${esc(mensaje)}</span>`;
     document.body.appendChild(banner);
-    setTimeout(() => banner.remove(), 8000);
+    setTimeout(() => banner.remove(), 6500);
   }
 
   function pedirPermisoUbicacion(): Promise<boolean> {
@@ -700,9 +1132,7 @@ const datosJson = JSON.stringify({ pedidos: pedidosIniciales, error: error ?? nu
         () => resolve(true),
         (error) => {
           if (error.code === error.PERMISSION_DENIED) {
-            alertaGps(
-              '⚠️ Debes permitir el acceso a tu ubicación para que el cliente pueda rastrearte en tiempo real.',
-            );
+            alertaGps('Debes permitir el acceso a tu ubicación para el rastreo en tiempo real.');
           }
           resolve(false);
         },
@@ -725,7 +1155,6 @@ const datosJson = JSON.stringify({ pedidos: pedidosIniciales, error: error ?? nu
     const token = await obtenerTokenWs();
     if (!token) throw new Error('no se pudo obtener el token del websocket');
 
-    // http://localhost:8000 → ws://localhost:8000 (https → wss)
     const base = String(import.meta.env.PUBLIC_BACKEND_URL ?? '').replace(/^http/, 'ws');
     const url = `${base}/ws/rastreo/${idPedido}?token=${encodeURIComponent(token)}`;
 
@@ -738,7 +1167,6 @@ const datosJson = JSON.stringify({ pedidos: pedidosIniciales, error: error ?? nu
 
   async function conectar(idPedido: number) {
     const ws = await abrirSocket(idPedido);
-    // si el socket se cae con el rastreo todavia activo, se reintenta solo
     ws.onclose = () => {
       if (idRastreo === idPedido) {
         socket = null;
@@ -761,7 +1189,6 @@ const datosJson = JSON.stringify({ pedidos: pedidosIniciales, error: error ?? nu
 
   function enviarUbicacion() {
     if (idRastreo === null) return;
-
     navigator.geolocation.getCurrentPosition(
       (posicion) => {
         if (socket?.readyState !== WebSocket.OPEN) return;
@@ -782,13 +1209,11 @@ const datosJson = JSON.stringify({ pedidos: pedidosIniciales, error: error ?? nu
     detenerRastreo();
     idRastreo = idPedido;
     await conectar(idPedido);
-
     enviarUbicacion();
     intervaloGps = window.setInterval(enviarUbicacion, INTERVALO_GPS_MS);
   }
 
   function detenerRastreo() {
-    // se pone en null ANTES de cerrar el socket para que onclose no intente reconectar
     idRastreo = null;
     if (intervaloGps !== null) {
       clearInterval(intervaloGps);
@@ -802,47 +1227,61 @@ const datosJson = JSON.stringify({ pedidos: pedidosIniciales, error: error ?? nu
     socket = null;
   }
 
-  // ── banner inferior: "compartir ubicacion" o "rastreo activo" ──
+  // Floating Action Hub (estilo referencia deep navy)
   function pintarBanner(idPedido: number) {
-    let banner = obtener('banner-rastreo-activo');
-    if (!banner) {
-      banner = document.createElement('div');
-      banner.id = 'banner-rastreo-activo';
-      document.body.appendChild(banner);
+    let hub = obtener('banner-rastreo-activo');
+    if (!hub) {
+      hub = document.createElement('aside');
+      hub.id = 'banner-rastreo-activo';
+      document.body.appendChild(hub);
     }
 
+    const pedido = pedidos.find((x) => x.id === idPedido);
     const activo = idRastreo === idPedido;
-    banner.className = `rep-banner-rastreo${activo ? ' activo' : ''}`;
-    banner.innerHTML = activo
-      ? `
-        <div class="rep-banner-info">
-          <span class="rep-banner-icono">🟢</span>
-          <div>
-            <div class="rep-banner-titulo">Rastreo activo — Pedido #PED-${idPedido}</div>
-            <div class="rep-banner-sub">Tu ubicación se actualiza cada 5 segundos</div>
+    hub.className = `prvp-floating-hub${activo ? ' is-live' : ''}`;
+    hub.innerHTML = `
+      <div class="prvp-hub-inner">
+        <div class="prvp-hub-left">
+          <div class="prvp-hub-icon">
+            <span class="material-symbols-outlined">local_shipping</span>
+            ${activo ? '<span class="prvp-hub-ping"></span>' : ''}
+          </div>
+          <div class="prvp-hub-meta">
+            <div class="prvp-hub-title-row">
+              <strong>Pedido #PED-${idPedido} en curso</strong>
+              <span class="prvp-hub-tag${activo ? ' is-live' : ''}">${activo ? 'RASTREO ON' : 'EN TRÁNSITO'}</span>
+            </div>
+            <span class="prvp-hub-sub">${
+              activo
+                ? `Transmisión GPS en vivo activa cada 5s${pedido ? ` para ${esc(pedido.cliente)}` : ''}`
+                : 'Activa el rastreo para compartir tu ubicación en vivo con el cliente'
+            }</span>
           </div>
         </div>
-        <button type="button" class="rep-banner-btn detener" data-rastreo="detener" data-id="${idPedido}">Detener</button>`
-      : `
-        <div class="rep-banner-info">
-          <span class="rep-banner-icono">🚚</span>
-          <div>
-            <div class="rep-banner-titulo">Pedido #PED-${idPedido} en tránsito</div>
-            <div class="rep-banner-sub">Activa el rastreo para que el cliente vea tu ubicación</div>
-          </div>
+        <div class="prvp-hub-actions">
+          ${
+            activo
+              ? `<button type="button" class="prvp-hub-btn prvp-hub-btn--stop" data-rastreo="detener" data-id="${idPedido}">
+                  <span class="material-symbols-outlined">stop_circle</span>
+                  <span>Detener rastreo</span>
+                </button>`
+              : `<button type="button" class="prvp-hub-btn prvp-hub-btn--share" id="btn-iniciar-rastreo" data-rastreo="compartir" data-id="${idPedido}">
+                  <span class="material-symbols-outlined">share_location</span>
+                  <span>Compartir ubicación</span>
+                </button>`
+          }
         </div>
-        <button type="button" class="rep-banner-btn" id="btn-iniciar-rastreo" data-rastreo="compartir" data-id="${idPedido}">📍 Compartir ubicación</button>`;
+      </div>`;
   }
 
   function quitarBanner() {
     obtener('banner-rastreo-activo')?.remove();
   }
 
-  // pide permiso, conecta y actualiza el banner (necesita un clic o una accion del usuario)
   async function activarRastreo(idPedido: number) {
     const boton = obtener<HTMLButtonElement>('btn-iniciar-rastreo');
     if (boton) {
-      boton.textContent = 'Conectando...';
+      boton.innerHTML = '<span>Conectando...</span>';
       boton.disabled = true;
     }
 
@@ -861,38 +1300,33 @@ const datosJson = JSON.stringify({ pedidos: pedidosIniciales, error: error ?? nu
     pintarBanner(idPedido);
   }
 
-  // despues de cada carga: muestra el banner si hay un pedido en transito, o apaga todo si no
   function sincronizarRastreo() {
     const enTransito = pedidos.find(esTransito);
-
     if (!enTransito) {
       detenerRastreo();
       quitarBanner();
       return;
     }
-    // si se rastreaba otro pedido que ya no esta en transito, se corta
     if (idRastreo !== null && idRastreo !== enTransito.id) detenerRastreo();
     pintarBanner(enTransito.id);
   }
 
   // ══════════════════════════════════════════════════════════
-  // eventos
+  // Eventos
   // ══════════════════════════════════════════════════════════
   obtener('grilla-pedidos-rep')?.addEventListener('click', (e) => {
     const boton = (e.target as HTMLElement).closest<HTMLElement>('[data-accion]');
     if (!boton) return;
-
     const id = Number(boton.dataset.id);
     if (boton.dataset.accion === 'detalle') abrirDetalle(id);
     if (boton.dataset.accion === 'avanzar') accionRapida(id, boton.dataset.estado ?? '');
   });
 
   obtener('btn-iniciar-todas')?.addEventListener('click', iniciarTodasLasEntregas);
-  // los botones del banner se crean dinamicamente, por eso se delega en document
+
   document.addEventListener('click', (e) => {
     const boton = (e.target as HTMLElement).closest<HTMLElement>('[data-rastreo]');
     if (!boton) return;
-
     const id = Number(boton.dataset.id);
     if (boton.dataset.rastreo === 'compartir') activarRastreo(id);
     if (boton.dataset.rastreo === 'detener') {
@@ -901,8 +1335,10 @@ const datosJson = JSON.stringify({ pedidos: pedidosIniciales, error: error ?? nu
     }
   });
 
-  document.querySelectorAll<HTMLElement>('.rep-tab').forEach((boton) => {
-    boton.addEventListener('click', () => cambiarTab(boton.dataset.tab as 'pedidos' | 'mapa'));
+  document.querySelectorAll<HTMLElement>('.prvp-tab').forEach((boton) => {
+    boton.addEventListener('click', () =>
+      cambiarTab(boton.dataset.tab as 'pedidos' | 'completados' | 'mapa'),
+    );
   });
 
   obtener('buscar-pedido-rep')?.addEventListener('input', filtrarPedidos);
@@ -912,25 +1348,1434 @@ const datosJson = JSON.stringify({ pedidos: pedidosIniciales, error: error ?? nu
   obtener('modal-det-cerrar-2')?.addEventListener('click', cerrarDetalle);
   obtener('btn-cambiar-estado-rep')?.addEventListener('click', cambiarEstadoDesdeModal);
   obtener('modal-detalle-rep')?.addEventListener('click', (e) => {
-    // cierra solo si el clic fue en el fondo oscuro, no dentro del modal
     if (e.target === e.currentTarget) cerrarDetalle();
   });
 
-  // al salir de la pagina se cierra el socket: el backend marca al repartidor como inactivo
+  obtener('modal-cod-cerrar')?.addEventListener('click', () => cerrarModalCodigo(null));
+  obtener('modal-cod-cancelar')?.addEventListener('click', () => cerrarModalCodigo(null));
+  obtener('modal-cod-confirmar')?.addEventListener('click', confirmarModalCodigo);
+  obtener('modal-codigo-entrega')?.addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) cerrarModalCodigo(null);
+  });
+  obtener<HTMLInputElement>('input-codigo-entrega')?.addEventListener('input', (e) => {
+    const inp = e.target as HTMLInputElement;
+    inp.value = inp.value.replace(/\D/g, '').slice(0, 6);
+  });
+  obtener<HTMLInputElement>('input-codigo-entrega')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') confirmarModalCodigo();
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      cerrarModalCodigo(null);
+      cerrarDetalle();
+    }
+  });
+
   window.addEventListener('pagehide', detenerRastreo);
 
-  // ══════════════════════════════════════════════════════════
-  // arranque: usa los datos que ya trajo el servidor, sin pantalla de "cargando"
-  // ══════════════════════════════════════════════════════════
+  // ── Arranque inicial ──
   const datosIniciales = JSON.parse(obtener('datos-pedidos-iniciales')?.textContent ?? '{}');
   pedidos = datosIniciales.pedidos ?? [];
 
   if (datosIniciales.error) {
     const grilla = obtener('grilla-pedidos-rep');
-    if (grilla) grilla.innerHTML = `<p class="rep-vacio error">Error: ${esc(datosIniciales.error)}</p>`;
+    if (grilla) grilla.innerHTML = `<div class="prvp-empty prvp-empty--err"><p>Error: ${esc(datosIniciales.error)}</p></div>`;
   } else {
-    renderPedidos(pedidos);
+    actualizarResumen();
+    filtrarPedidos();
     actualizarBotonLote();
     sincronizarRastreo();
   }
 </script>
+
+<style is:global>
+  .prvp-root {
+    display: flex;
+    flex-direction: column;
+    gap: 1.35rem;
+    padding-bottom: 6.5rem;
+    font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+    color: #0b1c30;
+  }
+
+  /* ─── Header ─── */
+  .prvp-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1.15rem;
+  }
+
+  .prvp-header-left {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+  }
+
+  .prvp-eyebrow-row {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+  }
+
+  .prvp-eyebrow {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    color: #006948;
+  }
+
+  .prvp-eyebrow-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: #bccac0;
+  }
+
+  .prvp-eyebrow-sub {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #565e74;
+  }
+
+  .prvp-title-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+  }
+
+  .prvp-title {
+    margin: 0;
+    font-size: clamp(1.75rem, 2.5vw, 2.2rem);
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+  }
+
+  .prvp-pending-pill {
+    padding: 0.25rem 0.75rem;
+    border-radius: 999px;
+    background: #00855d;
+    color: #f5fff7;
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .prvp-kpis {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+  }
+
+  .prvp-kpi-pill {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.58rem 0.9rem;
+    border-radius: 13px;
+    background: #ffffff;
+    border: 1px solid rgba(188, 202, 192, 0.38);
+    box-shadow: 0 2px 6px rgba(11, 28, 48, 0.04);
+  }
+
+  .prvp-kpi-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .prvp-kpi-icon .material-symbols-outlined { font-size: 18px; }
+  .prvp-kpi-icon--emerald { background: #dce9ff; color: #006948; }
+  .prvp-kpi-icon--mint { background: rgba(0, 133, 93, 0.14); color: #006948; }
+
+  .prvp-kpi-txt {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .prvp-kpi-lbl {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    color: #565e74;
+  }
+
+  .prvp-kpi-val {
+    font-size: 15.5px;
+    font-weight: 800;
+    color: #0b1c30;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .prvp-kpi-val--emerald { color: #006948; }
+
+  .prvp-btn-batch {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.68rem 1rem;
+    border-radius: 12px;
+    border: none;
+    background: #006948;
+    color: #ffffff;
+    font-size: 13.5px;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 6px 14px rgba(0, 105, 72, 0.22);
+    transition: background 0.16s, transform 0.14s;
+  }
+
+  .prvp-btn-batch:hover {
+    background: #00855d;
+    transform: translateY(-1px);
+  }
+
+  /* ─── Toolbar (Tabs + Filters) ─── */
+  .prvp-toolbar {
+    background: #ffffff;
+    border: 1px solid rgba(188, 202, 192, 0.38);
+    border-radius: 16px;
+    padding: 0.6rem 0.75rem;
+    box-shadow: 0 2px 8px rgba(11, 28, 48, 0.04);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.85rem;
+  }
+
+  .prvp-tabs {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 12px;
+    background: #e5eeff;
+    overflow-x: auto;
+  }
+
+  .prvp-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.48rem 0.85rem;
+    border-radius: 9px;
+    border: none;
+    background: transparent;
+    color: #565e74;
+    font-size: 13.5px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.16s, color 0.16s;
+  }
+
+  .prvp-tab:hover {
+    background: #dce9ff;
+    color: #0b1c30;
+  }
+
+  .prvp-tab.is-active {
+    background: #00855d;
+    color: #f5fff7;
+    box-shadow: 0 2px 6px rgba(0, 133, 93, 0.25);
+  }
+
+  .prvp-tab .material-symbols-outlined { font-size: 18px; }
+
+  .prvp-tab-count {
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: #85f8c4;
+    color: #002114;
+    font-size: 11px;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .prvp-tab-count--muted {
+    background: #d3e4fe;
+    color: #565e74;
+  }
+
+  .prvp-tab.is-active .prvp-tab-count--muted {
+    background: #85f8c4;
+    color: #002114;
+  }
+
+  .prvp-filters {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex: 1 1 320px;
+    justify-content: flex-end;
+  }
+
+  .prvp-search-wrap {
+    position: relative;
+    flex: 1;
+    max-width: 340px;
+  }
+
+  .prvp-search-icon {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 19px;
+    color: #565e74;
+    pointer-events: none;
+  }
+
+  .prvp-search-input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0.54rem 0.9rem 0.54rem 2.45rem;
+    border-radius: 11px;
+    border: 1px solid transparent;
+    background: #eff4ff;
+    font-size: 13.5px;
+    color: #0b1c30;
+    outline: none;
+    transition: background 0.16s, border-color 0.16s;
+  }
+
+  .prvp-search-input:focus {
+    background: #ffffff;
+    border-color: rgba(0, 105, 72, 0.4);
+  }
+
+  .prvp-select-wrap {
+    position: relative;
+    min-width: 170px;
+  }
+
+  .prvp-select {
+    width: 100%;
+    appearance: none;
+    padding: 0.54rem 2.1rem 0.54rem 0.85rem;
+    border-radius: 11px;
+    border: 1px solid transparent;
+    background: #eff4ff;
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #0b1c30;
+    cursor: pointer;
+    outline: none;
+  }
+
+  .prvp-select-arrow {
+    position: absolute;
+    right: 9px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 18px;
+    color: #565e74;
+    pointer-events: none;
+  }
+
+  /* ─── 3-Column Orders Grid ─── */
+  .prvp-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.25rem;
+    align-items: stretch;
+  }
+
+  .prvp-card {
+    background: #ffffff;
+    border: 1px solid rgba(188, 202, 192, 0.4);
+    border-radius: 18px;
+    overflow: hidden;
+    height: 100%;
+    min-width: 0;
+    box-shadow: 0 3px 12px rgba(11, 28, 48, 0.04);
+    display: flex;
+    flex-direction: column;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .prvp-card.is-priority {
+    box-shadow: 0 10px 26px rgba(0, 105, 72, 0.12);
+    border-color: rgba(0, 133, 93, 0.35);
+  }
+
+  .prvp-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 28px rgba(11, 28, 48, 0.09);
+  }
+
+  .prvp-card-strip { height: 6px; width: 100%; }
+  .prvp-card-strip--route { background: linear-gradient(90deg, #00855d, #85f8c4, #006948); }
+  .prvp-card-strip--done { background: #00855d; }
+  .prvp-card-strip--prep { background: #316bf3; }
+  .prvp-card-strip--pending { background: #f59e0b; }
+
+  .prvp-card-head {
+    padding: 1.15rem 1.2rem 0.95rem;
+    background: rgba(239, 244, 255, 0.55);
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .prvp-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+
+  .prvp-card-id-wrap {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+  }
+
+  .prvp-card-id {
+    font-size: 19px;
+    font-weight: 800;
+    color: #0b1c30;
+    letter-spacing: -0.02em;
+  }
+
+  .prvp-subtag {
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: #d3e4fe;
+    color: #565e74;
+  }
+
+  .prvp-subtag--emerald {
+    background: rgba(0, 133, 93, 0.14);
+    color: #006948;
+  }
+
+  .prvp-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.26rem 0.65rem;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .prvp-status .material-symbols-outlined { font-size: 15px; }
+  .prvp-status--route { background: #dae2fd; color: #0051d5; }
+  .prvp-status--done { background: rgba(104, 219, 169, 0.25); color: #006948; }
+  .prvp-status--prep { background: #e5eeff; color: #0051d5; }
+  .prvp-status--pending { background: #fef3c7; color: #b45309; }
+
+  .prvp-ping-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #0051d5;
+    animation: prvpPulse 1.8s infinite;
+  }
+
+  @keyframes prvpPulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+  }
+
+  .prvp-client-left {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    min-width: 0;
+  }
+
+  .prvp-avatar {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: #dce9ff;
+    color: #0b1c30;
+    font-size: 13px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .prvp-client-meta {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .prvp-client-name {
+    font-size: 15px;
+    font-weight: 700;
+    color: #0b1c30;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .prvp-client-emp {
+    font-size: 11.5px;
+    color: #565e74;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Card Body */
+  .prvp-card-body {
+    padding: 1.15rem 1.2rem 1.2rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .prvp-money-box {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    padding: 0.7rem 0.85rem;
+    border-radius: 12px;
+    background: #eff4ff;
+    min-width: 0;
+  }
+
+  .prvp-money-left {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .prvp-money-lbl {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    color: #565e74;
+  }
+
+  .prvp-money-val {
+    font-size: 24px;
+    font-weight: 800;
+    color: #0b1c30;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.15;
+    margin-top: 2px;
+  }
+
+  .prvp-money-val.is-emerald { color: #006948; }
+
+  .prvp-pay-badge {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.42rem 0.62rem;
+    border-radius: 9px;
+    background: #d3e4fe;
+    color: #0b1c30;
+  }
+
+  .prvp-pay-badge .material-symbols-outlined { font-size: 18px; }
+  .prvp-pay-badge strong { display: block; font-size: 11px; font-weight: 800; line-height: 1.15; }
+  .prvp-pay-badge span { display: block; font-size: 10px; color: #565e74; }
+
+  .prvp-c-emerald { color: #006948; }
+  .prvp-c-cobalt { color: #0051d5; }
+
+  .prvp-addr-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6rem;
+  }
+
+  .prvp-addr-icon {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    background: #dce9ff;
+    color: #565e74;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .prvp-addr-icon.is-err {
+    background: rgba(255, 218, 214, 0.7);
+    color: #ba1a1a;
+  }
+
+  .prvp-addr-icon .material-symbols-outlined { font-size: 17px; }
+
+  .prvp-addr-body { min-width: 0; flex: 1; }
+  .prvp-addr-lbl { font-size: 10px; font-weight: 700; letter-spacing: 0.05em; color: #565e74; }
+  .prvp-addr-txt {
+    margin: 2px 0 0;
+    font-size: 13px;
+    line-height: 1.4;
+    color: #0b1c30;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    min-height: 2.8em;
+  }
+
+  .prvp-contact-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    padding: 0.52rem 0.72rem;
+    border-radius: 10px;
+    background: #ecfdf5;
+    border: 1px solid #a7f3d0;
+    min-width: 0;
+  }
+
+  .prvp-contact-num {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.32rem;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #065f46;
+    min-width: 0;
+  }
+
+  .prvp-contact-num .material-symbols-outlined {
+    font-size: 16px;
+    color: #006948;
+  }
+
+  .prvp-contact-btns {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  .prvp-contact-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.32rem 0.62rem;
+    border-radius: 8px;
+    font-size: 11.5px;
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .prvp-contact-btn--call {
+    background: #ffffff;
+    color: #1d4ed8;
+    border: 1px solid #bfdbfe;
+  }
+
+  .prvp-contact-btn--wa {
+    background: #006948;
+    color: #ffffff;
+  }
+
+  .prvp-items-box {
+    padding: 0.7rem 0.8rem;
+    border-radius: 12px;
+    background: #eff4ff;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    min-width: 0;
+  }
+
+  .prvp-items-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    color: #565e74;
+  }
+
+  .prvp-items-head .material-symbols-outlined { font-size: 16px; }
+
+  .prvp-items-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.38rem;
+    min-width: 0;
+  }
+
+  .prvp-item-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.25rem 0.55rem;
+    border-radius: 7px;
+    background: #ffffff;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #0b1c30;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .prvp-item-txt {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .prvp-item-chip--more {
+    background: #ecfdf5;
+    color: #006948;
+  }
+
+  .prvp-item-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #006948;
+    flex-shrink: 0;
+  }
+
+  /* Card Actions */
+  .prvp-card-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.55rem;
+    margin-top: auto;
+    padding-top: 0.25rem;
+  }
+
+  .prvp-card-actions.is-single {
+    grid-template-columns: 1fr;
+  }
+
+  .prvp-btn-map,
+  .prvp-btn-advance {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    padding: 0.62rem 0.75rem;
+    border-radius: 11px;
+    border: none;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.16s, transform 0.14s;
+  }
+
+  .prvp-btn-map {
+    background: #dce9ff;
+    color: #0b1c30;
+  }
+
+  .prvp-btn-map:hover { background: #d3e4fe; }
+
+  .prvp-btn-advance {
+    background: #006948;
+    color: #ffffff;
+    box-shadow: 0 4px 12px rgba(0, 105, 72, 0.22);
+  }
+
+  .prvp-btn-advance:hover {
+    background: #00855d;
+    transform: translateY(-1px);
+  }
+
+  .prvp-btn-map .material-symbols-outlined,
+  .prvp-btn-advance .material-symbols-outlined { font-size: 18px; }
+
+  /* ─── Route Progress Summary Card ─── */
+  .prvp-progress-card {
+    margin-top: 1.4rem;
+    background: #ffffff;
+    border: 1px solid rgba(188, 202, 192, 0.38);
+    border-radius: 16px;
+    padding: 1.2rem 1.35rem;
+    box-shadow: 0 2px 8px rgba(11, 28, 48, 0.04);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  .prvp-progress-left {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+  }
+
+  .prvp-progress-icon {
+    width: 46px;
+    height: 46px;
+    border-radius: 13px;
+    background: rgba(0, 133, 93, 0.12);
+    color: #006948;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .prvp-progress-icon .material-symbols-outlined { font-size: 26px; }
+
+  .prvp-progress-title {
+    margin: 0;
+    font-size: 15.5px;
+    font-weight: 800;
+  }
+
+  .prvp-progress-sub {
+    margin: 2px 0 0;
+    font-size: 13px;
+    color: #565e74;
+  }
+
+  .prvp-progress-right {
+    width: 320px;
+    max-width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+
+  .prvp-progress-labels {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    font-weight: 700;
+    color: #565e74;
+  }
+
+  .prvp-progress-track {
+    width: 100%;
+    height: 10px;
+    border-radius: 999px;
+    background: #e5eeff;
+    overflow: hidden;
+    display: flex;
+  }
+
+  .prvp-progress-done {
+    height: 100%;
+    background: #00855d;
+    transition: width 0.45s ease;
+  }
+
+  .prvp-progress-active {
+    height: 100%;
+    background: #68dba9;
+    transition: width 0.45s ease;
+  }
+
+  /* ─── Map Tab ─── */
+  .prvp-map-card {
+    background: #ffffff;
+    border: 1px solid rgba(188, 202, 192, 0.4);
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 4px 16px rgba(11, 28, 48, 0.05);
+  }
+
+  .prvp-map-head {
+    padding: 0.95rem 1.2rem;
+    border-bottom: 1px solid #e5eeff;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .prvp-map-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 15px;
+    font-weight: 800;
+  }
+
+  .prvp-map-title-wrap .material-symbols-outlined { color: #006948; }
+
+  .prvp-map-status {
+    padding: 0.25rem 0.7rem;
+    border-radius: 999px;
+    background: #eff4ff;
+    color: #006948;
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .prvp-map-stage {
+    position: relative;
+    width: 100%;
+    height: 540px;
+  }
+
+  .prvp-map-canvas {
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+  }
+
+  .prvp-zoom-stack {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    z-index: 500;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .prvp-float-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    border: 1px solid rgba(188, 202, 192, 0.5);
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(8px);
+    color: #0b1c30;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(11, 28, 48, 0.1);
+    transition: background 0.16s, color 0.16s;
+  }
+
+  .prvp-float-btn:hover {
+    background: #006948;
+    color: #ffffff;
+    border-color: #006948;
+  }
+
+  .prvp-float-btn--gap { margin-top: 4px; }
+
+  .prvp-layer-bar {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    z-index: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(188, 202, 192, 0.5);
+    box-shadow: 0 4px 12px rgba(11, 28, 48, 0.1);
+  }
+
+  .prvp-layer-btn {
+    border: none;
+    background: transparent;
+    padding: 0.36rem 0.78rem;
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #565e74;
+    cursor: pointer;
+    transition: background 0.16s, color 0.16s;
+  }
+
+  .prvp-layer-btn:hover { background: #e5eeff; color: #0b1c30; }
+  .prvp-layer-btn.is-active { background: #006948; color: #ffffff; }
+
+  .prvp-legend-pill {
+    position: absolute;
+    bottom: 16px;
+    left: 16px;
+    z-index: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.45rem 0.85rem;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(188, 202, 192, 0.5);
+    box-shadow: 0 4px 14px rgba(11, 28, 48, 0.1);
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #0b1c30;
+  }
+
+  .prvp-legend-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #006948;
+  }
+
+  .prvp-legend-sep { color: #bccac0; }
+
+  /* ─── Floating Telemetry Hub ─── */
+  .prvp-floating-hub {
+    position: fixed;
+    bottom: 20px;
+    left: var(--prv-sidebar-w, 256px);
+    right: 0;
+    z-index: 820;
+    padding: 0 1.5rem;
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+    transition: left 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  body.prv-sidebar-collapsed .prvp-floating-hub {
+    left: var(--prv-sidebar-collapsed-w, 76px);
+  }
+
+  .prvp-hub-inner {
+    pointer-events: auto;
+    width: 100%;
+    max-width: 860px;
+    background: rgba(255, 255, 255, 0.97);
+    backdrop-filter: blur(14px);
+    color: #0d1c2e;
+    border: 1.5px solid #a7f3d0;
+    border-radius: 18px;
+    padding: 0.85rem 1.1rem;
+    box-shadow: 0 14px 34px rgba(15, 23, 42, 0.14);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.85rem;
+  }
+
+  .prvp-hub-left {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .prvp-hub-icon {
+    position: relative;
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    background: #ecfdf5;
+    border: 1px solid #a7f3d0;
+    color: #006948;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .prvp-hub-ping {
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #10b981;
+    border: 2px solid #ffffff;
+  }
+
+  .prvp-hub-meta {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .prvp-hub-title-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+
+  .prvp-hub-title-row strong {
+    font-size: 14.5px;
+    color: #0d1c2e;
+  }
+
+  .prvp-hub-tag {
+    font-size: 10px;
+    font-weight: 800;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: #f1f5f9;
+    color: #475569;
+  }
+
+  .prvp-hub-tag.is-live {
+    background: #dcfce7;
+    color: #047857;
+  }
+
+  .prvp-hub-sub {
+    font-size: 12.5px;
+    color: #64748b;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .prvp-hub-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    min-height: 44px;
+    padding: 0.62rem 1.15rem;
+    border-radius: 12px;
+    border: none;
+    background: #006948;
+    color: #ffffff;
+    font-size: 13.5px;
+    font-weight: 800;
+    cursor: pointer;
+    transition: transform 0.14s, background 0.16s;
+  }
+
+  .prvp-hub-btn--share {
+    background: #ffffff;
+    color: #0b1c30;
+  }
+
+  .prvp-hub-btn--share .material-symbols-outlined { color: #006948; }
+  .prvp-hub-btn--share:hover { transform: scale(1.02); }
+
+  .prvp-hub-btn--stop {
+    background: #ba1a1a;
+    color: #ffffff;
+  }
+
+  /* GPS Toast */
+  .prvp-gps-toast {
+    position: fixed;
+    top: 80px;
+    right: 24px;
+    z-index: 1200;
+    background: #213145;
+    color: #ffffff;
+    padding: 0.75rem 1rem;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 13px;
+    font-weight: 600;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.22);
+  }
+
+  .prvp-gps-toast .material-symbols-outlined { color: #85f8c4; }
+
+  /* Empty */
+  .prvp-empty {
+    grid-column: 1 / -1;
+    background: #ffffff;
+    border: 1px solid rgba(188, 202, 192, 0.38);
+    border-radius: 16px;
+    padding: 2.75rem 1.25rem;
+    text-align: center;
+    color: #565e74;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .prvp-empty--err { color: #ba1a1a; }
+  .prvp-empty .material-symbols-outlined { font-size: 36px; color: #bccac0; }
+  .prvp-empty h3 { margin: 0; color: #0b1c30; font-size: 16px; }
+  .prvp-empty p { margin: 0; font-size: 13.5px; }
+
+  /* ─── Modal Detalle ─── */
+  .prvp-modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1100;
+    background: rgba(11, 28, 48, 0.5);
+    backdrop-filter: blur(4px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    overflow-y: auto;
+  }
+
+  .prvp-modal-box {
+    width: 100%;
+    max-width: 1060px;
+    max-height: calc(100dvh - 2rem);
+    background: #ffffff;
+    border-radius: 18px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: 0 24px 48px rgba(11, 28, 48, 0.26);
+    margin: auto;
+  }
+
+  .prvp-modal-box--code {
+    max-width: 440px;
+  }
+
+  .prvp-cod-desc {
+    margin: 0;
+    font-size: 13.5px;
+    line-height: 1.5;
+    color: #565e74;
+  }
+
+  .prvp-cod-input-wrap {
+    display: flex;
+    justify-content: center;
+    padding: 0.35rem 0;
+  }
+
+  .prvp-cod-input {
+    width: 100%;
+    max-width: 260px;
+    text-align: center;
+    font-size: 28px;
+    font-weight: 800;
+    letter-spacing: 0.35em;
+    padding: 0.75rem 1rem;
+    border-radius: 14px;
+    border: 2px solid #dce9ff;
+    background: #eff4ff;
+    color: #0b1c30;
+    outline: none;
+    transition: border-color 0.16s, background 0.16s, box-shadow 0.16s;
+  }
+
+  .prvp-cod-input:focus {
+    background: #ffffff;
+    border-color: #006948;
+    box-shadow: 0 0 0 4px rgba(0, 105, 72, 0.12);
+  }
+
+  .prvp-modal-header {
+    padding: 1.05rem 1.3rem;
+    border-bottom: 1px solid #e5eeff;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .prvp-modal-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+  }
+
+  .prvp-modal-badge {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: rgba(0, 133, 93, 0.14);
+    color: #006948;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .prvp-modal-title {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 800;
+  }
+
+  .prvp-modal-close {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    border: none;
+    background: #eff4ff;
+    color: #565e74;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+
+  .prvp-modal-body {
+    padding: 1.35rem 1.45rem;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .prvp-modal-body--split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 1.35rem;
+    align-items: stretch;
+  }
+
+  .prvp-modal-col-info {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+    min-width: 0;
+  }
+
+  .prvp-modal-col-map {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 400px;
+  }
+
+  .prvp-det-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.7rem;
+  }
+
+  .prvp-det-item {
+    background: #eff4ff;
+    border-radius: 10px;
+    padding: 0.6rem 0.8rem;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .prvp-det-item span { font-size: 10.5px; font-weight: 700; text-transform: uppercase; color: #565e74; }
+  .prvp-det-item strong { font-size: 14px; color: #0b1c30; }
+
+  .prvp-det-addr {
+    margin-top: 0.65rem;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.45rem;
+    padding: 0.7rem 0.85rem;
+    border-radius: 10px;
+    background: #f8f9ff;
+    border: 1px solid #e5eeff;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .prvp-det-addr .material-symbols-outlined { color: #ba1a1a; font-size: 19px; }
+
+  .prvp-mapa-detalle {
+    width: 100%;
+    height: 100%;
+    min-height: 400px;
+    border-radius: 14px;
+    overflow: hidden;
+    border: 1px solid #dce9ff;
+  }
+
+  .prvp-msg {
+    padding: 0.68rem 0.9rem;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  .prvp-msg--ok { background: #85f8c4; color: #002114; }
+  .prvp-msg--err { background: #ffdad6; color: #93000a; }
+
+  .prvp-modal-footer {
+    padding: 0.9rem 1.3rem;
+    background: #f8f9ff;
+    border-top: 1px solid #e5eeff;
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.65rem;
+  }
+
+  .prvp-btn-ghost {
+    padding: 0.56rem 1rem;
+    border-radius: 10px;
+    border: 1px solid #bccac0;
+    background: #ffffff;
+    color: #0b1c30;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .prvp-btn-emerald {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.56rem 1.1rem;
+    border-radius: 10px;
+    border: none;
+    background: #006948;
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .prvp-btn-emerald:hover { background: #00855d; }
+
+  /* ─── Responsive ─── */
+  @media (max-width: 1200px) {
+    .prvp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+
+  @media (max-width: 1024px) {
+    .prvp-floating-hub,
+    body.prv-sidebar-collapsed .prvp-floating-hub {
+      left: 0;
+      padding: 0 0.85rem;
+      bottom: 72px;
+    }
+  }
+
+  @media (max-width: 900px) {
+    .prvp-modal-body--split {
+      grid-template-columns: 1fr;
+    }
+    .prvp-modal-col-map,
+    .prvp-mapa-detalle {
+      min-height: 280px;
+      height: 280px;
+    }
+  }
+
+  @media (max-width: 760px) {
+    .prvp-grid { grid-template-columns: 1fr; }
+    .prvp-filters { flex-direction: column; align-items: stretch; }
+    .prvp-search-wrap,
+    .prvp-select-wrap { max-width: none; width: 100%; }
+    .prvp-det-grid { grid-template-columns: 1fr; }
+    .prvp-hub-btn { width: 100%; min-height: 46px; }
+    .prvp-card-actions button { min-height: 46px; font-size: 14px; }
+  }
+</style>

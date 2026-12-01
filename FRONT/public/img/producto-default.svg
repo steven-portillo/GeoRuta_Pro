@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 240" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="320" y2="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f1f5ff"/>
+      <stop offset="100%" stop-color="#e2ecff"/>
+    </linearGradient>
+    <linearGradient id="topFace" x1="160" y1="54" x2="160" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#60a5fa"/>
+      <stop offset="100%" stop-color="#3b82f6"/>
+    </linearGradient>
+    <linearGradient id="leftFace" x1="94" y1="90" x2="160" y2="184" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2563eb"/>
+      <stop offset="100%" stop-color="#1d4ed8"/>
+    </linearGradient>
+    <linearGradient id="rightFace" x1="160" y1="90" x2="226" y2="184" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1e40af"/>
+      <stop offset="100%" stop-color="#1e3a8a"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="320" height="240" rx="20" fill="url(#bg)"/>
+  <circle cx="268" cy="46" r="44" fill="#bfdbfe" fill-opacity="0.45"/>
+  <circle cx="52" cy="198" r="56" fill="#c7d2fe" fill-opacity="0.4"/>
+
+  <!-- Sombra suave -->
+  <ellipse cx="160" cy="192" rx="64" ry="12" fill="#1e3a8a" fill-opacity="0.12"/>
+
+  <!-- Caja isométrica de producto -->
+  <polygon points="160,54 226,88 160,122 94,88" fill="url(#topFace)"/>
+  <polygon points="94,88 160,122 160,186 94,152" fill="url(#leftFace)"/>
+  <polygon points="226,88 160,122 160,186 226,152" fill="url(#rightFace)"/>
+
+  <!-- Cinta / sello superior -->
+  <polygon points="145,62 175,62 193,105 163,105" fill="#dbeafe" fill-opacity="0.72" transform="rotate(-27 160 88)"/>
+  <line x1="160" y1="122" x2="160" y2="186" stroke="#93c5fd" stroke-opacity="0.45" stroke-width="2"/>
+
+  <!-- Etiqueta decorativa en cara izquierda -->
+  <path d="M108 134 L142 151 L142 165 L108 148 Z" fill="#ffffff" fill-opacity="0.88"/>
+  <path d="M113 141 L136 153" stroke="#3b82f6" stroke-width="2.5" stroke-linecap="round"/>
+</svg>

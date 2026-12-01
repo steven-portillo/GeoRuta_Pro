@@ -53,6 +53,23 @@ export const editarPerfil = async (ctx: Context) => {
     const email = form.get("email")
       ? String(form.get("email")).trim()
       : undefined;
+    const telefonoRaw = form.get("telefono");
+    let telefono: string | null | undefined = undefined;
+    if (telefonoRaw !== null) {
+      const limpio = String(telefonoRaw).trim();
+      if (limpio.length === 0) {
+        telefono = null;
+      } else if (!/^[0-9+\-\s()]{7,25}$/.test(limpio)) {
+        ctx.response.status = 400;
+        ctx.response.body = {
+          success: false,
+          message: "El teléfono debe tener entre 7 y 25 caracteres válidos",
+        };
+        return;
+      } else {
+        telefono = limpio;
+      }
+    }
     const foto = form.get("foto");
 
     let rutaFoto: string | undefined;
@@ -80,6 +97,7 @@ export const editarPerfil = async (ctx: Context) => {
       nombre,
       apellido,
       email,
+      telefono,
       imagen_url: rutaFoto,
     });
 

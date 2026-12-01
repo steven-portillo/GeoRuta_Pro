@@ -1,35 +1,134 @@
 ---
-import MapaLayout from "../../layouts/MapaLayout.astro";
-const token = Astro.cookies.get("token")?.value;
+// src/components/admin/MapaAdmin.astro
+import "leaflet/dist/leaflet.css";
+const token = Astro.cookies.get("token")?.value ?? "";
 ---
 
 <div id="datostoken" data-token={token}></div>
 
-<MapaLayout
-  rol="admin"
-  placeholder="Buscar repartidor"
-  vacio="Tu empresa no tiene repartidores activos"
-  hint="Esperando ubicaciones…"
-  leyenda={["repartidor"]}
->
-  <div slot="sidebar-pie" id="panelRepartidor" class="mapa-resumen">
-    <h2>Resumen del día</h2>
-    <p id="panelVacio" class="mapa-vacio">Selecciona un repartidor</p>
-    <div id="panelDatos" hidden>
-      <div class="mapa-fila">
-        <strong id="panelNombre"></strong><span
-          id="panelEstado"
-          class="mapa-badge mapa-badge--off">Inactivo</span>
+<section class="mp-root">
+  <!-- Header satelital -->
+  <header class="mp-header">
+    <div class="mp-header-left">
+      <div class="mp-eyebrow-row">
+        <span class="mp-eyebrow">01 / MONITOREO SATELITAL</span>
+        <span class="mp-eyebrow-dot">•</span>
+        <span class="mp-eyebrow-sub">Boyacá, Colombia</span>
       </div>
-      <div class="mapa-fila">
-        <span>En tránsito</span><strong id="panelTransito">0</strong>
+      <h1 class="mp-title">Mapa en tiempo real — Seguimiento de rutas GeoRuta</h1>
+    </div>
+
+    <div class="mp-header-right">
+      <div class="mp-route-pill">
+        <span class="material-symbols-outlined mp-route-icon">local_shipping</span>
+        <span id="mapaHint">Esperando ubicaciones…</span>
       </div>
-      <div class="mapa-fila">
-        <span>Entregados hoy</span><strong id="panelEntregados">0</strong>
+
+      <span id="wsEstado" class="mp-ws-badge ws-badge--off">
+        <span class="mp-ws-dot"></span>
+        <span id="wsEstadoTexto">Desconectado</span>
+      </span>
+    </div>
+  </header>
+
+  <!-- Grid 12 columnas: Mapa (8) + Flota y Resumen (4) -->
+  <div class="mp-grid">
+    <!-- Panel Mapa -->
+    <div class="mp-map-card">
+      <div id="mapa" class="mp-canvas"></div>
+
+      <!-- Controles flotantes de zoom (izq) -->
+      <div class="mp-zoom-stack">
+        <button type="button" class="mp-float-btn" id="zoom-in" aria-label="Acercar mapa" title="Acercar">
+          <span class="material-symbols-outlined">add</span>
+        </button>
+        <button type="button" class="mp-float-btn" id="zoom-out" aria-label="Alejar mapa" title="Alejar">
+          <span class="material-symbols-outlined">remove</span>
+        </button>
+        <button type="button" class="mp-float-btn mp-float-btn--gap" id="zoom-reset" aria-label="Centrar mapa" title="Centrar flota">
+          <span class="material-symbols-outlined">my_location</span>
+        </button>
+      </div>
+
+      <!-- Selector real de capas (der) -->
+      <div class="mp-layer-bar" role="group" aria-label="Capa del mapa">
+        <button type="button" class="mp-layer-btn is-active" data-layer="estandar">Estándar</button>
+        <button type="button" class="mp-layer-btn" data-layer="satelite">Satélite</button>
+      </div>
+
+      <!-- Leyenda inferior izquierda -->
+      <div class="mp-legend-pill">
+        <div class="mp-legend-item">
+          <span class="mp-legend-pin">
+            <span class="material-symbols-outlined mp-fill">local_shipping</span>
+          </span>
+          <span class="mp-legend-text">Repartidor</span>
+        </div>
+        <span class="mp-legend-sep">|</span>
+        <span class="mp-zoom-label" id="zoom-indicator">100%</span>
       </div>
     </div>
+
+    <!-- Panel Lateral: Flota Activa + Resumen del día -->
+    <aside class="mp-side-card" id="panelLateral" aria-label="Flota activa">
+      <div class="mp-side-top">
+        <div class="mp-search-wrap">
+          <span class="material-symbols-outlined mp-search-icon">search</span>
+          <input
+            id="mapaBusqueda"
+            type="search"
+            class="mp-search-input"
+            placeholder="Buscar repartidor"
+            autocomplete="off"
+          />
+        </div>
+
+        <div class="mp-fleet-head">
+          <span class="mp-fleet-label">FLOTA ACTIVA</span>
+          <span class="mp-fleet-count" id="flota-disponibles-count">0 disponibles</span>
+        </div>
+
+        <ul id="mapaLista" class="mp-driver-list"></ul>
+
+        <div id="mapaVacio" class="mp-empty-box">
+          <span class="material-symbols-outlined">person_off</span>
+          <p>Tu empresa no tiene repartidores activos</p>
+        </div>
+      </div>
+
+      <!-- Resumen del día -->
+      <div id="panelRepartidor" class="mp-summary-box">
+        <div class="mp-summary-head">
+          <h2 class="mp-summary-title">Resumen del día</h2>
+          <span id="panelEstado" class="mp-summary-badge mapa-badge mapa-badge--off" hidden>Inactivo</span>
+        </div>
+
+        <p id="panelVacio" class="mp-summary-empty">Selecciona un repartidor</p>
+
+        <div id="panelDatos" class="mp-summary-details" hidden>
+          <div class="mp-summary-id">
+            <div class="mp-summary-avatar" id="panelAvatar">RP</div>
+            <div class="mp-summary-meta">
+              <strong id="panelNombre" class="mp-summary-name"></strong>
+              <span id="panelEmpresa" class="mp-summary-sub">Seguimiento GPS activo</span>
+            </div>
+          </div>
+
+          <div class="mp-summary-kpis">
+            <div class="mp-mini-kpi">
+              <span class="mp-mini-label">EN TRÁNSITO</span>
+              <strong id="panelTransito" class="mp-mini-val mp-mini-val--indigo">0</strong>
+            </div>
+            <div class="mp-mini-kpi">
+              <span class="mp-mini-label">ENTREGADOS HOY</span>
+              <strong id="panelEntregados" class="mp-mini-val">0</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+    </aside>
   </div>
-</MapaLayout>
+</section>
 
 <script>
   import L from "leaflet";
@@ -37,32 +136,71 @@ const token = Astro.cookies.get("token")?.value;
   import { initMapaUi, marcarSeleccion } from "../public/mapaUi.ts";
 
   const datos = document.getElementById("datostoken") as HTMLElement;
-  const token = datos.dataset.token ?? "";
-  const WS_BASE = import.meta.env.PUBLIC_WS_URL;
+  const token = datos?.dataset.token ?? "";
+  const WS_BASE = import.meta.env.PUBLIC_WS_URL || "/ws/ubicacion";
   const WS_URL = WS_BASE.startsWith("/")
     ? `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}${WS_BASE}`
     : WS_BASE;
 
   const API_DENO = import.meta.env.PUBLIC_API_DENO;
+  const CENTRO_DEFECTO: [number, number] = [5.794323, -73.062859];
+  const ZOOM_BASE = 13;
 
-  //        Iconos
-  const iconRepartidor = L.icon({
-    iconUrl: "/pins/repartidor.png",
-    iconSize: [40, 40],
-    iconAnchor: [20, 40],
-    popupAnchor: [0, -36],
+  // ── Mapa Leaflet con controles personalizados ──
+  const map = L.map("mapa", { zoomControl: false }).setView(CENTRO_DEFECTO, ZOOM_BASE);
+
+  const capas: Record<string, L.TileLayer> = {
+    estandar: L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+    }),
+    satelite: L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+      maxZoom: 19,
+      attribution: "Tiles &copy; Esri",
+    }),
+  };
+
+  let capaActiva = capas.estandar.addTo(map);
+
+  function actualizarZoomLabel() {
+    const el = document.getElementById("zoom-indicator");
+    if (!el) return;
+    const pct = Math.round((map.getZoom() / ZOOM_BASE) * 100);
+    el.textContent = `${pct}%`;
+  }
+
+  map.on("zoomend", actualizarZoomLabel);
+  actualizarZoomLabel();
+
+  document.getElementById("zoom-in")?.addEventListener("click", () => map.zoomIn());
+  document.getElementById("zoom-out")?.addEventListener("click", () => map.zoomOut());
+  document.getElementById("zoom-reset")?.addEventListener("click", () => {
+    if (marcadoresProveedor.size > 0) {
+      const coords = Array.from(marcadoresProveedor.values()).map((m) => m.getLatLng());
+      if (coords.length === 1) {
+        map.flyTo(coords[0], 15);
+      } else {
+        map.fitBounds(L.latLngBounds(coords), { padding: [50, 50], maxZoom: 15 });
+      }
+    } else {
+      map.flyTo(CENTRO_DEFECTO, ZOOM_BASE);
+    }
   });
 
-  let map = L.map("mapa").setView([5.794323, -73.062859], 13);
-  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    maxZoom: 19,
-    attribution:
-      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-  }).addTo(map);
+  document.querySelectorAll<HTMLButtonElement>(".mp-layer-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const tipo = btn.dataset.layer ?? "estandar";
+      if (!capas[tipo]) return;
+      map.removeLayer(capaActiva);
+      capaActiva = capas[tipo].addTo(map);
+      document.querySelectorAll(".mp-layer-btn").forEach((b) => b.classList.remove("is-active"));
+      btn.classList.add("is-active");
+    });
+  });
 
   initMapaUi(map);
 
-  const marcadoresProveedor = new Map<number, any>();
+  const marcadoresProveedor = new Map<number, L.Marker>();
 
   function escapeHtml(s: string) {
     return String(s)
@@ -72,10 +210,29 @@ const token = Astro.cookies.get("token")?.value;
       .replaceAll('"', "&quot;");
   }
 
+  function crearIconoRepartidor(nombre: string, activo = true) {
+    return L.divIcon({
+      className: "mp-custom-pin-wrap",
+      iconSize: [44, 44],
+      iconAnchor: [22, 22],
+      popupAnchor: [0, -24],
+      html: `
+        <div class="mp-pin ${activo ? "mp-pin--indigo" : "mp-pin--mint"}" title="${escapeHtml(nombre)}">
+          <span class="mp-pin-pulse"></span>
+          <span class="mp-pin-core">
+            <span class="material-symbols-outlined mp-fill">local_shipping</span>
+          </span>
+        </div>
+      `,
+    });
+  }
+
   function popupRepartidor(nombre: string, empresa: string, id: number) {
     return `
-      <strong>${escapeHtml(nombre || `${id}`)}</strong><br/>
-      <span>${escapeHtml(empresa || "")}</span>
+      <div class="mp-popup">
+        <strong>${escapeHtml(nombre || `Repartidor #${id}`)}</strong>
+        <span>${escapeHtml(empresa || "En ruta activa")}</span>
+      </div>
     `;
   }
 
@@ -94,9 +251,12 @@ const token = Astro.cookies.get("token")?.value;
       if (meta?.nombre) existente.setPopupContent(html);
       return;
     }
-    const marker = L.marker(latLng, { icon: iconRepartidor }).addTo(map);
+    const marker = L.marker(latLng, { icon: crearIconoRepartidor(meta?.nombre ?? "") }).addTo(map);
     marker.bindPopup(html);
-    marker.on("click", () => marcarSeleccion(key));
+    marker.on("click", () => {
+      marcarSeleccion(key);
+      sincronizarExtrasResumen(String(key));
+    });
     marcadoresProveedor.set(key, marker);
   }
 
@@ -109,27 +269,24 @@ const token = Astro.cookies.get("token")?.value;
     }
   }
 
-  function setWsBadge(
-    estado: "conectando" | "conectado" | "reconectando" | "cerrado",
-  ) {
+  function setWsBadge(estado: "conectando" | "conectado" | "reconectando" | "cerrado") {
     const el = document.getElementById("wsEstado");
+    const txt = document.getElementById("wsEstadoTexto");
     if (!el) return;
     el.classList.remove("ws-badge--off", "ws-badge--on", "ws-badge--wait");
 
     if (estado === "conectado") {
-      el.textContent = "En línea";
+      if (txt) txt.textContent = "En línea";
       el.classList.add("ws-badge--on");
     } else if (estado === "reconectando" || estado === "conectando") {
-      el.textContent =
-        estado === "conectando" ? "Conectando…" : "Reconectando…";
+      if (txt) txt.textContent = estado === "conectando" ? "Conectando…" : "Reconectando…";
       el.classList.add("ws-badge--wait");
     } else {
-      el.textContent = "Desconectado";
+      if (txt) txt.textContent = "Desconectado";
       el.classList.add("ws-badge--off");
     }
   }
 
-  //                Lista de repartidores
   function iniciales(n: string) {
     return (
       n
@@ -142,13 +299,30 @@ const token = Astro.cookies.get("token")?.value;
     );
   }
 
-  // Acepta "activo" | "descanso" | "En_descanso" | "inactivo" n
   function normEstado(e: string) {
     const s = String(e ?? "").toLowerCase();
     if (s.includes("desc")) return "En_descanso";
     if (s === "activo") return "Activo";
     return "Inactivo";
   }
+
+  function sincronizarExtrasResumen(id: string) {
+    const li = document.querySelector<HTMLElement>(`.mapa-item[data-id="${id}"]`);
+    if (!li) return;
+    const av = document.getElementById("panelAvatar");
+    const emp = document.getElementById("panelEmpresa");
+    const estEl = document.getElementById("panelEstado");
+    if (av) av.textContent = iniciales(li.dataset.nombre ?? "");
+    if (emp) emp.textContent = li.dataset.empresa || "Flota activa GeoRuta";
+    if (estEl) estEl.hidden = false;
+  }
+
+  document.getElementById("mapaLista")?.addEventListener("click", (e) => {
+    const item = (e.target as HTMLElement).closest<HTMLElement>(".mapa-item");
+    if (item?.dataset.id) {
+      sincronizarExtrasResumen(item.dataset.id);
+    }
+  });
 
   let cargandoLista = false;
 
@@ -172,37 +346,47 @@ const token = Astro.cookies.get("token")?.value;
       )?.dataset.id;
 
       lista$.innerHTML = lista
-        .map((r) => {
+        .map((r, idx) => {
           const estado = normEstado(r.estado);
           const nombre = String(r.nombre ?? "");
+          const empresa = String(r.empresa ?? "GeoRuta");
           const avatar = r.foto_url
             ? `<img src="${API_DENO}${escapeHtml(r.foto_url)}" alt="" />`
             : escapeHtml(iniciales(nombre));
+          const avatarTone = idx % 2 === 0 ? "mp-avatar--indigo" : "mp-avatar--slate";
+          const dotClass =
+            estado === "Activo"
+              ? "mp-dot--ok"
+              : estado === "En_descanso"
+                ? "mp-dot--warn"
+                : "mp-dot--off";
+
           return `
         <li class="mapa-item" data-id="${r.id_proveedor}"
             data-lat="${r.lat ?? ""}" data-lng="${r.lng ?? ""}"
             data-estado="${estado}" data-nombre="${escapeHtml(nombre)}"
-            data-transito="${r.pedidos_en_transito}" data-entregados="${r.pedidos_entregados_hoy}"
-            data-search="${escapeHtml(`${nombre} ${r.empresa}`)}">
+            data-empresa="${escapeHtml(empresa)}"
+            data-transito="${r.pedidos_en_transito ?? 0}" data-entregados="${r.pedidos_entregados_hoy ?? 0}"
+            data-search="${escapeHtml(`${nombre} ${empresa}`)}">
           <button type="button" class="mapa-card">
-            <span class="mapa-avatar">${avatar}</span>
+            <span class="mapa-avatar ${avatarTone}">${avatar}</span>
             <span class="mapa-textos">
               <span class="mapa-t1">${escapeHtml(nombre)}</span>
-              <span class="mapa-t2">${escapeHtml(r.empresa ?? "")}</span>
+              <span class="mapa-t2">${escapeHtml(empresa)} • ${estado.replace("_", " ")}</span>
             </span>
-            <span class="mapa-dot" title="${estado.replace("_", " ")}"></span>
+            <span class="mapa-dot ${dotClass}" title="${estado.replace("_", " ")}"></span>
           </button>
         </li>`;
         })
         .join("");
 
-      //        Pines
       let enRuta = 0;
+      let disponibles = 0;
       for (const r of lista) {
         const estado = normEstado(r.estado);
+        if (estado !== "Inactivo") disponibles++;
         if (estado === "Inactivo" || r.lat == null || r.lng == null) {
-          if (estado === "Inactivo")
-            quitarMarcadorProveedor(Number(r.id_proveedor));
+          if (estado === "Inactivo") quitarMarcadorProveedor(Number(r.id_proveedor));
           continue;
         }
         enRuta++;
@@ -218,15 +402,20 @@ const token = Astro.cookies.get("token")?.value;
       }
 
       const hint = document.getElementById("mapaHint");
-      if (hint)
-        hint.textContent = enRuta
-          ? `${enRuta} en ruta`
-          : "Sin repartidores en ruta";
+      if (hint) {
+        hint.textContent = enRuta ? `${enRuta} en ruta` : "Sin repartidores en ruta";
+      }
 
-      document
-        .getElementById("mapaBusqueda")
-        ?.dispatchEvent(new Event("input"));
-      if (seleccionado) marcarSeleccion(seleccionado);
+      const countEl = document.getElementById("flota-disponibles-count");
+      if (countEl) {
+        countEl.textContent = `${disponibles || lista.length} ${lista.length === 1 ? "disponible" : "disponibles"}`;
+      }
+
+      document.getElementById("mapaBusqueda")?.dispatchEvent(new Event("input"));
+      if (seleccionado) {
+        marcarSeleccion(seleccionado);
+        sincronizarExtrasResumen(seleccionado);
+      }
     } catch (e) {
       console.error("cargarRepartidores", e);
     } finally {
@@ -248,9 +437,7 @@ const token = Astro.cookies.get("token")?.value;
           nombre: String(msg.nombre ?? ""),
           empresa: String(msg.empresa ?? ""),
         });
-        const li = document.querySelector<HTMLElement>(
-          `.mapa-item[data-id="${id}"]`,
-        );
+        const li = document.querySelector<HTMLElement>(`.mapa-item[data-id="${id}"]`);
         if (li) {
           li.dataset.lat = String(lat);
           li.dataset.lng = String(lng);
@@ -274,3 +461,742 @@ const token = Astro.cookies.get("token")?.value;
   setInterval(cargarRepartidores, 30000);
   window.addEventListener("beforeunload", () => cliente.cerrar());
 </script>
+
+<style is:global>
+  .mp-root {
+    display: flex;
+    flex-direction: column;
+    gap: 1.35rem;
+    padding-bottom: 1.5rem;
+    font-family: "Inter", system-ui, -apple-system, sans-serif;
+    color: #181c1f;
+  }
+
+  .mp-fill {
+    font-variation-settings: "FILL" 1;
+  }
+
+  /* ─── Header Card ─── */
+  .mp-header {
+    background: #ffffff;
+    border: 1px solid rgba(199, 196, 216, 0.42);
+    border-radius: 14px;
+    padding: 1.25rem 1.45rem;
+    box-shadow: 0 1px 4px rgba(24, 28, 31, 0.04);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  .mp-header-left {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  .mp-eyebrow-row {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+  }
+
+  .mp-eyebrow {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #3525cd;
+  }
+
+  .mp-eyebrow-dot {
+    color: #c7c4d8;
+  }
+
+  .mp-eyebrow-sub {
+    font-size: 12px;
+    font-weight: 500;
+    color: #464555;
+  }
+
+  .mp-title {
+    margin: 0;
+    font-family: "Plus Jakarta Sans", "Inter", sans-serif;
+    font-size: clamp(1.15rem, 1.8vw, 1.35rem);
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    color: #181c1f;
+  }
+
+  .mp-header-right {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+  }
+
+  .mp-route-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.48rem 0.95rem;
+    border-radius: 999px;
+    background: #f1f4f8;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: #181c1f;
+  }
+
+  .mp-route-icon {
+    font-size: 18px;
+    color: #3525cd;
+  }
+
+  .mp-ws-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.48rem 0.95rem;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .mp-ws-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .mp-ws-badge.ws-badge--on {
+    background: #6ffbbe;
+    color: #002113;
+  }
+
+  .mp-ws-badge.ws-badge--on .mp-ws-dot {
+    background: #005338;
+    animation: mpPulse 2s infinite;
+  }
+
+  .mp-ws-badge.ws-badge--wait {
+    background: #fef3c7;
+    color: #92400e;
+  }
+
+  .mp-ws-badge.ws-badge--wait .mp-ws-dot {
+    background: #d97706;
+    animation: mpPulse 1.2s infinite;
+  }
+
+  .mp-ws-badge.ws-badge--off {
+    background: #ebeef2;
+    color: #464555;
+  }
+
+  .mp-ws-badge.ws-badge--off .mp-ws-dot {
+    background: #777587;
+  }
+
+  @keyframes mpPulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+  }
+
+  /* ─── 12-Col Grid ─── */
+  .mp-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 8fr) minmax(300px, 4fr);
+    gap: 1.25rem;
+    align-items: stretch;
+  }
+
+  /* ─── Map Card ─── */
+  .mp-map-card {
+    position: relative;
+    border-radius: 16px;
+    overflow: hidden;
+    background: #ffffff;
+    border: 1px solid rgba(199, 196, 216, 0.45);
+    box-shadow: 0 6px 20px rgba(24, 28, 31, 0.06);
+    min-height: 560px;
+    display: flex;
+  }
+
+  .mp-canvas {
+    width: 100%;
+    height: 100%;
+    min-height: 560px;
+    z-index: 1;
+  }
+
+  .mp-zoom-stack {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    z-index: 500;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .mp-float-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    border: 1px solid rgba(199, 196, 216, 0.45);
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(8px);
+    color: #181c1f;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(24, 28, 31, 0.1);
+    transition: background 0.16s, color 0.16s, transform 0.15s;
+  }
+
+  .mp-float-btn:hover {
+    background: #4f46e5;
+    color: #ffffff;
+    border-color: #4f46e5;
+  }
+
+  .mp-float-btn--gap {
+    margin-top: 4px;
+  }
+
+  .mp-float-btn .material-symbols-outlined {
+    font-size: 20px;
+  }
+
+  .mp-layer-bar {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    z-index: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(199, 196, 216, 0.45);
+    box-shadow: 0 4px 12px rgba(24, 28, 31, 0.1);
+  }
+
+  .mp-layer-btn {
+    border: none;
+    background: transparent;
+    padding: 0.36rem 0.72rem;
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #464555;
+    cursor: pointer;
+    transition: background 0.16s, color 0.16s;
+  }
+
+  .mp-layer-btn:hover {
+    background: #e5e8ec;
+    color: #181c1f;
+  }
+
+  .mp-layer-btn.is-active {
+    background: #4f46e5;
+    color: #ffffff;
+  }
+
+  .mp-legend-pill {
+    position: absolute;
+    bottom: 16px;
+    left: 16px;
+    z-index: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.48rem 0.9rem;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(199, 196, 216, 0.45);
+    box-shadow: 0 4px 14px rgba(24, 28, 31, 0.1);
+  }
+
+  .mp-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+  }
+
+  .mp-legend-pin {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: #4f46e5;
+    color: #dad7ff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .mp-legend-pin .material-symbols-outlined {
+    font-size: 16px;
+  }
+
+  .mp-legend-text {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: #181c1f;
+  }
+
+  .mp-legend-sep {
+    color: #c7c4d8;
+  }
+
+  .mp-zoom-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: #464555;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Custom Leaflet Pins */
+  .mp-custom-pin-wrap {
+    background: transparent;
+    border: none;
+  }
+
+  .mp-pin {
+    position: relative;
+    width: 44px;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .mp-pin-pulse {
+    position: absolute;
+    inset: -4px;
+    border-radius: 50%;
+    background: rgba(79, 70, 229, 0.28);
+    animation: mpPing 2s cubic-bezier(0, 0, 0.2, 1) infinite;
+  }
+
+  .mp-pin--mint .mp-pin-pulse {
+    background: rgba(0, 83, 56, 0.28);
+  }
+
+  .mp-pin-core {
+    position: relative;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: #4f46e5;
+    color: #ffffff;
+    border: 3px solid #ffffff;
+    box-shadow: 0 6px 16px rgba(53, 37, 205, 0.35);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .mp-pin--mint .mp-pin-core {
+    background: #005338;
+  }
+
+  .mp-pin-core .material-symbols-outlined {
+    font-size: 20px;
+  }
+
+  @keyframes mpPing {
+    75%, 100% {
+      transform: scale(1.6);
+      opacity: 0;
+    }
+  }
+
+  .mp-popup {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-family: "Inter", sans-serif;
+  }
+
+  .mp-popup strong {
+    font-size: 13.5px;
+    color: #181c1f;
+  }
+
+  .mp-popup span {
+    font-size: 12px;
+    color: #464555;
+  }
+
+  /* ─── Side Card (Fleet + Summary) ─── */
+  .mp-side-card {
+    background: #ffffff;
+    border: 1px solid rgba(199, 196, 216, 0.45);
+    border-radius: 16px;
+    padding: 1.25rem;
+    box-shadow: 0 6px 20px rgba(24, 28, 31, 0.06);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 1.15rem;
+    min-height: 560px;
+  }
+
+  .mp-side-top {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+    min-height: 0;
+    flex: 1;
+  }
+
+  .mp-search-wrap {
+    position: relative;
+  }
+
+  .mp-search-icon {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 20px;
+    color: #464555;
+    pointer-events: none;
+  }
+
+  .mp-search-input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0.62rem 0.9rem 0.62rem 2.55rem;
+    border-radius: 10px;
+    border: 1px solid transparent;
+    background: #f1f4f8;
+    font-size: 13.5px;
+    color: #181c1f;
+    outline: none;
+    transition: background 0.18s, border-color 0.18s;
+  }
+
+  .mp-search-input:focus {
+    background: #ffffff;
+    border-color: rgba(79, 70, 229, 0.45);
+  }
+
+  .mp-fleet-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 0.2rem;
+  }
+
+  .mp-fleet-label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: #464555;
+  }
+
+  .mp-fleet-count {
+    font-size: 12px;
+    font-weight: 600;
+    color: #005338;
+  }
+
+  .mp-driver-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    max-height: 290px;
+    overflow-y: auto;
+  }
+
+  .mp-driver-list .mapa-item[hidden] {
+    display: none;
+  }
+
+  .mp-driver-list .mapa-card {
+    width: 100%;
+    border: 1px solid transparent;
+    border-radius: 12px;
+    background: #f1f4f8;
+    padding: 0.78rem 0.88rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    cursor: pointer;
+    text-align: left;
+    transition: background 0.16s, border-color 0.16s, transform 0.14s;
+  }
+
+  .mp-driver-list .mapa-card:hover {
+    background: rgba(226, 223, 255, 0.58);
+  }
+
+  .mp-driver-list .mapa-item.is-selected .mapa-card {
+    background: #e2dfff;
+    border-color: rgba(79, 70, 229, 0.35);
+  }
+
+  .mp-driver-list .mapa-avatar {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13.5px;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+
+  .mp-driver-list .mapa-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .mp-avatar--indigo {
+    background: #e2dfff;
+    color: #0f0069;
+  }
+
+  .mp-avatar--slate {
+    background: #d7e2ff;
+    color: #071b39;
+  }
+
+  .mp-driver-list .mapa-item.is-selected .mapa-avatar {
+    background: #4f46e5;
+    color: #ffffff;
+  }
+
+  .mp-driver-list .mapa-textos {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
+    gap: 2px;
+  }
+
+  .mp-driver-list .mapa-t1 {
+    font-size: 14px;
+    font-weight: 600;
+    color: #181c1f;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mp-driver-list .mapa-t2 {
+    font-size: 12px;
+    color: #464555;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mp-driver-list .mapa-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .mp-dot--ok { background: #4edea3; }
+  .mp-dot--warn { background: #f59e0b; }
+  .mp-dot--off { background: #c7c4d8; }
+
+  .mp-empty-box {
+    padding: 2rem 1rem;
+    text-align: center;
+    color: #777587;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .mp-empty-box[hidden] {
+    display: none;
+  }
+
+  .mp-empty-box .material-symbols-outlined {
+    font-size: 32px;
+    color: #c7c4d8;
+  }
+
+  .mp-empty-box p {
+    margin: 0;
+    font-size: 13px;
+  }
+
+  /* ─── Summary Card ─── */
+  .mp-summary-box {
+    background: #f1f4f8;
+    border-radius: 14px;
+    padding: 1.15rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+  }
+
+  .mp-summary-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .mp-summary-title {
+    margin: 0;
+    font-family: "Plus Jakarta Sans", "Inter", sans-serif;
+    font-size: 15.5px;
+    font-weight: 700;
+    color: #181c1f;
+  }
+
+  .mp-summary-badge.mapa-badge {
+    padding: 0.22rem 0.6rem;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+
+  .mp-summary-badge.mapa-badge--ok {
+    background: #6ffbbe;
+    color: #002113;
+  }
+
+  .mp-summary-badge.mapa-badge--warn {
+    background: #fef3c7;
+    color: #92400e;
+  }
+
+  .mp-summary-badge.mapa-badge--off {
+    background: #e0e3e7;
+    color: #464555;
+  }
+
+  .mp-summary-empty {
+    margin: 0.5rem 0;
+    text-align: center;
+    font-size: 13.5px;
+    color: #464555;
+  }
+
+  .mp-summary-empty[hidden],
+  .mp-summary-details[hidden] {
+    display: none;
+  }
+
+  .mp-summary-details {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+  }
+
+  .mp-summary-id {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+  }
+
+  .mp-summary-avatar {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: #4f46e5;
+    color: #dad7ff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+
+  .mp-summary-meta {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .mp-summary-name {
+    font-size: 14px;
+    font-weight: 700;
+    color: #181c1f;
+  }
+
+  .mp-summary-sub {
+    font-size: 12px;
+    color: #464555;
+  }
+
+  .mp-summary-kpis {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
+  }
+
+  .mp-mini-kpi {
+    background: #ffffff;
+    border-radius: 10px;
+    padding: 0.7rem 0.8rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+  }
+
+  .mp-mini-label {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: #464555;
+  }
+
+  .mp-mini-val {
+    font-family: "Plus Jakarta Sans", "Inter", sans-serif;
+    font-size: 24px;
+    font-weight: 700;
+    color: #181c1f;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .mp-mini-val--indigo {
+    color: #3525cd;
+  }
+
+  /* ─── Responsive ─── */
+  @media (max-width: 1024px) {
+    .mp-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .mp-map-card,
+    .mp-canvas {
+      min-height: 440px;
+    }
+
+    .mp-side-card {
+      min-height: auto;
+    }
+  }
+</style>

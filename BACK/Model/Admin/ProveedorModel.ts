@@ -1,5 +1,6 @@
 import { conexion } from "../conexion.ts";
 import { hash } from "../../Dependencies/dependencias.ts";
+import { Perfil } from "../Perfil/PerfilModel.ts";
 
 const ID_ROL_PROVEEDOR = 3;
 
@@ -18,9 +19,10 @@ interface EditarProveedorData {
 
 export class Proveedor {
   static async Listar(id_empresa: number) {
+    await Perfil.AsegurarColumnaTelefono();
     return await conexion.query(
       `SELECT u.id_usuario AS id, u.id_usuario, u.nombre, u.apellido, u.email,
-              NULL AS telefono, u.imagen_url AS imagenUrl, u.activo,
+              u.telefono, u.imagen_url AS imagenUrl, u.activo,
               u.fecha_creacion,
               (SELECT COUNT(*)
                FROM asignacion_pedido ap

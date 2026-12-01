@@ -16,6 +16,7 @@ interface Pendiente {
 interface Enviada {
   idResena: number;
   idPedido: number;
+  idProducto?: number;
   calificacion: number;
   comentario: string;
   fecha: string;
@@ -25,124 +26,392 @@ interface Enviada {
   empresaLogo: string;
 }
 
+interface PendienteEntrega {
+  idPedido: number;
+  fecha: string;
+  empresa: string;
+  empresaLogo: string;
+  direccion: string;
+  repartidor: string;
+  totalItems: number;
+  total: number;
+}
+
+interface EnviadaEntrega {
+  idResena: number;
+  idPedido: number;
+  calificacion: number;
+  puntualidad: number | null;
+  trato: number | null;
+  comentario: string;
+  fecha: string;
+  empresa: string;
+  empresaLogo: string;
+  direccion: string;
+  repartidor: string;
+}
+
 interface Props {
   pendientes: Pendiente[];
   enviadas: Enviada[];
+  pendientesEntrega?: PendienteEntrega[];
+  enviadasEntrega?: EnviadaEntrega[];
 }
 
-const { pendientes, enviadas } = Astro.props;
+const {
+  pendientes = [],
+  enviadas = [],
+  pendientesEntrega = [],
+  enviadasEntrega = [],
+} = Astro.props;
+
+const IMG_PRODUCTO_DEFAULT = '/img/producto-default.svg';
 
 function formatearFecha(fecha: string): string {
-  return new Intl.DateTimeFormat('es-CO', { day: '2-digit', month: 'short', year: 'numeric' }).format(
-    new Date(fecha),
-  );
+  const d = new Date(fecha);
+  if (Number.isNaN(d.getTime())) return '—';
+  return new Intl.DateTimeFormat('es-CO', { day: '2-digit', month: 'short', year: 'numeric' }).format(d);
 }
 
-// estrellas ya renderizadas del lado servidor para las reseñas enviadas (no cambian)
 function estrellas(calificacion: number): string {
-  return '★'.repeat(calificacion) + '☆'.repeat(5 - calificacion);
+  const n = Math.max(0, Math.min(5, Math.round(Number(calificacion) || 0)));
+  return '★'.repeat(n) + '☆'.repeat(5 - n);
 }
+
+const todasEnviadasScores = [
+  ...enviadas.map((r) => Number(r.calificacion)),
+  ...enviadasEntrega.map((r) => Number(r.calificacion)),
+];
+const totalEnviadas = todasEnviadasScores.length;
+const totalPendientes = pendientes.length + pendientesEntrega.length;
+const promedioGlobal =
+  totalEnviadas > 0
+    ? (todasEnviadasScores.reduce((acc, v) => acc + v, 0) / totalEnviadas).toFixed(1)
+    : '—';
 ---
 
-<!-- ── tabs ── -->
-<div class="tabs-resenas">
-  <button class="tab-resena activo" id="tab-pendientes" data-tab="pendientes">
-    Pendientes {pendientes.length > 0 && <span class="tab-contador">{pendientes.length}</span>}
-  </button>
-  <button class="tab-resena" id="tab-enviadas" data-tab="enviadas">
-    Enviadas <span class="tab-contador tab-contador-suave">{enviadas.length}</span>
-  </button>
-</div>
-
-<!-- ── panel: pendientes ── -->
-<div class="panel-resenas" id="panel-pendientes">
-  {pendientes.length === 0 ? (
-    <div class="resenas-vacio">
-      <p>No tienes productos pendientes por reseñar.</p>
-      <p class="resenas-vacio-sub">Aparecerán aquí los productos de tus pedidos ya entregados.</p>
+<div class="resenas-wrap">
+  <!-- ── resumen global de reseñas ── -->
+  <div class="resenas-resumen">
+    <div class="resumen-score">
+      <div class="resumen-numero">{promedioGlobal}</div>
+      <div class="resumen-estrellas">{estrellas(totalEnviadas > 0 ? Math.round(Number(promedioGlobal)) : 5)}</div>
+      <div class="resumen-sub">
+        {totalEnviadas} {totalEnviadas === 1 ? 'reseña enviada' : 'reseñas enviadas'}
+      </div>
+      <div class="resumen-desglose">
+        <span class="resumen-chip">🚚 {enviadasEntrega.length} entregas</span>
+        <span class="resumen-chip">📦 {enviadas.length} productos</span>
+      </div>
     </div>
-  ) : (
-    <div class="grilla-resenas">
-      {pendientes.map((item) => (
-        <div class="tarjeta-pendiente">
-          <div class="pendiente-producto">
-            {item.productoImagen ? (
-              <img src={item.productoImagen} alt={item.producto} class="pendiente-imagen" data-fallback="pendiente" />
-            ) : null}
-            <div class="pendiente-imagen-placeholder" style={`display:${item.productoImagen ? 'none' : 'flex'}`}>
-              {item.producto.charAt(0).toUpperCase()}
+
+    <div class="resumen-barras">
+      {[5, 4, 3, 2, 1].map((n) => {
+        const count = todasEnviadasScores.filter((v) => v === n).length;
+        const pct = totalEnviadas > 0 ? Math.round((count / totalEnviadas) * 100) : 0;
+        return (
+          <div class="resumen-barra-fila">
+            <span>{n} ★</span>
+            <div class="resumen-barra-pista">
+              <div class="resumen-barra-relleno" style={`width:${pct}%`}></div>
             </div>
-            <div class="pendiente-info">
-              <div class="pendiente-nombre">{item.producto}</div>
-              <div class="pendiente-empresa">{item.empresa}</div>
-              <div class="pendiente-meta">Pedido #{item.idPedido} · {formatearFecha(item.fecha)} · {item.cantidad} uds</div>
-            </div>
+            <span class="resumen-barra-pct">{pct}%</span>
           </div>
-          <button
-            class="btn-escribir-resena"
-            data-accion="abrir-resena"
-            data-id-pedido={item.idPedido}
-            data-id-producto={item.idProducto}
-            data-producto={item.producto}
-            data-empresa={item.empresa}
-            data-imagen={item.productoImagen}
-          >
-            Escribir reseña
-          </button>
-        </div>
-      ))}
+        );
+      })}
     </div>
-  )}
+
+    <div class="resumen-verificado">
+      <div class="verificado-check">✓</div>
+      <div>
+        <div class="verificado-titulo">Compras y entregas verificadas</div>
+        <div class="verificado-desc">
+          Califica tanto la entrega de tus pedidos recibidos como cada producto que compraste.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── pestañas principales + sub-filtro de tipo ── -->
+  <div class="resenas-toolbar">
+    <div class="tabs-resenas">
+      <button type="button" class="tab-resena activo" id="tab-enviadas" data-tab="enviadas">
+        Enviadas <span class="tab-contador">{totalEnviadas}</span>
+      </button>
+      <button type="button" class="tab-resena" id="tab-pendientes" data-tab="pendientes">
+        Por calificar
+        {totalPendientes > 0 && <span class="tab-contador tab-contador-pend">{totalPendientes}</span>}
+      </button>
+    </div>
+
+    <div class="resenas-tipo-filtro" role="group" aria-label="Filtrar por tipo de reseña">
+      <button type="button" class="tipo-btn is-active" data-tipo-filtro="todas">Todas</button>
+      <button type="button" class="tipo-btn" data-tipo-filtro="entrega">🚚 Entregas</button>
+      <button type="button" class="tipo-btn" data-tipo-filtro="producto">📦 Productos</button>
+    </div>
+  </div>
+
+  <!-- ════════ PANEL: ENVIADAS ════════ -->
+  <div class="panel-resenas" id="panel-enviadas">
+    {totalEnviadas === 0 ? (
+      <div class="resenas-vacio">
+        <p>Aún no has enviado ninguna reseña.</p>
+        <p class="resenas-vacio-sub">
+          {totalPendientes > 0
+            ? 'Tienes entregas o productos esperando tu calificación en la pestaña "Por calificar".'
+            : 'Cuando recibas un pedido entregado podrás calificar la entrega y sus productos aquí.'}
+        </p>
+      </div>
+    ) : (
+      <>
+        <div class="grilla-resenas" id="grilla-enviadas">
+          {enviadasEntrega.map((resena) => (
+            <article class="tarjeta-resena tarjeta-enviada" data-tipo="entrega">
+              <div class="tarjeta-top-row">
+                <span class="tipo-pill tipo-pill-entrega">🚚 Entrega · #PED-{resena.idPedido}</span>
+                <span class="enviada-fecha">{formatearFecha(resena.fecha)}</span>
+              </div>
+
+              <div class="resena-cabecera">
+                <div class="entrega-icono-box">
+                  {resena.empresaLogo ? (
+                    <img src={resena.empresaLogo} alt={resena.empresa} class="entrega-logo-img" data-fallback="logo" />
+                  ) : (
+                    <span>🚚</span>
+                  )}
+                </div>
+                <div class="resena-info">
+                  <div class="resena-titulo">{resena.empresa}</div>
+                  <div class="resena-sub">
+                    {resena.repartidor ? `Repartidor: ${resena.repartidor}` : 'Entrega completada'}
+                  </div>
+                  {resena.direccion && <div class="resena-meta">📍 {resena.direccion}</div>}
+                </div>
+              </div>
+
+              <div class="enviada-estrellas">{estrellas(resena.calificacion)}</div>
+
+              {(resena.puntualidad || resena.trato) && (
+                <div class="entrega-sub-pills">
+                  {resena.puntualidad && <span>⏱ Puntualidad: {resena.puntualidad}/5</span>}
+                  {resena.trato && <span>🤝 Trato: {resena.trato}/5</span>}
+                </div>
+              )}
+
+              {resena.comentario && <p class="enviada-comentario">"{resena.comentario}"</p>}
+
+              <div class="resena-acciones">
+                <button
+                  type="button"
+                  class="btn-resena-sec"
+                  data-accion="editar-resena"
+                  data-tipo="entrega"
+                  data-id-resena={resena.idResena}
+                  data-id-pedido={resena.idPedido}
+                  data-titulo={`Entrega #PED-${resena.idPedido}`}
+                  data-empresa={resena.empresa}
+                  data-repartidor={resena.repartidor || ''}
+                  data-calificacion={resena.calificacion}
+                  data-puntualidad={resena.puntualidad ?? ''}
+                  data-trato={resena.trato ?? ''}
+                  data-comentario={resena.comentario || ''}
+                >
+                  Editar
+                </button>
+                <button
+                  type="button"
+                  class="btn-resena-del"
+                  data-accion="eliminar-resena"
+                  data-tipo="entrega"
+                  data-id-resena={resena.idResena}
+                  data-titulo={`Entrega #PED-${resena.idPedido} (${resena.empresa})`}
+                >
+                  Eliminar
+                </button>
+              </div>
+            </article>
+          ))}
+
+          {enviadas.map((resena) => (
+            <article class="tarjeta-resena tarjeta-enviada" data-tipo="producto">
+              <div class="tarjeta-top-row">
+                <span class="tipo-pill tipo-pill-producto">📦 Producto · #PED-{resena.idPedido}</span>
+                <span class="enviada-fecha">{formatearFecha(resena.fecha)}</span>
+              </div>
+
+              <div class="resena-cabecera">
+                <img
+                  src={resena.productoImagen || IMG_PRODUCTO_DEFAULT}
+                  alt={resena.producto}
+                  class="resena-thumb"
+                  data-fallback="producto"
+                />
+                <div class="resena-info">
+                  <div class="resena-titulo">{resena.producto}</div>
+                  <div class="resena-sub">{resena.empresa}</div>
+                </div>
+              </div>
+
+              <div class="enviada-estrellas">{estrellas(resena.calificacion)}</div>
+              {resena.comentario && <p class="enviada-comentario">"{resena.comentario}"</p>}
+
+              <div class="resena-acciones">
+                <button
+                  type="button"
+                  class="btn-resena-sec"
+                  data-accion="editar-resena"
+                  data-tipo="producto"
+                  data-id-resena={resena.idResena}
+                  data-id-pedido={resena.idPedido}
+                  data-titulo={resena.producto}
+                  data-empresa={resena.empresa}
+                  data-imagen={resena.productoImagen || IMG_PRODUCTO_DEFAULT}
+                  data-calificacion={resena.calificacion}
+                  data-comentario={resena.comentario || ''}
+                >
+                  Editar
+                </button>
+                <button
+                  type="button"
+                  class="btn-resena-del"
+                  data-accion="eliminar-resena"
+                  data-tipo="producto"
+                  data-id-resena={resena.idResena}
+                  data-titulo={resena.producto}
+                >
+                  Eliminar
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+        <div class="resenas-vacio" id="vacio-enviadas-filtro" hidden>
+          <p>No tienes reseñas enviadas en esta categoría.</p>
+        </div>
+        <div class="paginacion-resenas" id="pag-enviadas" role="navigation" aria-label="Paginación de reseñas enviadas" hidden></div>
+      </>
+    )}
+  </div>
+
+  <!-- ════════ PANEL: POR CALIFICAR ════════ -->
+  <div class="panel-resenas" id="panel-pendientes" style="display:none;">
+    {totalPendientes === 0 ? (
+      <div class="resenas-vacio">
+        <p>¡Estás al día! No tienes entregas ni productos sin reseñar.</p>
+        <p class="resenas-vacio-sub">Aquí aparecerán tus pedidos entregados listos para calificar.</p>
+      </div>
+    ) : (
+      <>
+        <div class="grilla-resenas" id="grilla-pendientes">
+          {pendientesEntrega.map((entrega) => (
+            <article class="tarjeta-resena tarjeta-pendiente" data-tipo="entrega">
+              <div class="tarjeta-top-row">
+                <span class="tipo-pill tipo-pill-entrega">🚚 Entrega · #PED-{entrega.idPedido}</span>
+                <span class="enviada-fecha">{formatearFecha(entrega.fecha)}</span>
+              </div>
+
+              <div class="resena-cabecera">
+                <div class="entrega-icono-box">
+                  {entrega.empresaLogo ? (
+                    <img src={entrega.empresaLogo} alt={entrega.empresa} class="entrega-logo-img" data-fallback="logo" />
+                  ) : (
+                    <span>🚚</span>
+                  )}
+                </div>
+                <div class="resena-info">
+                  <div class="resena-titulo">{entrega.empresa}</div>
+                  <div class="resena-sub">
+                    {entrega.repartidor ? `Repartidor: ${entrega.repartidor}` : 'Pedido entregado'}
+                  </div>
+                  <div class="resena-meta">
+                    {entrega.totalItems} {entrega.totalItems === 1 ? 'producto' : 'productos'} · ${Number(entrega.total).toLocaleString('es-CO')}
+                  </div>
+                </div>
+              </div>
+
+              {entrega.direccion && <div class="resena-dir">📍 {entrega.direccion}</div>}
+
+              <button
+                type="button"
+                class="btn-escribir-resena btn-escribir-entrega"
+                data-accion="crear-resena"
+                data-tipo="entrega"
+                data-id-pedido={entrega.idPedido}
+                data-titulo={`Entrega #PED-${entrega.idPedido}`}
+                data-empresa={entrega.empresa}
+                data-repartidor={entrega.repartidor || ''}
+              >
+                ⭐ Calificar entrega
+              </button>
+            </article>
+          ))}
+
+          {pendientes.map((item) => (
+            <article class="tarjeta-resena tarjeta-pendiente" data-tipo="producto">
+              <div class="tarjeta-top-row">
+                <span class="tipo-pill tipo-pill-producto">📦 Producto · #PED-{item.idPedido}</span>
+                <span class="enviada-fecha">{formatearFecha(item.fecha)}</span>
+              </div>
+
+              <div class="resena-cabecera">
+                <img
+                  src={item.productoImagen || IMG_PRODUCTO_DEFAULT}
+                  alt={item.producto}
+                  class="resena-thumb"
+                  data-fallback="producto"
+                />
+                <div class="resena-info">
+                  <div class="resena-titulo">{item.producto}</div>
+                  <div class="resena-sub">{item.empresa}</div>
+                  <div class="resena-meta">{item.cantidad} uds · ${Number(item.precioUnitario).toLocaleString('es-CO')} c/u</div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                class="btn-escribir-resena"
+                data-accion="crear-resena"
+                data-tipo="producto"
+                data-id-pedido={item.idPedido}
+                data-id-producto={item.idProducto}
+                data-titulo={item.producto}
+                data-empresa={item.empresa}
+                data-imagen={item.productoImagen || IMG_PRODUCTO_DEFAULT}
+              >
+                ⭐ Calificar producto
+              </button>
+            </article>
+          ))}
+        </div>
+        <div class="resenas-vacio" id="vacio-pendientes-filtro" hidden>
+          <p>No tienes elementos pendientes en esta categoría.</p>
+        </div>
+        <div class="paginacion-resenas" id="pag-pendientes" role="navigation" aria-label="Paginación de reseñas pendientes" hidden></div>
+      </>
+    )}
+  </div>
 </div>
 
-<!-- ── panel: enviadas ── -->
-<div class="panel-resenas" id="panel-enviadas" style="display:none;">
-  {enviadas.length === 0 ? (
-    <div class="resenas-vacio">
-      <p>Aún no has enviado ninguna reseña.</p>
-    </div>
-  ) : (
-    <div class="grilla-resenas">
-      {enviadas.map((resena) => (
-        <div class="tarjeta-enviada">
-          <div class="pendiente-producto">
-            {resena.productoImagen ? (
-              <img src={resena.productoImagen} alt={resena.producto} class="pendiente-imagen" data-fallback="enviada" />
-            ) : null}
-            <div class="pendiente-imagen-placeholder" style={`display:${resena.productoImagen ? 'none' : 'flex'}`}>
-              {resena.producto.charAt(0).toUpperCase()}
-            </div>
-            <div class="pendiente-info">
-              <div class="pendiente-nombre">{resena.producto}</div>
-              <div class="pendiente-empresa">{resena.empresa}</div>
-              <div class="enviada-fecha">{formatearFecha(resena.fecha)}</div>
-            </div>
-          </div>
-          <div class="enviada-estrellas">{estrellas(resena.calificacion)}</div>
-          {resena.comentario && <p class="enviada-comentario">"{resena.comentario}"</p>}
-        </div>
-      ))}
-    </div>
-  )}
-</div>
-
-<!-- ── modal: escribir reseña ── -->
+<!-- ── modal: crear / editar reseña (producto o entrega) ── -->
 <div id="modal-resena" class="modal-resena-overlay">
   <div class="modal-resena-caja">
-    <button class="modal-resena-cerrar" id="mr-cerrar">×</button>
+    <button type="button" class="modal-resena-cerrar" id="mr-cerrar" aria-label="Cerrar">×</button>
+
+    <div class="mr-header-badge" id="mr-badge-tipo">📦 Reseña de producto</div>
 
     <div class="mr-producto">
-      <img id="mr-imagen" src="" alt="" class="mr-imagen" style="display:none;" />
-      <div id="mr-imagen-placeholder" class="mr-imagen-placeholder"></div>
-      <div>
+      <img id="mr-imagen" src={IMG_PRODUCTO_DEFAULT} alt="" class="mr-imagen" />
+      <div id="mr-icono-entrega" class="mr-icono-entrega" style="display:none;">🚚</div>
+      <div class="mr-meta">
         <div id="mr-nombre-producto" class="mr-nombre-producto"></div>
         <div id="mr-empresa" class="mr-empresa"></div>
+        <div id="mr-repartidor" class="mr-repartidor" style="display:none;"></div>
       </div>
     </div>
 
     <div class="mr-campo">
-      <label>Calificación</label>
-      <div class="mr-estrellas-input" id="mr-estrellas-input">
+      <label id="mr-label-calificacion">Calificación general</label>
+      <div class="mr-estrellas-input" id="mr-estrellas-input" data-grupo="general">
         <button type="button" class="mr-estrella" data-valor="1">★</button>
         <button type="button" class="mr-estrella" data-valor="2">★</button>
         <button type="button" class="mr-estrella" data-valor="3">★</button>
@@ -151,329 +420,978 @@ function estrellas(calificacion: number): string {
       </div>
     </div>
 
-    <div class="mr-campo">
-      <label for="mr-comentario">Comentario (opcional)</label>
-      <textarea id="mr-comentario" maxlength="500" rows="4" placeholder="¿Qué te pareció el producto?"></textarea>
+    <!-- Sub-calificaciones opcionales (solo para entregas) -->
+    <div id="mr-campos-entrega" class="mr-campos-entrega" style="display:none;">
+      <div class="mr-sub-fila">
+        <span>⏱ Puntualidad <small>(opcional)</small></span>
+        <div class="mr-estrellas-mini" id="mr-estrellas-puntualidad">
+          <button type="button" class="mr-estrella-mini" data-valor="1">★</button>
+          <button type="button" class="mr-estrella-mini" data-valor="2">★</button>
+          <button type="button" class="mr-estrella-mini" data-valor="3">★</button>
+          <button type="button" class="mr-estrella-mini" data-valor="4">★</button>
+          <button type="button" class="mr-estrella-mini" data-valor="5">★</button>
+        </div>
+      </div>
+      <div class="mr-sub-fila">
+        <span>🤝 Trato del repartidor <small>(opcional)</small></span>
+        <div class="mr-estrellas-mini" id="mr-estrellas-trato">
+          <button type="button" class="mr-estrella-mini" data-valor="1">★</button>
+          <button type="button" class="mr-estrella-mini" data-valor="2">★</button>
+          <button type="button" class="mr-estrella-mini" data-valor="3">★</button>
+          <button type="button" class="mr-estrella-mini" data-valor="4">★</button>
+          <button type="button" class="mr-estrella-mini" data-valor="5">★</button>
+        </div>
+      </div>
     </div>
 
-    <button class="mr-btn-enviar" id="mr-btn-enviar" disabled>Enviar reseña</button>
+    <div class="mr-campo">
+      <label for="mr-comentario">Comentario (opcional)</label>
+      <textarea id="mr-comentario" maxlength="500" rows="4" placeholder="Cuéntanos tu experiencia..."></textarea>
+    </div>
+
+    <button type="button" class="mr-btn-enviar" id="mr-btn-enviar" disabled>Enviar reseña</button>
+  </div>
+</div>
+
+<!-- ── modal: confirmar eliminación de reseña ── -->
+<div id="modal-eliminar-resena" class="modal-resena-overlay">
+  <div class="modal-resena-caja modal-del-caja">
+    <button type="button" class="modal-resena-cerrar" id="mdel-cerrar" aria-label="Cerrar">×</button>
+    <div class="mdel-icono">🗑️</div>
+    <h3 class="mdel-titulo">¿Eliminar esta reseña?</h3>
+    <p class="mdel-desc" id="mdel-texto">Esta acción quitará tu calificación publicada y podrás volver a calificar si lo deseas.</p>
+    <div class="mdel-acciones">
+      <button type="button" class="btn-resena-sec" id="mdel-cancelar">Cancelar</button>
+      <button type="button" class="btn-resena-del-solid" id="mdel-confirmar">Sí, eliminar</button>
+    </div>
   </div>
 </div>
 
 <script>
+  const IMG_DEFAULT = '/img/producto-default.svg';
+  const POR_PAGINA = 9;
+
+  let tabActual: 'enviadas' | 'pendientes' = 'enviadas';
+  let tipoFiltroActual: 'todas' | 'entrega' | 'producto' = 'todas';
+  let pagEnviadas = 1;
+  let pagPendientes = 1;
+
   function mostrarToast(mensaje: string, esError = false) {
     const toast = document.createElement('div');
     toast.textContent = mensaje;
     toast.style.cssText = `
       position:fixed; bottom:24px; left:50%; transform:translateX(-50%);
-      background:${esError ? '#dc2626' : '#1e293b'}; color:white;
-      padding:0.65rem 1.1rem; border-radius:10px; font-size:0.85rem;
-      z-index:9999; box-shadow:0 8px 24px rgba(0,0,0,0.2);
+      background:${esError ? '#dc2626' : '#0f172a'}; color:white;
+      padding:0.7rem 1.2rem; border-radius:12px; font-size:0.86rem; font-weight:600;
+      z-index:9999; box-shadow:0 10px 28px rgba(0,0,0,0.22);
     `;
     document.body.appendChild(toast);
-    setTimeout(() => toast.remove(), 2500);
+    setTimeout(() => toast.remove(), 2600);
   }
 
-  // ── tabs ──
-  document.getElementById('tab-pendientes')?.addEventListener('click', () => cambiarTab('pendientes'));
-  document.getElementById('tab-enviadas')?.addEventListener('click', () => cambiarTab('enviadas'));
+  // Fallback de imágenes
+  document.addEventListener(
+    'error',
+    (evento) => {
+      const img = evento.target;
+      if (!(img instanceof HTMLImageElement)) return;
+      if (img.dataset.fallback === 'producto') {
+        if (img.dataset.fallbackApplied === '1') return;
+        img.dataset.fallbackApplied = '1';
+        img.src = IMG_DEFAULT;
+      } else if (img.dataset.fallback === 'logo') {
+        const parent = img.parentElement;
+        img.remove();
+        if (parent) parent.innerHTML = '<span>🚚</span>';
+      }
+    },
+    true,
+  );
 
-  function cambiarTab(tab: string) {
-    document.getElementById('panel-pendientes')!.style.display = tab === 'pendientes' ? 'block' : 'none';
-    document.getElementById('panel-enviadas')!.style.display = tab === 'enviadas' ? 'block' : 'none';
-    document.getElementById('tab-pendientes')?.classList.toggle('activo', tab === 'pendientes');
+  // ── Filtros + Paginación por panel ──
+  function renderizarPaginacion(
+    contenedor: HTMLElement | null,
+    total: number,
+    paginaActual: number,
+    onCambiar: (p: number) => void,
+  ) {
+    if (!contenedor) return;
+    const totalPaginas = Math.ceil(total / POR_PAGINA);
+    if (total <= 0 || totalPaginas <= 1) {
+      contenedor.hidden = true;
+      contenedor.innerHTML = '';
+      return;
+    }
+
+    const inicio = (paginaActual - 1) * POR_PAGINA + 1;
+    const fin = Math.min(total, paginaActual * POR_PAGINA);
+    const paginas: (number | string)[] = [];
+    for (let i = 1; i <= totalPaginas; i++) {
+      if (i === 1 || i === totalPaginas || Math.abs(i - paginaActual) <= 1) {
+        paginas.push(i);
+      } else if (paginas[paginas.length - 1] !== '...') {
+        paginas.push('...');
+      }
+    }
+
+    contenedor.hidden = false;
+    contenedor.innerHTML = `
+      <span class="res-pag-resumen">Mostrando <strong>${inicio}–${fin}</strong> de <strong>${total}</strong></span>
+      <div class="res-pag-controles">
+        <button type="button" class="res-pag-btn" data-pag="${paginaActual - 1}" ${paginaActual <= 1 ? 'disabled' : ''}>← Anterior</button>
+        ${paginas
+          .map((item) =>
+            item === '...'
+              ? '<span class="res-pag-ellipsis">…</span>'
+              : `<button type="button" class="res-pag-btn ${item === paginaActual ? 'is-active' : ''}" data-pag="${item}">${item}</button>`,
+          )
+          .join('')}
+        <button type="button" class="res-pag-btn" data-pag="${paginaActual + 1}" ${paginaActual >= totalPaginas ? 'disabled' : ''}>Siguiente →</button>
+      </div>`;
+
+    contenedor.querySelectorAll<HTMLButtonElement>('button[data-pag]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const destino = Number(btn.dataset.pag);
+        if (!Number.isFinite(destino) || destino < 1 || destino > totalPaginas || destino === paginaActual) return;
+        onCambiar(destino);
+        document.querySelector('.resenas-toolbar')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
+    });
+  }
+
+  function actualizarPanel(tipoPanel: 'enviadas' | 'pendientes') {
+    const grillaId = tipoPanel === 'enviadas' ? 'grilla-enviadas' : 'grilla-pendientes';
+    const vacioId = tipoPanel === 'enviadas' ? 'vacio-enviadas-filtro' : 'vacio-pendientes-filtro';
+    const pagId = tipoPanel === 'enviadas' ? 'pag-enviadas' : 'pag-pendientes';
+
+    const cards = Array.from(document.querySelectorAll<HTMLElement>(`#${grillaId} .tarjeta-resena`));
+    if (!cards.length) return;
+
+    const filtradas = cards.filter((c) => tipoFiltroActual === 'todas' || c.dataset.tipo === tipoFiltroActual);
+    const total = filtradas.length;
+    const totalPaginas = Math.max(1, Math.ceil(total / POR_PAGINA));
+
+    let pagina = tipoPanel === 'enviadas' ? pagEnviadas : pagPendientes;
+    if (pagina > totalPaginas) {
+      pagina = totalPaginas;
+      if (tipoPanel === 'enviadas') pagEnviadas = pagina;
+      else pagPendientes = pagina;
+    }
+
+    const inicio = (pagina - 1) * POR_PAGINA;
+    const visibles = new Set(filtradas.slice(inicio, inicio + POR_PAGINA));
+
+    cards.forEach((c) => {
+      c.style.display = visibles.has(c) ? '' : 'none';
+    });
+
+    const vacioEl = document.getElementById(vacioId);
+    if (vacioEl) vacioEl.hidden = total > 0;
+
+    renderizarPaginacion(document.getElementById(pagId), total, pagina, (nueva) => {
+      if (tipoPanel === 'enviadas') pagEnviadas = nueva;
+      else pagPendientes = nueva;
+      actualizarPanel(tipoPanel);
+    });
+  }
+
+  function cambiarTab(tab: 'enviadas' | 'pendientes') {
+    tabActual = tab;
+    const pEnv = document.getElementById('panel-enviadas');
+    const pPend = document.getElementById('panel-pendientes');
+    if (pEnv) pEnv.style.display = tab === 'enviadas' ? 'block' : 'none';
+    if (pPend) pPend.style.display = tab === 'pendientes' ? 'block' : 'none';
     document.getElementById('tab-enviadas')?.classList.toggle('activo', tab === 'enviadas');
+    document.getElementById('tab-pendientes')?.classList.toggle('activo', tab === 'pendientes');
+    actualizarPanel(tab);
   }
 
-  // ── modal de reseña ──
+  document.getElementById('tab-enviadas')?.addEventListener('click', () => cambiarTab('enviadas'));
+  document.getElementById('tab-pendientes')?.addEventListener('click', () => cambiarTab('pendientes'));
+
+  document.querySelectorAll<HTMLButtonElement>('[data-tipo-filtro]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      tipoFiltroActual = (btn.dataset.tipoFiltro as 'todas' | 'entrega' | 'producto') || 'todas';
+      document.querySelectorAll('[data-tipo-filtro]').forEach((b) => b.classList.toggle('is-active', b === btn));
+      pagEnviadas = 1;
+      pagPendientes = 1;
+      actualizarPanel('enviadas');
+      actualizarPanel('pendientes');
+    });
+  });
+
+  // ── Modal crear / editar reseña ──
+  let modoModal: 'crear' | 'editar' = 'crear';
+  let tipoModal: 'producto' | 'entrega' = 'producto';
+  let idResenaActual = 0;
   let idPedidoActual = 0;
   let idProductoActual = 0;
   let calificacionActual = 0;
+  let puntualidadActual: number | null = null;
+  let tratoActual: number | null = null;
 
-  function abrirModalResena(el: HTMLElement) {
-    idPedidoActual = Number(el.dataset.idPedido);
-    idProductoActual = Number(el.dataset.idProducto);
-    calificacionActual = 0;
+  function pintarEstrellas(contenedorId: string, valor: number) {
+    document.querySelectorAll<HTMLElement>(`#${contenedorId} button`).forEach((btn) => {
+      btn.classList.toggle('activa', Number(btn.dataset.valor) <= valor);
+    });
+  }
 
-    document.getElementById('mr-nombre-producto')!.textContent = el.dataset.producto ?? '';
+  function abrirModalResena(el: HTMLElement, modo: 'crear' | 'editar') {
+    modoModal = modo;
+    tipoModal = el.dataset.tipo === 'entrega' ? 'entrega' : 'producto';
+    idResenaActual = Number(el.dataset.idResena || 0);
+    idPedidoActual = Number(el.dataset.idPedido || 0);
+    idProductoActual = Number(el.dataset.idProducto || 0);
+    calificacionActual = modo === 'editar' ? Number(el.dataset.calificacion || 0) : 0;
+    puntualidadActual = modo === 'editar' && el.dataset.puntualidad ? Number(el.dataset.puntualidad) : null;
+    tratoActual = modo === 'editar' && el.dataset.trato ? Number(el.dataset.trato) : null;
+
+    const badge = document.getElementById('mr-badge-tipo')!;
+    const imgEl = document.getElementById('mr-imagen') as HTMLImageElement;
+    const icoEntrega = document.getElementById('mr-icono-entrega')!;
+    const repEl = document.getElementById('mr-repartidor')!;
+    const camposEntrega = document.getElementById('mr-campos-entrega')!;
+    const textarea = document.getElementById('mr-comentario') as HTMLTextAreaElement;
+    const btnEnviar = document.getElementById('mr-btn-enviar') as HTMLButtonElement;
+
+    document.getElementById('mr-nombre-producto')!.textContent = el.dataset.titulo ?? '';
     document.getElementById('mr-empresa')!.textContent = el.dataset.empresa ?? '';
 
-    const imagenUrl = el.dataset.imagen ?? '';
-    const imgEl = document.getElementById('mr-imagen') as HTMLImageElement;
-    const placeholderEl = document.getElementById('mr-imagen-placeholder')!;
-    if (imagenUrl) {
-      imgEl.src = imagenUrl;
-      imgEl.style.display = 'block';
-      placeholderEl.style.display = 'none';
-    } else {
+    if (tipoModal === 'entrega') {
+      badge.textContent = modo === 'editar' ? '🚚 Editar reseña de entrega' : '🚚 Calificar entrega';
       imgEl.style.display = 'none';
-      placeholderEl.style.display = 'flex';
-      placeholderEl.textContent = (el.dataset.producto || 'P').charAt(0).toUpperCase();
+      icoEntrega.style.display = 'flex';
+      camposEntrega.style.display = 'flex';
+      if (el.dataset.repartidor) {
+        repEl.textContent = `Repartidor: ${el.dataset.repartidor}`;
+        repEl.style.display = 'block';
+      } else {
+        repEl.style.display = 'none';
+      }
+      textarea.placeholder = '¿Cómo fue la entrega? (tiempos, estado del paquete, atención...)';
+    } else {
+      badge.textContent = modo === 'editar' ? '📦 Editar reseña de producto' : '📦 Calificar producto';
+      imgEl.src = el.dataset.imagen || IMG_DEFAULT;
+      imgEl.style.display = 'block';
+      icoEntrega.style.display = 'none';
+      camposEntrega.style.display = 'none';
+      repEl.style.display = 'none';
+      textarea.placeholder = '¿Qué te pareció la calidad del producto?';
     }
 
-    (document.getElementById('mr-comentario') as HTMLTextAreaElement).value = '';
-    pintarEstrellas(0);
-    actualizarBotonEnviar();
+    textarea.value = modo === 'editar' ? (el.dataset.comentario ?? '') : '';
+    pintarEstrellas('mr-estrellas-input', calificacionActual);
+    pintarEstrellas('mr-estrellas-puntualidad', puntualidadActual ?? 0);
+    pintarEstrellas('mr-estrellas-trato', tratoActual ?? 0);
 
-    document.getElementById('modal-resena')!.classList.add('abierto');
+    btnEnviar.disabled = calificacionActual === 0;
+    btnEnviar.textContent = modo === 'editar' ? 'Guardar cambios' : 'Enviar reseña';
+
+    document.getElementById('modal-resena')?.classList.add('abierto');
   }
 
   function cerrarModalResena() {
-    document.getElementById('modal-resena')!.classList.remove('abierto');
+    document.getElementById('modal-resena')?.classList.remove('abierto');
   }
 
-  function pintarEstrellas(valor: number) {
-    document.querySelectorAll('.mr-estrella').forEach((btn) => {
-      const estrellaValor = Number((btn as HTMLElement).dataset.valor);
-      btn.classList.toggle('activa', estrellaValor <= valor);
-    });
-  }
-
-  function actualizarBotonEnviar() {
-    const boton = document.getElementById('mr-btn-enviar') as HTMLButtonElement;
-    boton.disabled = calificacionActual < 1;
-  }
-
-  document.querySelectorAll('.mr-estrella').forEach((btn) => {
+  document.querySelectorAll<HTMLButtonElement>('#mr-estrellas-input .mr-estrella').forEach((btn) => {
     btn.addEventListener('click', () => {
-      calificacionActual = Number((btn as HTMLElement).dataset.valor);
-      pintarEstrellas(calificacionActual);
-      actualizarBotonEnviar();
+      calificacionActual = Number(btn.dataset.valor);
+      pintarEstrellas('mr-estrellas-input', calificacionActual);
+      (document.getElementById('mr-btn-enviar') as HTMLButtonElement).disabled = false;
     });
   });
 
-  document.getElementById('mr-cerrar')?.addEventListener('click', cerrarModalResena);
-  document.getElementById('modal-resena')?.addEventListener('click', function (e) {
-    if (e.target === this) cerrarModalResena();
+  document.querySelectorAll<HTMLButtonElement>('#mr-estrellas-puntualidad .mr-estrella-mini').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const val = Number(btn.dataset.valor);
+      puntualidadActual = puntualidadActual === val ? null : val;
+      pintarEstrellas('mr-estrellas-puntualidad', puntualidadActual ?? 0);
+    });
   });
 
-  document.querySelectorAll('[data-accion="abrir-resena"]').forEach((btn) => {
-    btn.addEventListener('click', () => abrirModalResena(btn as HTMLElement));
+  document.querySelectorAll<HTMLButtonElement>('#mr-estrellas-trato .mr-estrella-mini').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const val = Number(btn.dataset.valor);
+      tratoActual = tratoActual === val ? null : val;
+      pintarEstrellas('mr-estrellas-trato', tratoActual ?? 0);
+    });
   });
 
   document.getElementById('mr-btn-enviar')?.addEventListener('click', async () => {
-    const boton = document.getElementById('mr-btn-enviar') as HTMLButtonElement;
+    if (calificacionActual < 1) return;
+    const btn = document.getElementById('mr-btn-enviar') as HTMLButtonElement;
     const comentario = (document.getElementById('mr-comentario') as HTMLTextAreaElement).value.trim();
 
-    boton.disabled = true;
-    boton.textContent = 'Enviando...';
+    btn.disabled = true;
+    btn.textContent = 'Guardando...';
 
     try {
+      const metodo = modoModal === 'editar' ? 'PATCH' : 'POST';
+      const payload =
+        tipoModal === 'entrega'
+          ? {
+              tipo: 'entrega',
+              idResena: idResenaActual,
+              idPedido: idPedidoActual,
+              calificacion: calificacionActual,
+              puntualidad: puntualidadActual,
+              trato: tratoActual,
+              comentario: comentario || null,
+            }
+          : {
+              tipo: 'producto',
+              idResena: idResenaActual,
+              idPedido: idPedidoActual,
+              idProducto: idProductoActual,
+              calificacion: calificacionActual,
+              comentario: comentario || null,
+            };
+
       const res = await fetch('/api/auth/cliente/resenas', {
-        method: 'POST',
+        method: metodo,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          idPedido: idPedidoActual,
-          idProducto: idProductoActual,
-          calificacion: calificacionActual,
-          comentario: comentario || undefined,
-        }),
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
 
-      if (!data.success) {
-        mostrarToast(data.message || 'No fue posible enviar la reseña', true);
-        boton.disabled = false;
-        boton.textContent = 'Enviar reseña';
-        return;
+      if (data.success) {
+        cerrarModalResena();
+        mostrarToast(modoModal === 'editar' ? '✓ Reseña actualizada' : '✓ ¡Gracias por tu reseña!');
+        setTimeout(() => window.location.reload(), 650);
+      } else {
+        mostrarToast(data.message || 'No se pudo guardar la reseña.', true);
+        btn.disabled = false;
+        btn.textContent = modoModal === 'editar' ? 'Guardar cambios' : 'Enviar reseña';
       }
-
-      mostrarToast('¡Reseña enviada correctamente!');
-      // recarga para que el item pase de "pendientes" a "enviadas" con datos reales del servidor
-      setTimeout(() => window.location.reload(), 700);
-    } catch (err) {
-      console.error('error enviando la reseña:', err);
-      mostrarToast('Error al enviar la reseña', true);
-      boton.disabled = false;
-      boton.textContent = 'Enviar reseña';
+    } catch {
+      mostrarToast('Error de conexión al guardar la reseña.', true);
+      btn.disabled = false;
+      btn.textContent = modoModal === 'editar' ? 'Guardar cambios' : 'Enviar reseña';
     }
   });
 
-  // fallback de imagen rota
-  document.querySelectorAll('.grilla-resenas').forEach((grilla) => {
-    grilla.addEventListener(
-      'error',
-      (evento) => {
-        const img = evento.target as HTMLImageElement;
-        if (!img.dataset?.fallback) return;
-        img.style.display = 'none';
-        const placeholder = img.nextElementSibling as HTMLElement | null;
-        if (placeholder) placeholder.style.display = 'flex';
-      },
-      true,
-    );
+  // ── Modal eliminar reseña ──
+  let delIdResena = 0;
+  let delTipo: 'producto' | 'entrega' = 'producto';
+
+  function abrirModalEliminar(el: HTMLElement) {
+    delIdResena = Number(el.dataset.idResena || 0);
+    delTipo = el.dataset.tipo === 'entrega' ? 'entrega' : 'producto';
+    const titulo = el.dataset.titulo || 'esta reseña';
+    document.getElementById('mdel-texto')!.textContent =
+      `Se eliminará tu calificación de "${titulo}". Podrás volver a calificarla desde la pestaña Por calificar.`;
+    document.getElementById('modal-eliminar-resena')?.classList.add('abierto');
+  }
+
+  function cerrarModalEliminar() {
+    document.getElementById('modal-eliminar-resena')?.classList.remove('abierto');
+  }
+
+  document.getElementById('mdel-confirmar')?.addEventListener('click', async () => {
+    const btn = document.getElementById('mdel-confirmar') as HTMLButtonElement;
+    btn.disabled = true;
+    btn.textContent = 'Eliminando...';
+    try {
+      const res = await fetch('/api/auth/cliente/resenas', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tipo: delTipo, idResena: delIdResena }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        cerrarModalEliminar();
+        mostrarToast('Reseña eliminada');
+        setTimeout(() => window.location.reload(), 600);
+      } else {
+        mostrarToast(data.message || 'No se pudo eliminar la reseña.', true);
+        btn.disabled = false;
+        btn.textContent = 'Sí, eliminar';
+      }
+    } catch {
+      mostrarToast('Error de conexión.', true);
+      btn.disabled = false;
+      btn.textContent = 'Sí, eliminar';
+    }
   });
+
+  // Delegación global de acciones
+  document.addEventListener('click', (e) => {
+    const target = (e.target as HTMLElement)?.closest<HTMLElement>('[data-accion]');
+    if (!target) return;
+    if (target.dataset.accion === 'crear-resena') abrirModalResena(target, 'crear');
+    if (target.dataset.accion === 'editar-resena') abrirModalResena(target, 'editar');
+    if (target.dataset.accion === 'eliminar-resena') abrirModalEliminar(target);
+  });
+
+  document.getElementById('mr-cerrar')?.addEventListener('click', cerrarModalResena);
+  document.getElementById('modal-resena')?.addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) cerrarModalResena();
+  });
+  document.getElementById('mdel-cerrar')?.addEventListener('click', cerrarModalEliminar);
+  document.getElementById('mdel-cancelar')?.addEventListener('click', cerrarModalEliminar);
+  document.getElementById('modal-eliminar-resena')?.addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) cerrarModalEliminar();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      cerrarModalResena();
+      cerrarModalEliminar();
+    }
+  });
+
+  // Estado inicial (soporta ?tab=pendientes desde Detalle de pedido)
+  const tabQuery = new URLSearchParams(window.location.search).get('tab');
+  const hayEnviadas = document.querySelectorAll('#grilla-enviadas .tarjeta-resena').length > 0;
+  const hayPendientes = document.querySelectorAll('#grilla-pendientes .tarjeta-resena').length > 0;
+  if (tabQuery === 'pendientes' || (!hayEnviadas && hayPendientes)) {
+    cambiarTab('pendientes');
+  } else {
+    cambiarTab('enviadas');
+  }
 </script>
 
 <style>
-  /* ── tabs ── */
-  .tabs-resenas {
+  .resenas-wrap {
     display: flex;
-    gap: 6px;
-    margin-bottom: 1.1rem;
-    border-bottom: 1px solid var(--secondary-200);
+    flex-direction: column;
+    gap: 20px;
   }
 
-  .tab-resena {
-    padding: 0.65rem 1rem;
-    border: none;
-    background: none;
-    font-size: 0.85rem;
-    font-weight: 700;
-    color: var(--secondary-400);
-    cursor: pointer;
-    border-bottom: 2px solid transparent;
-    display: flex;
+  /* ── Resumen superior ── */
+  .resenas-resumen {
+    background: linear-gradient(135deg, #ffffff 0%, #eff4ff 62%, #ecfdf5 100%);
+    border: 1px solid var(--cli-border, #dce4f5);
+    border-radius: 22px;
+    padding: 24px 28px;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
     align-items: center;
-    gap: 6px;
-    transition: color 0.15s;
+    gap: 28px;
+    box-shadow: var(--cli-shadow-xs);
   }
 
-  .tab-resena.activo {
-    color: var(--primary-700);
-    border-bottom-color: var(--primary-700);
-  }
-
-  .tab-contador {
-    background: var(--primary-700);
-    color: white;
-    font-size: 0.68rem;
-    padding: 1px 7px;
-    border-radius: 20px;
-    font-weight: 700;
-  }
-
-  .tab-contador-suave {
-    background: var(--secondary-200);
-    color: var(--secondary-600);
-  }
-
-  /* ── vacio ── */
-  .resenas-vacio {
-    background: white;
-    border: 1px dashed var(--secondary-200);
-    border-radius: 14px;
-    padding: 3rem;
+  .resumen-score {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
     text-align: center;
-    color: var(--secondary-400);
+    min-width: 150px;
   }
 
-  .resenas-vacio-sub {
-    font-size: 0.8rem;
+  .resumen-numero {
+    font-family: var(--cli-font-display);
+    font-size: 2.8rem;
+    font-weight: 800;
+    line-height: 1;
+    color: var(--cli-ink, #0d1c2e);
+  }
+
+  .resumen-estrellas {
+    color: #f59e0b;
+    font-size: 1.15rem;
+    letter-spacing: 2px;
     margin-top: 4px;
   }
 
-  /* ── grilla ── */
-  .grilla-resenas {
+  .resumen-sub {
+    font-size: 0.8rem;
+    color: var(--cli-muted, #526075);
+    font-weight: 600;
+    margin-top: 4px;
+  }
+
+  .resumen-desglose {
+    display: flex;
+    gap: 6px;
+    margin-top: 8px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .resumen-chip {
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: #ffffff;
+    border: 1px solid #dce4f5;
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #334155;
+  }
+
+  .resumen-barras {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 180px;
+  }
+
+  .resumen-barra-fila {
     display: grid;
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: 36px 1fr 38px;
+    align-items: center;
     gap: 10px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #475569;
   }
 
-  .tarjeta-pendiente,
-  .tarjeta-enviada {
-    background: white;
-    border: 1px solid var(--secondary-200);
-    border-radius: 14px;
-    padding: 1rem 1.1rem;
+  .resumen-barra-pista {
+    height: 8px;
+    border-radius: 999px;
+    background: #e2e8f0;
+    overflow: hidden;
   }
 
-  .pendiente-producto {
+  .resumen-barra-relleno {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #1d4ed8, #10b981);
+  }
+
+  .resumen-barra-pct {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .resumen-verificado {
     display: flex;
     align-items: center;
     gap: 12px;
-    margin-bottom: 0.75rem;
+    max-width: 280px;
+    padding: 14px 16px;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.85);
+    border: 1px solid #dce4f5;
   }
 
-  .pendiente-imagen,
-  .pendiente-imagen-placeholder {
-    width: 52px;
-    height: 52px;
-    border-radius: 10px;
+  .verificado-check {
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    background: #dcfce7;
+    color: #15803d;
+    display: grid;
+    place-items: center;
+    font-weight: 800;
+    font-size: 1.1rem;
     flex-shrink: 0;
-    object-fit: contain;
-    border: 1px solid var(--secondary-100);
   }
 
-  .pendiente-imagen-placeholder {
-    background: var(--secondary-100);
+  .verificado-titulo {
+    font-size: 0.86rem;
+    font-weight: 800;
+    color: #0d1c2e;
+  }
+
+  .verificado-desc {
+    font-size: 0.76rem;
+    color: #64748b;
+    line-height: 1.4;
+    margin-top: 2px;
+  }
+
+  /* ── Toolbar tabs + sub-filtro ── */
+  .resenas-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .tabs-resenas {
+    display: inline-flex;
+    padding: 4px;
+    border-radius: 14px;
+    background: #ffffff;
+    border: 1px solid var(--cli-border, #dce4f5);
+    gap: 4px;
+  }
+
+  .tab-resena {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 16px;
+    border-radius: 10px;
+    border: none;
+    background: transparent;
+    color: #475569;
+    font: inherit;
+    font-size: 0.88rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color 0.16s ease, color 0.16s ease;
+  }
+
+  .tab-resena.activo {
+    background: #1d4ed8;
+    color: #ffffff;
+    box-shadow: 0 4px 12px rgba(29, 78, 216, 0.24);
+  }
+
+  .tab-contador {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.22);
+    font-size: 0.74rem;
+    font-weight: 800;
+  }
+
+  .tab-resena:not(.activo) .tab-contador {
+    background: #f1f5f9;
+    color: #334155;
+  }
+
+  .tab-resena:not(.activo) .tab-contador-pend {
+    background: #fef3c7;
+    color: #b45309;
+  }
+
+  .resenas-tipo-filtro {
+    display: inline-flex;
+    padding: 4px;
+    border-radius: 999px;
+    background: #eef2f6;
+    gap: 4px;
+  }
+
+  .tipo-btn {
+    padding: 7px 14px;
+    border-radius: 999px;
+    border: none;
+    background: transparent;
+    color: #475569;
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color 0.16s ease, color 0.16s ease;
+  }
+
+  .tipo-btn.is-active {
+    background: #ffffff;
+    color: #1d4ed8;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+  }
+
+  /* ── Grilla y tarjetas ── */
+  .grilla-resenas {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
+    gap: 16px;
+  }
+
+  .tarjeta-resena {
+    background: #ffffff;
+    border: 1px solid var(--cli-border, #dce4f5);
+    border-radius: 18px;
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    box-shadow: var(--cli-shadow-xs);
+    transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .tarjeta-resena:hover {
+    transform: translateY(-2px);
+    border-color: #93c5fd;
+    box-shadow: var(--cli-shadow-sm);
+  }
+
+  .tarjeta-top-row {
     display: flex;
     align-items: center;
-    justify-content: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .tipo-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 0.72rem;
     font-weight: 700;
-    color: var(--secondary-400);
-    font-size: 1.2rem;
   }
 
-  .pendiente-info {
-    flex: 1;
-    min-width: 0;
+  .tipo-pill-entrega {
+    background: #ecfdf5;
+    color: #047857;
+    border: 1px solid #a7f3d0;
   }
 
-  .pendiente-nombre {
-    font-weight: 700;
-    font-size: 0.88rem;
-    color: var(--secondary-800);
-  }
-
-  .pendiente-empresa {
-    font-size: 0.76rem;
-    color: var(--secondary-500);
-  }
-
-  .pendiente-meta {
-    font-size: 0.7rem;
-    color: var(--secondary-400);
-    margin-top: 2px;
+  .tipo-pill-producto {
+    background: #eff6ff;
+    color: #1d4ed8;
+    border: 1px solid #bfdbfe;
   }
 
   .enviada-fecha {
-    font-size: 0.7rem;
-    color: var(--secondary-400);
+    font-size: 0.75rem;
+    color: #64748b;
+    font-weight: 600;
+  }
+
+  .resena-cabecera {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .resena-thumb,
+  .entrega-icono-box {
+    width: 56px;
+    height: 56px;
+    border-radius: 12px;
+    border: 1px solid #e2e8f0;
+    background: #f8fafc;
+    flex-shrink: 0;
+    overflow: hidden;
+  }
+
+  .resena-thumb {
+    object-fit: cover;
+    display: block;
+  }
+
+  .entrega-icono-box {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.45rem;
+    padding: 6px;
+  }
+
+  .entrega-logo-img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+  }
+
+  .resena-info {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .resena-titulo {
+    font-family: var(--cli-font-display);
+    font-size: 0.98rem;
+    font-weight: 800;
+    color: #0d1c2e;
+    line-height: 1.25;
+  }
+
+  .resena-sub {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #475569;
     margin-top: 2px;
   }
 
-  .btn-escribir-resena {
-    width: 100%;
-    padding: 0.55rem;
-    border-radius: 8px;
-    border: 1px solid var(--primary-600);
-    background: white;
-    color: var(--primary-700);
-    font-weight: 700;
-    font-size: 0.82rem;
-    cursor: pointer;
-    transition: background 0.15s;
-  }
-
-  .btn-escribir-resena:hover {
-    background: var(--primary-50);
+  .resena-meta,
+  .resena-dir {
+    font-size: 0.76rem;
+    color: #64748b;
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .enviada-estrellas {
     color: #f59e0b;
-    font-size: 1.1rem;
+    font-size: 1.2rem;
     letter-spacing: 2px;
-    margin-bottom: 6px;
+    line-height: 1;
+  }
+
+  .entrega-sub-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .entrega-sub-pills span {
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    font-size: 0.73rem;
+    font-weight: 600;
+    color: #334155;
   }
 
   .enviada-comentario {
-    font-size: 0.82rem;
-    color: var(--secondary-600);
-    font-style: italic;
+    margin: 0;
+    font-size: 0.86rem;
+    color: #334155;
     line-height: 1.5;
+    background: #f8fafc;
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-style: italic;
   }
 
-  /* ── modal ── */
-  .modal-resena-overlay {
+  .resena-acciones {
+    display: flex;
+    gap: 8px;
+    margin-top: auto;
+    padding-top: 4px;
+  }
+
+  .btn-resena-sec {
+    flex: 1;
+    padding: 8px 12px;
+    border-radius: 10px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #334155;
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color 0.16s ease, border-color 0.16s ease;
+  }
+
+  .btn-resena-sec:hover {
+    background: #f1f5f9;
+    border-color: #94a3b8;
+  }
+
+  .btn-resena-del {
+    padding: 8px 12px;
+    border-radius: 10px;
+    border: 1px solid #fecaca;
+    background: #fef2f2;
+    color: #dc2626;
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color 0.16s ease, color 0.16s ease;
+  }
+
+  .btn-resena-del:hover {
+    background: #dc2626;
+    color: #ffffff;
+  }
+
+  .btn-escribir-resena {
+    margin-top: auto;
+    width: 100%;
+    padding: 10px 14px;
+    border-radius: 12px;
+    border: none;
+    background: linear-gradient(135deg, #0037b0, #1d4ed8);
+    color: #ffffff;
+    font: inherit;
+    font-size: 0.86rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: filter 0.16s ease, transform 0.16s ease;
+  }
+
+  .btn-escribir-entrega {
+    background: linear-gradient(135deg, #047857, #10b981);
+  }
+
+  .btn-escribir-resena:hover {
+    filter: brightness(1.06);
+    transform: translateY(-1px);
+  }
+
+  .resenas-vacio {
+    padding: 36px 20px;
+    text-align: center;
+    background: #ffffff;
+    border: 1px dashed #cbd5e1;
+    border-radius: 18px;
+    color: #475569;
+    font-weight: 600;
+  }
+
+  .resenas-vacio[hidden] {
     display: none;
+  }
+
+  .resenas-vacio-sub {
+    margin: 6px 0 0;
+    font-size: 0.84rem;
+    color: #64748b;
+    font-weight: 400;
+  }
+
+  /* ── Paginación ── */
+  .paginacion-resenas {
+    margin-top: 18px;
+    padding: 12px 16px;
+    border-radius: 16px;
+    background: #ffffff;
+    border: 1px solid var(--cli-border, #dce4f5);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .paginacion-resenas[hidden] {
+    display: none;
+  }
+
+  .paginacion-resenas :global(.res-pag-resumen) {
+    font-size: 0.84rem;
+    color: #526075;
+  }
+
+  .paginacion-resenas :global(.res-pag-controles) {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .paginacion-resenas :global(.res-pag-btn) {
+    min-width: 34px;
+    height: 34px;
+    padding: 0 10px;
+    border-radius: 10px;
+    border: 1px solid #dce4f5;
+    background: #f8faff;
+    color: #334155;
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .paginacion-resenas :global(.res-pag-btn.is-active) {
+    background: #1d4ed8;
+    border-color: #1d4ed8;
+    color: #ffffff;
+  }
+
+  .paginacion-resenas :global(.res-pag-btn:disabled) {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  /* ── Modales ── */
+  .modal-resena-overlay {
     position: fixed;
     inset: 0;
-    z-index: 9300;
-    background: rgba(15, 23, 42, 0.55);
+    z-index: 2600;
+    display: none;
     align-items: center;
     justify-content: center;
     padding: 1rem;
+    background: rgba(15, 23, 42, 0.56);
+    backdrop-filter: blur(6px);
   }
 
   .modal-resena-overlay.abierto {
@@ -481,12 +1399,15 @@ function estrellas(calificacion: number): string {
   }
 
   .modal-resena-caja {
-    background: white;
-    border-radius: 18px;
-    width: min(440px, 96vw);
-    padding: 2rem;
     position: relative;
-    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.25);
+    width: min(480px, 96vw);
+    background: #ffffff;
+    border-radius: 22px;
+    padding: 24px;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
   }
 
   .modal-resena-cerrar {
@@ -497,134 +1418,242 @@ function estrellas(calificacion: number): string {
     height: 34px;
     border-radius: 50%;
     border: none;
-    background: var(--secondary-100);
-    color: var(--secondary-600);
+    background: #f1f5f9;
+    color: #334155;
     font-size: 1.3rem;
-    line-height: 1;
     cursor: pointer;
   }
 
-  .modal-resena-cerrar:hover {
-    background: var(--secondary-200);
-    color: var(--secondary-900);
+  .mr-header-badge {
+    display: inline-flex;
+    align-self: flex-start;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: #eff6ff;
+    color: #1d4ed8;
+    font-size: 0.74rem;
+    font-weight: 700;
   }
 
   .mr-producto {
     display: flex;
     align-items: center;
     gap: 12px;
-    margin-bottom: 1.25rem;
-    padding-right: 1.5rem;
   }
 
   .mr-imagen,
-  .mr-imagen-placeholder {
-    width: 52px;
-    height: 52px;
-    border-radius: 10px;
+  .mr-icono-entrega {
+    width: 56px;
+    height: 56px;
+    border-radius: 12px;
+    border: 1px solid #e2e8f0;
+    background: #f8fafc;
     flex-shrink: 0;
-    object-fit: contain;
-    border: 1px solid var(--secondary-100);
   }
 
-  .mr-imagen-placeholder {
-    background: var(--secondary-100);
-    display: flex;
+  .mr-imagen {
+    object-fit: cover;
+  }
+
+  .mr-icono-entrega {
     align-items: center;
     justify-content: center;
-    font-weight: 700;
-    color: var(--secondary-400);
+    font-size: 1.6rem;
+    background: #ecfdf5;
+    border-color: #a7f3d0;
   }
 
   .mr-nombre-producto {
-    font-weight: 700;
-    font-size: 0.92rem;
-    color: var(--secondary-800);
+    font-family: var(--cli-font-display);
+    font-size: 1.05rem;
+    font-weight: 800;
+    color: #0d1c2e;
   }
 
   .mr-empresa {
+    font-size: 0.82rem;
+    color: #475569;
+    font-weight: 600;
+  }
+
+  .mr-repartidor {
     font-size: 0.76rem;
-    color: var(--secondary-500);
+    color: #047857;
+    font-weight: 600;
+    margin-top: 2px;
   }
 
   .mr-campo {
-    margin-bottom: 1.1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
   }
 
   .mr-campo label {
-    display: block;
-    font-size: 0.72rem;
+    font-size: 0.82rem;
     font-weight: 700;
-    color: var(--secondary-500);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    margin-bottom: 6px;
+    color: #334155;
   }
 
   .mr-estrellas-input {
     display: flex;
-    gap: 4px;
+    gap: 6px;
   }
 
   .mr-estrella {
-    font-size: 1.8rem;
-    background: none;
     border: none;
-    cursor: pointer;
-    color: var(--secondary-200);
+    background: transparent;
+    font-size: 2rem;
     line-height: 1;
-    padding: 2px;
-    transition: color 0.1s, transform 0.1s;
+    color: #cbd5e1;
+    cursor: pointer;
+    padding: 0;
+    transition: transform 0.14s ease, color 0.14s ease;
   }
 
-  .mr-estrella:hover {
+  .mr-estrella:hover,
+  .mr-estrella.activa {
+    color: #f59e0b;
     transform: scale(1.1);
   }
 
-  .mr-estrella.activa {
+  .mr-campos-entrega {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+  }
+
+  .mr-sub-fila {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: #334155;
+  }
+
+  .mr-sub-fila small {
+    font-weight: 500;
+    color: #64748b;
+  }
+
+  .mr-estrellas-mini {
+    display: flex;
+    gap: 3px;
+  }
+
+  .mr-estrella-mini {
+    border: none;
+    background: transparent;
+    font-size: 1.25rem;
+    line-height: 1;
+    color: #cbd5e1;
+    cursor: pointer;
+    padding: 0;
+  }
+
+  .mr-estrella-mini.activa {
     color: #f59e0b;
   }
 
   .mr-campo textarea {
     width: 100%;
-    padding: 0.65rem 0.8rem;
-    border: 1px solid var(--secondary-200);
-    border-radius: 8px;
-    font-size: 0.85rem;
+    border: 1px solid #cbd5e1;
+    border-radius: 12px;
+    padding: 10px 12px;
+    font: inherit;
+    font-size: 0.88rem;
     resize: vertical;
     outline: none;
-    font-family: inherit;
   }
 
   .mr-campo textarea:focus {
-    border-color: var(--primary-400);
+    border-color: #1d4ed8;
+    box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.12);
   }
 
   .mr-btn-enviar {
     width: 100%;
-    padding: 0.75rem;
-    border-radius: 10px;
+    padding: 12px;
+    border-radius: 12px;
     border: none;
-    background: var(--primary-900);
-    color: white;
+    background: linear-gradient(135deg, #0037b0, #1d4ed8);
+    color: #ffffff;
+    font: inherit;
+    font-size: 0.92rem;
     font-weight: 700;
-    font-size: 0.9rem;
     cursor: pointer;
-    transition: background 0.15s, opacity 0.15s;
   }
 
   .mr-btn-enviar:disabled {
     opacity: 0.5;
-    cursor: default;
+    cursor: not-allowed;
   }
 
-  .mr-btn-enviar:hover:not(:disabled) {
-    background: var(--primary-700);
+  .modal-del-caja {
+    width: min(400px, 94vw);
+    text-align: center;
+    align-items: center;
   }
 
-  @media (max-width: 768px) {
-    .grilla-resenas {
+  .mdel-icono {
+    width: 52px;
+    height: 52px;
+    border-radius: 16px;
+    background: #fef2f2;
+    display: grid;
+    place-items: center;
+    font-size: 1.5rem;
+  }
+
+  .mdel-titulo {
+    margin: 0;
+    font-family: var(--cli-font-display);
+    font-size: 1.15rem;
+    font-weight: 800;
+    color: #0d1c2e;
+  }
+
+  .mdel-desc {
+    margin: 0;
+    font-size: 0.86rem;
+    color: #475569;
+    line-height: 1.5;
+  }
+
+  .mdel-acciones {
+    display: flex;
+    gap: 10px;
+    width: 100%;
+    margin-top: 4px;
+  }
+
+  .btn-resena-del-solid {
+    flex: 1;
+    padding: 10px 14px;
+    border-radius: 10px;
+    border: none;
+    background: #dc2626;
+    color: #ffffff;
+    font: inherit;
+    font-size: 0.84rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  @media (max-width: 900px) {
+    .resenas-resumen {
       grid-template-columns: 1fr;
+      gap: 18px;
+    }
+
+    .resumen-verificado {
+      max-width: none;
     }
   }
 </style>
